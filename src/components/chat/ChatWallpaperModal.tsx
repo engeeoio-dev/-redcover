@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Check, Image as ImageIcon, Sparkles } from 'lucide-react';
-import { ChatWallpaperConfig, ChatWallpaperType } from '../../models/types';
+import { ChatBubbleColors, ChatWallpaperConfig, ChatWallpaperType } from '../../models/types';
 
 interface ChatWallpaperModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentWallpaper: ChatWallpaperConfig;
-  onSelectWallpaper: (config: ChatWallpaperConfig) => void;
+  currentBubbleColors: ChatBubbleColors;
+  onSelectTheme: (wallpaper: ChatWallpaperConfig, bubbleColors: ChatBubbleColors) => void;
 }
 
 const PRESET_SOLID_COLORS = [
@@ -46,13 +47,78 @@ const PRESET_PATTERNS = [
   },
 ];
 
+const OUTGOING_BUBBLE_COLORS = [
+  { label: 'Redcover', value: '#E43136' },
+  { label: 'Ocean', value: '#2563EB' },
+  { label: 'Forest', value: '#047857' },
+  { label: 'Violet', value: '#6D28D9' },
+  { label: 'Rose', value: '#BE185D' },
+  { label: 'Midnight', value: '#1F2937' },
+];
+
+const INCOMING_BUBBLE_COLORS = [
+  { label: 'Default', value: '' },
+  { label: 'Cloud', value: '#FFFFFF' },
+  { label: 'Silver', value: '#F1F1F4' },
+  { label: 'Sky', value: '#E0F2FE' },
+  { label: 'Mint', value: '#DCFCE7' },
+  { label: 'Blush', value: '#FCE7F3' },
+  { label: 'Cream', value: '#FEF3C7' },
+];
+
+function getWallpaperPreviewStyle(wallpaper: ChatWallpaperConfig): React.CSSProperties {
+  if (wallpaper.type === 'default') return {};
+  if (wallpaper.type === 'solid') return { backgroundColor: wallpaper.value };
+  if (wallpaper.type === 'custom') {
+    return {
+      backgroundImage: `url(${wallpaper.value})`,
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+    };
+  }
+  if (wallpaper.type === 'preset') {
+    if (wallpaper.value === 'pattern_library') {
+      return {
+        backgroundColor: '#FAFAFB',
+        backgroundImage: 'radial-gradient(rgba(228,49,54,0.15) 1px, transparent 1px)',
+        backgroundSize: '20px 20px',
+      };
+    }
+    if (wallpaper.value === 'pattern_parchment') {
+      return { background: 'linear-gradient(135deg, #FBF8F1 0%, #F5EEDB 100%)' };
+    }
+    if (wallpaper.value === 'pattern_crimson_haze') {
+      return {
+        backgroundColor: '#FAFAFB',
+        backgroundImage: 'linear-gradient(135deg, rgba(228,49,54,0.12) 0%, rgba(20,20,24,0.05) 100%)',
+      };
+    }
+    if (wallpaper.value === 'pattern_constellations') {
+      return {
+        backgroundColor: '#09090D',
+        backgroundImage: 'radial-gradient(rgba(255,255,255,0.18) 1px, transparent 1px)',
+        backgroundSize: '24px 24px',
+      };
+    }
+  }
+  return {};
+}
+
 export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
   isOpen,
   onClose,
   currentWallpaper,
-  onSelectWallpaper,
+  currentBubbleColors,
+  onSelectTheme,
 }) => {
   const [selected, setSelected] = useState<ChatWallpaperConfig>(currentWallpaper);
+  const [selectedBubbles, setSelectedBubbles] = useState<ChatBubbleColors>(currentBubbleColors);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelected(currentWallpaper);
+    setSelectedBubbles(currentBubbleColors);
+  }, [isOpen, currentWallpaper, currentBubbleColors]);
 
   if (!isOpen) return null;
 
@@ -77,7 +143,7 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
   };
 
   const handleApply = () => {
-    onSelectWallpaper(selected);
+    onSelectTheme(selected, selectedBubbles);
     onClose();
   };
 
@@ -102,6 +168,80 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
 
         {/* Content */}
         <div className="p-5 overflow-y-auto space-y-6 flex-1">
+          <section aria-label="Theme preview">
+            <h4 className="text-xs font-semibold text-[#6E6E77] dark:text-[#9E9EA8] uppercase tracking-wider mb-3">
+              Live preview
+            </h4>
+            <div
+              style={getWallpaperPreviewStyle(selected)}
+              className="min-h-28 rounded-2xl border border-[#DDDDE3] bg-[#FAFAFB] p-3 flex flex-col justify-center gap-2 dark:border-[#2A2A34] dark:bg-[#0E0E12]"
+            >
+              <div
+                style={selectedBubbles.incoming ? { backgroundColor: selectedBubbles.incoming } : undefined}
+                className="max-w-[75%] rounded-2xl rounded-tl-xs bg-white dark:bg-[#1A1A22] px-3 py-2 text-xs text-[#202020] dark:text-white shadow-xs"
+              >
+                Hey, this looks great!
+              </div>
+              <div
+                style={{ backgroundColor: selectedBubbles.outgoing }}
+                className="max-w-[75%] self-end rounded-2xl rounded-tr-xs px-3 py-2 text-xs text-white shadow-xs"
+              >
+                Your new chat theme ✨
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <h4 className="text-xs font-semibold text-[#6E6E77] dark:text-[#9E9EA9] uppercase tracking-wider mb-3">
+              Your message bubbles
+            </h4>
+            <div className="grid grid-cols-3 gap-2">
+              {OUTGOING_BUBBLE_COLORS.map((color) => (
+                <button
+                  key={color.value}
+                  type="button"
+                  aria-pressed={selectedBubbles.outgoing === color.value}
+                  onClick={() => setSelectedBubbles((current) => ({ ...current, outgoing: color.value }))}
+                  className={`flex items-center gap-2 rounded-xl border p-2 text-left text-[10px] font-medium transition-colors ${
+                    selectedBubbles.outgoing === color.value
+                      ? 'border-[#E43136] ring-2 ring-[#E43136]/20'
+                      : 'border-[#DDDDE3] dark:border-[#2A2A34]'
+                  }`}
+                >
+                  <span className="h-5 w-5 shrink-0 rounded-full" style={{ backgroundColor: color.value }} />
+                  <span className="truncate">{color.label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section>
+            <h4 className="text-xs font-semibold text-[#6E6E77] dark:text-[#9E9EA9] uppercase tracking-wider mb-3">
+              Their message bubbles
+            </h4>
+            <div className="grid grid-cols-3 gap-2">
+              {INCOMING_BUBBLE_COLORS.map((color) => (
+                <button
+                  key={color.label}
+                  type="button"
+                  aria-pressed={selectedBubbles.incoming === color.value}
+                  onClick={() => setSelectedBubbles((current) => ({ ...current, incoming: color.value }))}
+                  className={`flex items-center gap-2 rounded-xl border p-2 text-left text-[10px] font-medium transition-colors ${
+                    selectedBubbles.incoming === color.value
+                      ? 'border-[#E43136] ring-2 ring-[#E43136]/20'
+                      : 'border-[#DDDDE3] dark:border-[#2A2A34]'
+                  }`}
+                >
+                  <span
+                    className="h-5 w-5 shrink-0 rounded-full border border-black/10"
+                    style={{ backgroundColor: color.value || '#F1F1F4' }}
+                  />
+                  <span className="truncate">{color.label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
           {/* Solid Colors */}
           <div>
             <h4 className="text-xs font-semibold text-[#6E6E77] dark:text-[#9E9EA8] uppercase tracking-wider mb-3">

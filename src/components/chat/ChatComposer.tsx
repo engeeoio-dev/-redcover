@@ -11,6 +11,7 @@ import {
   Mic,
   Trash2,
   Loader2,
+  Square,
 } from 'lucide-react';
 import { ChatMessageReply, Book, ChatMessageBookAttachment } from '../../models/types';
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
@@ -32,6 +33,7 @@ interface ChatComposerProps {
   disabled?: boolean;
   disabledReason?: string;
   textScale?: number;
+  onTypingChange?: (isTyping: boolean) => void;
 }
 
 interface PendingMediaAttachment {
@@ -39,6 +41,12 @@ interface PendingMediaAttachment {
   name: string;
   url: string;
   size: string;
+}
+
+interface VoiceDraft {
+  blob: Blob;
+  durationSeconds: number;
+  url: string;
 }
 
 function formatBytes(bytes: number): string {
@@ -101,6 +109,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   disabled = false,
   disabledReason,
   textScale = 12,
+  onTypingChange,
 }) => {
   const [text, setText] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -119,6 +128,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   // Voice recording states
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [voiceDraft, setVoiceDraft] = useState<VoiceDraft | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -129,6 +139,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const audioChunksRef = useRef<Blob[]>([]);
   const recordingTimerRef = useRef<any>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const discardRecordingRef = useRef(false);
+  const voiceDraftUrlRef = useRef<string | null>(null);
 
   // Auto-expand textarea on input
   useEffect(() => {
@@ -149,9 +161,14 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   useEffect(() => {
     return () => {
       if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      discardRecordingRef.current = true;
+      if (mediaRecorderRef.current?.state !== 'inactive') {
+        mediaRecorderRef.current?.stop();
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
       }
+      if (voiceDraftUrlRef.current) URL.revokeObjectURL(voiceDraftUrlRef.current);
     };
   }, []);
 
@@ -173,6 +190,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
     // Instantly reset composer UI for lightning-fast responsiveness
     setText('');
+    onTypingChange?.(false);
     setAttachedBook(null);
     setPendingMedia(null);
     if (replyingTo) onCancelReply();
@@ -311,9 +329,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
       audioChunksRef.current = [];
+      discardRecordingRef.current = false;
 
       recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) {
+        if (!discardRecordingRef.current && e.data && e.data.size > 0) {
           audioChunksRef.current.push(e.data);
         }
       };
@@ -326,6 +345,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       }, 1000);
     } catch (err) {
       console.warn('Microphone permission or start error:', err);
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
       alert('Please grant microphone permission to record voice messages.');
     }
   };
@@ -333,6 +354,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   // Cancel Voice Recording
   const cancelRecording = () => {
     if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+    discardRecordingRef.current = true;
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       try {
         mediaRecorderRef.current.stop();
@@ -342,22 +364,25 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    mediaRecorderRef.current = null;
     setIsRecording(false);
     setRecordingSeconds(0);
     audioChunksRef.current = [];
   };
 
-  // Stop & Send Voice Recording
-  const finishRecordingAndSend = async () => {
-    if (!mediaRecorderRef.current || isSending) return;
+  const discardVoiceDraft = () => {
+    if (voiceDraftUrlRef.current) URL.revokeObjectURL(voiceDraftUrlRef.current);
+    voiceDraftUrlRef.current = null;
+    setVoiceDraft(null);
+  };
+
+  // Stop recording and keep a local preview until the user sends or discards it.
+  const stopRecordingForPreview = async () => {
+    const recorder = mediaRecorderRef.current;
+    if (!recorder || isSending) return;
     if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
 
-    const durationSec = recordingSeconds;
-    const durationStr = formatTimer(durationSec || 1);
-
-    setIsSending(true);
-
-    const recorder = mediaRecorderRef.current;
+    const durationSeconds = Math.max(recordingSeconds, 1);
     await new Promise<void>((resolve) => {
       recorder.onstop = () => resolve();
       if (recorder.state !== 'inactive') {
@@ -375,32 +400,48 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    mediaRecorderRef.current = null;
     setIsRecording(false);
     setRecordingSeconds(0);
 
     const audioBlob = new Blob(audioChunksRef.current, {
-      type: recorder.mimeType || 'audio/webm',
+      type: recorder.mimeType || audioChunksRef.current[0]?.type || 'audio/webm',
     });
     audioChunksRef.current = [];
 
     if (audioBlob.size === 0) {
-      setIsSending(false);
+      alert('No audio was recorded. Please try again.');
       return;
     }
 
+    discardVoiceDraft();
+    const url = URL.createObjectURL(audioBlob);
+    voiceDraftUrlRef.current = url;
+    setVoiceDraft({ blob: audioBlob, durationSeconds, url });
+  };
+
+  const sendVoiceDraft = async () => {
+    if (!voiceDraft || isSending) return;
+    setIsSending(true);
     try {
       const { uploadFileToRedcoverStorage } = await import('../../services/firebase/storageService');
-      const audioFile = new File([audioBlob], `voice_${Date.now()}.webm`, {
-        type: audioBlob.type,
+      const extension = voiceDraft.blob.type.includes('mp4')
+        ? 'm4a'
+        : voiceDraft.blob.type.includes('ogg')
+          ? 'ogg'
+          : 'webm';
+      const audioFile = new File([voiceDraft.blob], `voice_${Date.now()}.${extension}`, {
+        type: voiceDraft.blob.type || 'audio/webm',
       });
       const finalAudioUrl = await uploadFileToRedcoverStorage('chat_attachments', 'chat_voice', audioFile);
+      if (!finalAudioUrl) throw new Error('Voice message upload returned no file URL.');
 
-      if (finalAudioUrl) {
-        await onSendMessage(`[attachment:voice:${finalAudioUrl}|${durationStr}]`, {
-          replyTo: replyingTo || undefined,
-        });
-        if (replyingTo) onCancelReply();
-      }
+      await onSendMessage(
+        `[attachment:voice:${finalAudioUrl}|${formatTimer(voiceDraft.durationSeconds)}]`,
+        { replyTo: replyingTo || undefined }
+      );
+      discardVoiceDraft();
+      if (replyingTo) onCancelReply();
     } catch (err) {
       console.error('Failed to send voice message:', err);
       alert(err instanceof Error ? err.message : 'Voice message upload failed. Check your connection and try again.');
@@ -713,19 +754,53 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
             <button
               type="button"
-              onClick={finishRecordingAndSend}
-              disabled={isSending}
+              onClick={stopRecordingForPreview}
               className="px-3.5 py-1.5 rounded-full bg-[#E43136] text-white hover:bg-[#D92D32] transition-colors flex items-center gap-1.5 text-xs font-semibold shadow-xs cursor-pointer"
-              title="Send voice note"
+              title="Stop and preview recording"
             >
-              {isSending ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Send className="w-3.5 h-3.5" />
-              )}
-              <span>Send</span>
+              <Square className="w-3 h-3 fill-current" />
+              <span>Stop &amp; preview</span>
             </button>
           </div>
+        </div>
+      ) : voiceDraft ? (
+        <div className="p-2 sm:p-3 flex items-center gap-2 sm:gap-3 bg-[#F4F4F6] dark:bg-[#181820]">
+          <button
+            type="button"
+            onClick={discardVoiceDraft}
+            disabled={isSending}
+            className="p-2 rounded-full text-[#6E6E77] hover:text-red-600 hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors cursor-pointer disabled:opacity-40"
+            title="Discard recording"
+            aria-label="Discard recording"
+          >
+            <X className="w-4 h-4" />
+          </button>
+          <div className="flex-1 min-w-0 flex items-center gap-2">
+            <span className="shrink-0 text-[11px] font-semibold text-[#6E6E77] dark:text-[#B5B5BF]">
+              Preview · {formatTimer(voiceDraft.durationSeconds)}
+            </span>
+            <audio
+              controls
+              preload="metadata"
+              src={voiceDraft.url}
+              className="h-9 min-w-0 flex-1"
+              aria-label="Listen to voice recording"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={sendVoiceDraft}
+            disabled={isSending}
+            className="min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#E43136] text-white hover:bg-[#D92D32] transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-xs cursor-pointer shrink-0 flex items-center justify-center active:scale-95"
+            title="Send voice note"
+            aria-label="Send voice note"
+          >
+            {isSending ? (
+              <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" />
+            ) : (
+              <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            )}
+          </button>
         </div>
       ) : (
         /* Normal Message Input Bar */
@@ -789,7 +864,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               ref={textareaRef}
               rows={1}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                const nextText = e.target.value;
+                setText(nextText);
+                onTypingChange?.(Boolean(nextText.trim()));
+              }}
               onKeyDown={handleKeyDown}
               style={{ fontSize: `${textScale}px` }}
               placeholder="Message or RedCode..."

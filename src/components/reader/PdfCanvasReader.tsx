@@ -42,7 +42,7 @@ interface PdfCanvasReaderProps {
   bookmarkedPages: number[];
   onPageChange: (page: number, totalPages: number) => void;
   onTogglePageBookmark: (page: number) => void;
-  onSwitchToTextMode: () => void;
+  onSwitchToTextMode?: () => void;
   onTapCenter?: () => void;
 }
 
@@ -345,7 +345,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
         } catch {}
       }
     };
-  }, [fileURL, retryCount]);
+  }, [bookId, fileURL, retryCount]);
 
   // Allow user to load a local PDF file directly into PDF.js canvas engine
   const handleLocalPdfSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -675,7 +675,8 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               Could Not Stream Raw PDF File
             </h3>
             <p className="text-xs text-[#777782] leading-relaxed">
-              {errorMessage} You can retry loading the remote file, select the PDF from your device, or read the book in Redcover Text Reader mode.
+              {errorMessage} You can retry loading the remote file or select the PDF from your device
+              {onSwitchToTextMode && <> or read the book in Redcover Text Reader mode</>}.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
               <button
@@ -694,14 +695,16 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                 <Upload className="w-3.5 h-3.5 text-[#E43136]" />
                 Select Local PDF File
               </button>
-              <button
-                type="button"
-                onClick={onSwitchToTextMode}
-                className="py-2 px-4 rounded-xl border border-[#DDDCE3] dark:border-[#2A2A32] text-xs font-semibold text-[#E43136] hover:bg-[#E43136]/5 inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                Open in Text Reader
-              </button>
+              {onSwitchToTextMode && (
+                <button
+                  type="button"
+                  onClick={onSwitchToTextMode}
+                  className="py-2 px-4 rounded-xl border border-[#DDDCE3] dark:border-[#2A2A32] text-xs font-semibold text-[#E43136] hover:bg-[#E43136]/5 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  Open in Text Reader
+                </button>
+              )}
             </div>
           </div>
         ) : pdfDoc ? (

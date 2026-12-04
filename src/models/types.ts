@@ -115,6 +115,7 @@ export interface Book {
   ageRating?: BookAgeRating;
   seriesId?: string;
   seriesTitle?: string;
+  seriesCoverURL?: string;
   episodeNumber?: number;
   availableModes?: BookReadingMode[];
   category: string;
@@ -132,6 +133,15 @@ export interface Book {
   updatedAt: string;
   sourceDb?: 'applet' | 'default' | 'catalog';
   redCode?: string;
+}
+
+export function getBookReaderPath(book: Book): string {
+  const contentType = (book as Book & { contentType?: string }).contentType;
+  if (contentType === 'graphic_novel') {
+    return `/graphic-novel/${book.id}`;
+  }
+  const mode = book.format === 'pdf' ? 'pdf' : 'text';
+  return `/read/${book.id}?mode=${mode}`;
 }
 
 export interface Chapter {
@@ -226,7 +236,7 @@ export interface Chat {
   lastSenderId: string;
   unreadCountA: number;
   unreadCountB: number;
-  hiddenFor?: string[];
+  nicknames?: Record<string, string>;
   createdAt: string;
   updatedAt: string;
 }
@@ -283,6 +293,8 @@ export type NotificationType =
   | 'follow'
   | 'reading_invite'
   | 'group_invite'
+  | 'together_server_invite'
+  | 'together_server_mention'
   | 'friend_suggestion'
   | 'system_announcement';
 
@@ -309,6 +321,11 @@ export type ChatWallpaperType = 'default' | 'solid' | 'preset' | 'custom';
 export interface ChatWallpaperConfig {
   type: ChatWallpaperType;
   value: string;
+}
+
+export interface ChatBubbleColors {
+  incoming: string;
+  outgoing: string;
 }
 
 export type GroupRole = 'creator' | 'admin' | 'member' | 'pending_invitee';
@@ -371,6 +388,65 @@ export interface GroupMessage {
   forwardedFrom?: string;
   attachmentType?: 'none' | 'image' | 'file' | 'book' | 'redcode';
   bookAttachment?: ChatMessageBookAttachment;
+  createdAt: string;
+}
+
+export type TogetherServerCapacity = 2 | 4 | 10;
+export type TogetherServerRemotePolicy = 'all' | 'admins' | 'assigned';
+
+export interface TogetherServer {
+  id: string;
+  name: string;
+  ownerId: string;
+  memberIds: string[];
+  pendingInviteeIds: string[];
+  coAdminIds: string[];
+  capacity: TogetherServerCapacity;
+  lastMessage?: string;
+  lastMessageAt?: string;
+  currentBookId?: string;
+  currentBookCode?: string;
+  currentBookTitle?: string;
+  currentChapter: number;
+  currentPage: number;
+  remotePolicy: TogetherServerRemotePolicy;
+  remoteHolderId?: string;
+  activeReaderIds: string[];
+  lastMembershipInviteId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TogetherServerProfile {
+  uid: string;
+  inviteKey: string;
+  requireApprovalForAdds: boolean;
+  ownedServerIds: string[];
+  lastKeyRotatedAt: string;
+}
+
+export interface TogetherServerInvite {
+  id: string;
+  serverId: string;
+  serverName: string;
+  inviterId: string;
+  inviterName: string;
+  inviteeId: string;
+  status: 'pending' | 'accepted' | 'rejected' | 'cancelled';
+  inviteKey?: string;
+  requiresApprovalForAdds?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TogetherServerMessage {
+  id: string;
+  serverId: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
+  text: string;
+  mentionIds: string[];
   createdAt: string;
 }
 
@@ -497,7 +573,6 @@ export interface PostComment {
   replyToUsername?: string;
   createdAt: string;
   updatedAt: string;
-  moderationHidden?: boolean;
 }
 
 export const REDCOVER_CATEGORIES = [

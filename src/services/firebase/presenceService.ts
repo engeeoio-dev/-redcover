@@ -98,13 +98,19 @@ export function subscribeUserPresence(
       const val = snap.val();
       const state: UserPresenceState = {
         state: val?.state === 'online' ? 'online' : 'offline',
-        lastChanged: typeof val?.lastChanged === 'number' ? val.lastChanged : Date.now(),
+        lastChanged:
+          typeof val?.lastChanged === 'number'
+            ? val.lastChanged
+            : presenceCache.get(uid)?.lastChanged ?? 0,
       };
       presenceCache.set(uid, state);
       listeners.get(uid)?.forEach((cb) => cb(state));
     }, (error) => {
       console.warn('RTDB presence subscription warning for', uid, error);
-      const state: UserPresenceState = { state: 'offline', lastChanged: Date.now() };
+      const state: UserPresenceState = {
+        state: 'offline',
+        lastChanged: presenceCache.get(uid)?.lastChanged ?? 0,
+      };
       presenceCache.set(uid, state);
       listeners.get(uid)?.forEach((cb) => cb(state));
     });
@@ -144,8 +150,8 @@ export function formatPresenceStatus(
     return { isOnline: true, text: 'Active now' };
   }
 
-  if (!presence || !presence.lastChanged) {
-    return { isOnline: false, text: 'Offline' };
+  if (!presence || !Number.isFinite(presence.lastChanged) || presence.lastChanged <= 0) {
+    return { isOnline: false, text: 'Activity unavailable' };
   }
 
   const now = Date.now();

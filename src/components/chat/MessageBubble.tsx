@@ -22,22 +22,21 @@ import {
   X,
   Plus,
 } from 'lucide-react';
-import { ChatMessage, ChatMessageReply, UserProfile, Book } from '../../models/types';
+import { ChatBubbleColors, ChatMessage, ChatMessageReply, UserProfile, Book } from '../../models/types';
 import { RedCodeCard } from '../books/RedCodeCard';
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 import { EmojiPickerTray } from './EmojiPickerTray';
-import { getChatAttachmentAccessUrl } from '../../services/firebase/storageAccessService';
 
 interface MessageBubbleProps {
   message: ChatMessage;
   isOwn: boolean;
   currentUserId: string;
-  conversationId: string;
   senderProfile?: UserProfile;
   otherUser?: UserProfile;
   allBooks: Book[];
   textScale?: number;
   density?: 'compact' | 'normal' | 'comfortable';
+  bubbleColors?: ChatBubbleColors;
   onReply: (message: ChatMessage) => void;
   onForward: (message: ChatMessage) => void;
   onReact: (messageId: string, emoji: string) => void;
@@ -145,12 +144,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   message,
   isOwn,
   currentUserId,
-  conversationId,
   senderProfile,
   otherUser,
   allBooks,
   textScale = 12,
   density = 'compact',
+  bubbleColors,
   onReply,
   onForward,
   onReact,
@@ -171,7 +170,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const [showActionDropdown, setShowActionDropdown] = useState(false);
   const [showReactionDetails, setShowReactionDetails] = useState(false);
   const [swipeOffset, setSwipeOffset] = useState(0);
-  const swipeDistanceRef = useRef(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
   // Audio Voice Player state
@@ -206,20 +204,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const longPressTimer = useRef<any>(null);
 
   const attachment = parseMessageAttachment(message.text || '');
-  const [secureAttachmentUrl, setSecureAttachmentUrl] = useState('');
-  const [attachmentAccessFailed, setAttachmentAccessFailed] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    setSecureAttachmentUrl('');
-    setAttachmentAccessFailed(false);
-    if (attachment.type) {
-      void getChatAttachmentAccessUrl(conversationId, message.id, 'direct')
-        .then((url) => { if (!cancelled) setSecureAttachmentUrl(url); })
-        .catch(() => { if (!cancelled) { setSecureAttachmentUrl(''); setAttachmentAccessFailed(true); } });
-    }
-    return () => { cancelled = true; };
-  }, [conversationId, message.id, message.text, attachment.type]);
-  const attachmentUrl = secureAttachmentUrl;
   const displayText = attachment.type ? attachment.cleanText : (message.text || '');
 
   // Detect whether this message should be rendered without a bubble (1 to 4 emojis like Instagram)
@@ -290,8 +274,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
     isSwiping.current = false;
-    swipeDistanceRef.current = 0;
-    setSwipeOffset(0);
 
     longPressTimer.current = setTimeout(() => {
       if (!isSwiping.current) {
@@ -304,41 +286,24 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     const diffX = e.touches[0].clientX - touchStartX.current;
     const diffY = e.touches[0].clientY - touchStartY.current;
 
-    if (Math.abs(diffY) > 12 && Math.abs(diffY) > Math.abs(diffX)) {
+    if (Math.abs(diffY) > 10) {
       if (longPressTimer.current) clearTimeout(longPressTimer.current);
-      swipeDistanceRef.current = 0;
       setSwipeOffset(0);
       return;
     }
 
-    // Incoming messages reply on a right swipe; outgoing messages reply on a
-    // left swipe. Keep the finger movement visual, but store a stable distance
-    // in a ref so a quick release cannot read stale React state.
-    const replyDistance = isOwn ? -diffX : diffX;
-    if (replyDistance > 12 && Math.abs(diffX) > Math.abs(diffY)) {
+    if (diffX > 20 && diffX < 80) {
       isSwiping.current = true;
       if (longPressTimer.current) clearTimeout(longPressTimer.current);
-      swipeDistanceRef.current = Math.min(replyDistance, 84);
-      setSwipeOffset(Math.sign(diffX) * Math.min(Math.abs(diffX), 84));
-    } else if (replyDistance <= 0) {
-      swipeDistanceRef.current = 0;
-      setSwipeOffset(0);
+      setSwipeOffset(diffX);
     }
   };
 
   const handleTouchEnd = () => {
     if (longPressTimer.current) clearTimeout(longPressTimer.current);
-    if (swipeDistanceRef.current > 45) {
+    if (swipeOffset > 45) {
       onReply(message);
     }
-    swipeDistanceRef.current = 0;
-    setSwipeOffset(0);
-    isSwiping.current = false;
-  };
-
-  const handleTouchCancel = () => {
-    if (longPressTimer.current) clearTimeout(longPressTimer.current);
-    swipeDistanceRef.current = 0;
     setSwipeOffset(0);
     isSwiping.current = false;
   };
@@ -375,23 +340,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchCancel}
-      draggable
-      onDragStart={(event) => {
-        const raw = message.text || 'Message';
-        const preview = raw.startsWith('[attachment:image:') ? '📷 Photo'
-          : raw.startsWith('[attachment:file:') ? '📎 File attachment'
-          : raw.startsWith('[attachment:voice:') ? '🎤 Voice message'
-          : raw.startsWith('[attachment:book:') || message.bookAttachment ? `📚 ${message.bookAttachment?.title || 'Book'}`
-          : raw.slice(0, 300);
-        event.dataTransfer.setData('application/x-redcover-message-reply', JSON.stringify({
-          id: message.id,
-          text: preview,
-          senderName: isOwn ? 'You' : (senderProfile?.displayName || otherUser?.displayName || 'Reader'),
-          senderId: message.senderId,
-        }));
-        event.dataTransfer.effectAllowed = 'copy';
-      }}
       style={{
         transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined,
       }}
@@ -669,6 +617,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 ? 'bg-[#E43136] text-white rounded-tr-xs'
                 : 'bg-white dark:bg-[#1A1A22] text-[#202020] dark:text-[#F4F4F6] border border-[#E5E5EB] dark:border-[#282834] rounded-tl-xs'
             }`}
+            style={{
+              backgroundColor: isOwn ? bubbleColors?.outgoing : bubbleColors?.incoming || undefined,
+            }}
           >
             {/* Inline Edit Mode */}
             {isEditing ? (
@@ -698,10 +649,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             ) : (
               <>
                 {/* 1. Photo Attachment Preview */}
-                {attachment.type === 'image' && attachmentUrl && (
+                {attachment.type === 'image' && attachment.url && (
                   <div className="mb-2 rounded-xl overflow-hidden shadow-xs border border-black/10">
                     <img
-                      src={attachmentUrl}
+                      src={attachment.url}
                       alt={attachment.label || 'Photo'}
                       onClick={() => setLightboxOpen(true)}
                       className="max-h-72 w-full object-cover hover:scale-102 transition-transform cursor-pointer"
@@ -710,9 +661,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 )}
 
                 {/* 2. Document Attachment Card */}
-                {attachment.type === 'file' && attachmentUrl && (
+                {attachment.type === 'file' && attachment.url && (
                   <a
-                    href={attachmentUrl}
+                    href={attachment.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`flex items-center gap-3 p-2.5 mb-2 rounded-xl border transition-colors ${
@@ -737,7 +688,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 )}
 
                 {/* 3. Interactive Voice Note Audio Player */}
-                {attachment.type === 'voice' && attachmentUrl && (
+                {attachment.type === 'voice' && attachment.url && (
                   <div
                     className={`flex items-center gap-2 sm:gap-2.5 p-1.5 sm:p-2 mb-1.5 sm:mb-2 rounded-xl border w-full min-w-0 max-w-full ${
                       isOwn
@@ -746,7 +697,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                     }`}
                   >
                     <button
-                      onClick={() => toggleVoicePlayback(attachmentUrl)}
+                      onClick={() => toggleVoicePlayback(attachment.url)}
                       className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 shadow-xs cursor-pointer transition-transform hover:scale-105 active:scale-95 ${
                         isOwn ? 'bg-white text-[#E43136]' : 'bg-[#E43136] text-white'
                       }`}
@@ -782,10 +733,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                       </div>
                     </div>
                   </div>
-                )}
-
-                {attachment.type && !attachmentUrl && attachmentAccessFailed && (
-                  <p className="mb-2 text-xs opacity-75">This attachment is unavailable or you no longer have access.</p>
                 )}
 
                 {/* Plain Message Text / Caption */}
@@ -990,13 +937,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       )}
 
       {/* Lightbox Modal for Photo */}
-      {lightboxOpen && attachmentUrl && (
+      {lightboxOpen && attachment.url && (
         <div
           onClick={() => setLightboxOpen(false)}
           className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4 cursor-zoom-out animate-in fade-in duration-150"
         >
           <img
-            src={attachmentUrl}
+            src={attachment.url}
             alt={attachment.label || 'Photo preview'}
             className="max-w-[90vw] max-h-[90vh] object-contain rounded-xl shadow-2xl"
           />

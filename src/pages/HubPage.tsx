@@ -52,7 +52,7 @@ import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage
 import { db, storage } from '../services/firebase/firebaseConfig';
 import { toIsoString } from '../services/firebase/storageService';
 import { useRedcover } from '../contexts/RedcoverContext';
-import { Book, Chapter, Chat, ChatMessage, Friendship, GroupMessage, UserProfile } from '../models/types';
+import { Book, Chapter, Chat, ChatMessage, Friendship, getBookReaderPath, GroupMessage, UserProfile } from '../models/types';
 import { BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
 import { ChatView } from '../components/chat/ChatView';
 import { ConversationList } from '../components/chat/ConversationList';
@@ -60,6 +60,7 @@ import { SocialHubTab } from '../components/social/SocialHubTab';
 import { GroupChatView } from '../components/groups/GroupChatView';
 import { CreateGroupModal } from '../components/groups/CreateGroupModal';
 import { SharedReadingSessionView } from '../components/reading/SharedReadingSessionView';
+import { TogetherServersView } from '../components/together/TogetherServersView';
 
 interface ParsedAttachment {
   type: 'image' | 'file' | 'book';
@@ -357,6 +358,7 @@ const AuthenticatedHubPage: React.FC<{
   }, [activeReadingSession?.bookId]);
 
   const activeHubSection = useMemo(() => {
+    if (location.pathname.includes('/hub/servers')) return 'servers';
     if (location.pathname.includes('/hub/groups')) return 'groups';
     if (location.pathname.includes('/hub/reading')) return 'reading';
     if (location.pathname.includes('/hub/books')) return 'books';
@@ -579,10 +581,7 @@ const AuthenticatedHubPage: React.FC<{
             map.set(m.id, {
               ...existing,
               ...m,
-              reactions:
-                m.reactions && Object.keys(m.reactions).length > 0
-                  ? m.reactions
-                  : existing.reactions,
+              reactions: m.reactions ?? existing.reactions,
               replyTo: m.replyTo || existing.replyTo,
               status: m.status !== 'sending' ? m.status : existing.status,
             });
@@ -620,6 +619,7 @@ const AuthenticatedHubPage: React.FC<{
         isEdited: Boolean(raw.isEdited),
         editedAt: raw.editedAt ? toIsoString(raw.editedAt) : undefined,
         isDeleted: Boolean(raw.isDeleted),
+        isDeletedForEveryone: Boolean(raw.isDeletedForEveryone || raw.isDeleted),
         deletedAt: raw.deletedAt ? toIsoString(raw.deletedAt) : undefined,
         deletedForUsers: raw.deletedForUsers || [],
         createdAt: toIsoString(raw.createdAt),
@@ -740,6 +740,7 @@ const AuthenticatedHubPage: React.FC<{
     uid: string;
     displayName: string;
     nickname: string;
+    otherNickname: string;
     originalName: string;
     username: string;
     photoURL: string;
@@ -764,14 +765,16 @@ const AuthenticatedHubPage: React.FC<{
 
     // Nickname support (per-user custom alias)
     const localNick = currentUser ? localStorage.getItem(`rc_nick_${currentUser.uid}_${partnerId}`) : null;
-    const remoteNick = (chat as any).nicknames?.[currentUser.uid];
+    const remoteNick = chat.nicknames?.[currentUser.uid];
     const nickname = (localNick || remoteNick || '').trim();
+    const otherNickname = (chat.nicknames?.[partnerId] || '').trim();
     const effectiveDisplayName = nickname || baseDisplayName;
 
     return {
       uid: partnerId,
       displayName: effectiveDisplayName,
       nickname,
+      otherNickname,
       originalName: baseDisplayName,
       username,
       photoURL,
@@ -1141,6 +1144,13 @@ const AuthenticatedHubPage: React.FC<{
               badge: groupInvitations.filter((g) => g.status === 'pending').length || null,
             },
             {
+              id: 'servers',
+              to: '/hub/servers',
+              label: 'Together Servers',
+              icon: BookOpen,
+              badge: null,
+            },
+            {
               id: 'social',
               to: '/hub/social',
               label: 'Social & Discovery',
@@ -1235,6 +1245,10 @@ const AuthenticatedHubPage: React.FC<{
       {/* =====================================================================
           B. FIXED WORKSPACE CONTENT AREA (flex-1 min-h-0 overflow-hidden)
       ===================================================================== */}
+
+      {activeHubSection === 'servers' && currentUser && (
+        <TogetherServersView currentUser={currentUser} />
+      )}
 
       {/* 1. DIRECT CHATS (Two-Panel Instagram Web DM Layout) */}
       {activeHubSection === 'chats' && (
@@ -1478,7 +1492,7 @@ const AuthenticatedHubPage: React.FC<{
             className={`min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
               mobileChatView === 'list'
                 ? 'hidden md:flex md:flex-1 md:flex-col'
-                : 'fixed inset-0 z-50 flex flex-col w-full h-full md:relative md:inset-auto md:z-auto md:flex-1'
+                : 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:relative md:inset-auto md:z-auto md:w-auto md:flex-1'
             }`}
           >
             {activeChat && activePartner ? (
@@ -1487,6 +1501,12 @@ const AuthenticatedHubPage: React.FC<{
                 messages={messages}
                 currentUserId={currentUser.uid}
                 otherUser={activePartner.userObj || undefined}
+                profileUser={
+                  activePartner.userObj
+                    ? { ...activePartner.userObj, displayName: activePartner.originalName }
+                    : undefined
+                }
+                otherNickname={activePartner.otherNickname}
                 allBooks={books}
                 allFriends={acceptedFriends}
                 isFriend={activePartnerRel?.isFriend ?? false}
@@ -1577,6 +1597,18 @@ const AuthenticatedHubPage: React.FC<{
                 onSubmitReport={async (reason, details, targetId) => {
                   await submitReport('user', targetId, 'Chat Message', `${reason}: ${details}`);
                   addToast('Report submitted for review', 'info');
+                }}
+                onSubmitUserReport={async (reason, details, targetId) => {
+                  await submitReport(
+                    'user',
+                    targetId,
+                    activePartner.originalName,
+                    details ? `${reason}: ${details}` : reason
+                  );
+                  addToast('Report submitted for review', 'info');
+                }}
+                onBlockUser={async (targetUser) => {
+                  await blockUser(targetUser);
                 }}
                 onInviteToRead={async (book) => {
                   if (!activePartner) return;
@@ -1803,7 +1835,7 @@ const AuthenticatedHubPage: React.FC<{
 
                             <div className="flex items-center gap-1.5 pt-2">
                               <Link
-                                to={`/read/${book.id}`}
+                                to={getBookReaderPath(book)}
                                 className="px-2.5 py-1 rounded-md bg-[#E43136] text-white text-[11px] font-semibold"
                               >
                                 Read
@@ -2307,7 +2339,7 @@ const AuthenticatedHubPage: React.FC<{
                         </div>
 
                         <Link
-                          to={`/read/${book.id}`}
+                          to={getBookReaderPath(book)}
                           className="px-3 py-1.5 rounded-lg bg-[#E43136] text-white text-xs font-semibold shrink-0"
                         >
                           Read

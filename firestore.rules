@@ -114,6 +114,167 @@ service cloud.firestore {
         && data.expiresAt is string && data.expiresAt.size() <= 64;
     }
 
+    function isTogetherServerMember(serverId) {
+      return isVerified()
+        && exists(/databases/$(database)/documents/togetherServers/$(serverId))
+        && get(/databases/$(database)/documents/togetherServers/$(serverId)).data.memberIds.hasAny([request.auth.uid]);
+    }
+
+    function isTogetherServerOwner(serverId) {
+      return isVerified()
+        && exists(/databases/$(database)/documents/togetherServers/$(serverId))
+        && get(/databases/$(database)/documents/togetherServers/$(serverId)).data.ownerId == request.auth.uid;
+    }
+
+    function isTogetherServerAdmin(serverId) {
+      return isVerified()
+        && exists(/databases/$(database)/documents/togetherServers/$(serverId))
+        && (
+          get(/databases/$(database)/documents/togetherServers/$(serverId)).data.ownerId == request.auth.uid
+          || get(/databases/$(database)/documents/togetherServers/$(serverId)).data.coAdminIds.hasAny([request.auth.uid])
+        );
+    }
+
+    function canControlTogetherServer(serverId) {
+      return isTogetherServerMember(serverId)
+        && (
+          isTogetherServerAdmin(serverId)
+          || get(/databases/$(database)/documents/togetherServers/$(serverId)).data.remotePolicy == 'all'
+          || (
+            get(/databases/$(database)/documents/togetherServers/$(serverId)).data.remotePolicy == 'assigned'
+            && get(/databases/$(database)/documents/togetherServers/$(serverId)).data.remoteHolderId == request.auth.uid
+          )
+        );
+    }
+
+    function isValidTogetherServerProfile(uid, data) {
+      return data.keys().hasAll([
+        'uid', 'inviteKey', 'requireApprovalForAdds', 'ownedServerIds',
+        'lastKeyRotatedAt', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'inviteKey', 'requireApprovalForAdds', 'ownedServerIds',
+        'lastKeyRotatedAt', 'createdAt', 'updatedAt'
+      ])
+        && data.uid == uid
+        && data.inviteKey is string && data.inviteKey.matches('^RC-[A-Z0-9]{8}$')
+        && data.requireApprovalForAdds is bool
+        && data.ownedServerIds is list && data.ownedServerIds.size() <= 3
+        && (data.lastKeyRotatedAt == null || data.lastKeyRotatedAt is timestamp)
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidTogetherServer(data) {
+      return data.keys().hasAll([
+        'id', 'name', 'ownerId', 'memberIds', 'pendingInviteeIds', 'coAdminIds',
+        'capacity', 'currentChapter', 'currentPage', 'remotePolicy', 'activeReaderIds',
+        'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'name', 'ownerId', 'memberIds', 'pendingInviteeIds', 'coAdminIds',
+        'capacity', 'lastMessage', 'lastMessageAt', 'currentBookId', 'currentBookCode',
+        'currentBookTitle', 'currentChapter', 'currentPage', 'remotePolicy',
+        'remoteHolderId', 'activeReaderIds', 'lastMembershipInviteId',
+        'createdAt', 'updatedAt'
+      ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && isValidId(data.ownerId)
+        && data.memberIds is list && data.memberIds.hasAny([data.ownerId])
+        && data.capacity in [2, 4, 10] && data.memberIds.size() <= data.capacity
+        && data.pendingInviteeIds is list && data.coAdminIds is list
+        && data.coAdminIds.hasOnly(data.memberIds) && !data.coAdminIds.hasAny([data.ownerId])
+        && data.currentChapter is int && data.currentChapter >= 1
+        && data.currentPage is int && data.currentPage >= 1
+        && data.remotePolicy in ['all', 'admins', 'assigned']
+        && data.activeReaderIds is list && data.activeReaderIds.hasOnly(data.memberIds)
+        && (!('remoteHolderId' in data) || data.remoteHolderId == '' || data.memberIds.hasAny([data.remoteHolderId]))
+        && (!('lastMembershipInviteId' in data) || isValidId(data.lastMembershipInviteId))
+        && (!('lastMessage' in data) || (data.lastMessage is string && data.lastMessage.size() <= 120))
+        && (!('lastMessageAt' in data) || data.lastMessageAt is timestamp)
+        && (!('currentBookId' in data) || isValidId(data.currentBookId))
+        && (!('currentBookCode' in data) || (data.currentBookCode is string && data.currentBookCode.size() <= 20))
+        && (!('currentBookTitle' in data) || (data.currentBookTitle is string && data.currentBookTitle.size() <= 200))
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidTogetherServerInvite(data) {
+      return data.keys().hasAll([
+        'id', 'serverId', 'serverName', 'inviterId', 'inviterName',
+        'inviteeId', 'status', 'inviteKey', 'requiresApprovalForAdds',
+        'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'serverId', 'serverName', 'inviterId', 'inviterName',
+        'inviteeId', 'status', 'inviteKey', 'requiresApprovalForAdds',
+        'createdAt', 'updatedAt'
+      ])
+        && isValidId(data.id) && isValidId(data.serverId)
+        && data.serverName is string && data.serverName.size() <= 60
+        && isValidId(data.inviterId) && data.inviterName is string && data.inviterName.size() <= 100
+        && isValidId(data.inviteeId)
+        && data.status in ['pending', 'accepted', 'rejected', 'cancelled']
+        && data.inviteKey is string && data.inviteKey.matches('^RC-[A-Z0-9]{8}$')
+        && data.requiresApprovalForAdds is bool
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function isValidTogetherServerMessage(data) {
+      return data.keys().hasAll([
+        'id', 'serverId', 'senderId', 'senderName', 'senderAvatar',
+        'text', 'mentionIds', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'id', 'serverId', 'senderId', 'senderName', 'senderAvatar',
+        'text', 'mentionIds', 'createdAt'
+      ])
+        && isValidId(data.id) && isValidId(data.serverId) && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() <= 100
+        && data.senderAvatar is string && data.senderAvatar.size() <= 5000
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+        && data.mentionIds is list
+        && data.createdAt is timestamp;
+    }
+
+    function isAuthorizedTogetherServerJoin(serverId) {
+      let inviteId = request.resource.data.lastMembershipInviteId;
+      let invitePath = /databases/$(database)/documents/togetherServerInvites/$(inviteId);
+      return inviteId is string
+        && isValidId(inviteId)
+        && existsAfter(invitePath)
+        && getAfter(invitePath).data.serverId == serverId
+        && getAfter(invitePath).data.status == 'accepted'
+        && getAfter(invitePath).data.inviteeId is string
+        && !existing().memberIds.hasAny([getAfter(invitePath).data.inviteeId])
+        && request.resource.data.memberIds.hasAny([getAfter(invitePath).data.inviteeId])
+        && (
+          (
+            !exists(invitePath)
+            && isTogetherServerAdmin(serverId)
+            && getAfter(invitePath).data.inviterId == request.auth.uid
+            && getAfter(invitePath).data.requiresApprovalForAdds == false
+            && getAfter(/databases/$(database)/documents/togetherServerKeys/$(getAfter(invitePath).data.inviteKey)).data.userId == getAfter(invitePath).data.inviteeId
+            && getAfter(/databases/$(database)/documents/togetherServerKeys/$(getAfter(invitePath).data.inviteKey)).data.requireApprovalForAdds == false
+            && request.resource.data.pendingInviteeIds == existing().pendingInviteeIds
+          )
+          || (
+            exists(invitePath)
+            && get(invitePath).data.status == 'pending'
+            && getAfter(invitePath).data.status == 'accepted'
+            && getAfter(invitePath).data.inviteeId == request.auth.uid
+            && existing().pendingInviteeIds.hasAny([request.auth.uid])
+            && !request.resource.data.pendingInviteeIds.hasAny([request.auth.uid])
+            && existing().pendingInviteeIds.size() == request.resource.data.pendingInviteeIds.size() + 1
+            && existing().pendingInviteeIds.hasAll(request.resource.data.pendingInviteeIds)
+          )
+        );
+    }
+
+    function isValidTogetherServerMentionNotification(data) {
+      return data.type != 'together_server_mention'
+        || (
+          isValidId(data.targetId)
+          && exists(/databases/$(database)/documents/togetherServers/$(data.targetId))
+          && get(/databases/$(database)/documents/togetherServers/$(data.targetId)).data.memberIds.hasAny([data.recipientId])
+        );
+    }
+
     // Validation Blueprints (Pillar 2)
     function isValidUserProfile(data) {
       return data.keys().hasAll([
@@ -509,7 +670,8 @@ service cloud.firestore {
       && (!('actorAvatar' in data) || (data.actorAvatar is string && data.actorAvatar.size() <= 5000))
       && (!('type' in data) || data.type in [
         'book_like', 'book_comment', 'comment_reply', 'friend_request', 'friend_accept',
-        'follow', 'reading_invite', 'group_invite', 'friend_suggestion', 'system_announcement'
+        'follow', 'reading_invite', 'group_invite', 'together_server_invite',
+        'together_server_mention', 'friend_suggestion', 'system_announcement'
       ])
       && (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128))
       && (!('actionState' in data) || data.actionState in ['pending', 'accepted', 'declined', 'joined'])
@@ -970,6 +1132,285 @@ service cloud.firestore {
       );
     }
 
+    // Together Servers: personal keys, membership, shared reading, and chat.
+    match /togetherServerProfiles/{uid} {
+      allow get: if isVerified() && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && isValidTogetherServerProfile(uid, incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/togetherServerKeys/$(incoming().inviteKey))
+        && getAfter(/databases/$(database)/documents/togetherServerKeys/$(incoming().inviteKey)).data.userId == uid
+        && getAfter(/databases/$(database)/documents/togetherServerKeys/$(incoming().inviteKey)).data.requireApprovalForAdds == incoming().requireApprovalForAdds;
+      allow update: if isVerified()
+        && request.auth.uid == uid
+        && isValidTogetherServerProfile(uid, incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['requireApprovalForAdds', 'updatedAt'])
+            && getAfter(/databases/$(database)/documents/togetherServerKeys/$(incoming().inviteKey)).data.userId == uid
+            && getAfter(/databases/$(database)/documents/togetherServerKeys/$(incoming().inviteKey)).data.requireApprovalForAdds == incoming().requireApprovalForAdds
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['inviteKey', 'lastKeyRotatedAt', 'updatedAt'])
+            && incoming().lastKeyRotatedAt == request.time
+            && (
+              existing().lastKeyRotatedAt == null
+              || request.time >= existing().lastKeyRotatedAt + duration.value(14, 'd')
+              || !exists(/databases/$(database)/documents/togetherServerKeys/$(existing().inviteKey))
+            )
+            && existsAfter(/databases/$(database)/documents/togetherServerKeys/$(incoming().inviteKey))
+            && getAfter(/databases/$(database)/documents/togetherServerKeys/$(incoming().inviteKey)).data.userId == uid
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['ownedServerIds', 'updatedAt'])
+            && incoming().ownedServerIds.size() <= 3
+            && incoming().ownedServerIds.size() == existing().ownedServerIds.size() + 1
+            && incoming().ownedServerIds.hasAll(existing().ownedServerIds)
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['ownedServerIds', 'updatedAt'])
+            && incoming().ownedServerIds.size() + 1 == existing().ownedServerIds.size()
+            && existing().ownedServerIds.hasAll(incoming().ownedServerIds)
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /togetherServerKeys/{keyId} {
+      allow get: if isVerified();
+      allow list: if false;
+      allow create: if isVerified()
+        && keyId.matches('^RC-[A-Z0-9]{8}$')
+        && incoming().keys().hasOnly(['userId', 'requireApprovalForAdds', 'createdAt'])
+        && incoming().userId == request.auth.uid
+        && incoming().requireApprovalForAdds is bool
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid)).data.inviteKey == keyId
+        && getAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid)).data.requireApprovalForAdds == incoming().requireApprovalForAdds;
+      allow update: if isVerified()
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().keys().hasOnly(['userId', 'requireApprovalForAdds', 'createdAt'])
+        && incoming().requireApprovalForAdds is bool
+        && incoming().diff(existing()).affectedKeys().hasOnly(['requireApprovalForAdds'])
+        && getAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid)).data.requireApprovalForAdds == incoming().requireApprovalForAdds;
+      allow delete: if isVerified()
+        && existing().userId == request.auth.uid
+        && (
+          !existsAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid))
+          || getAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid)).data.inviteKey != keyId
+        );
+    }
+
+    match /togetherServers/{serverId} {
+      allow get, list: if isTogetherServerMember(serverId);
+      allow create: if isVerified()
+        && isValidId(serverId)
+        && isValidTogetherServer(incoming())
+        && incoming().id == serverId
+        && incoming().ownerId == request.auth.uid
+        && incoming().memberIds == [request.auth.uid]
+        && incoming().coAdminIds == []
+        && incoming().pendingInviteeIds == []
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid)).data.ownedServerIds.hasAny([serverId])
+        && getAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid)).data.ownedServerIds.size() <= 3;
+      allow update: if isVerified()
+        && isValidTogetherServer(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isTogetherServerAdmin(serverId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'capacity', 'remotePolicy', 'remoteHolderId', 'updatedAt'
+            ])
+            && (existing().ownerId == request.auth.uid
+              || incoming().diff(existing()).affectedKeys().hasOnly(['remotePolicy', 'remoteHolderId', 'updatedAt']))
+          )
+          || (
+            isTogetherServerMember(serverId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'updatedAt'])
+          )
+          || (
+            canControlTogetherServer(serverId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'currentBookId', 'currentBookCode', 'currentBookTitle',
+              'currentChapter', 'currentPage', 'activeReaderIds',
+              'lastMessage', 'lastMessageAt', 'updatedAt'
+            ])
+            && (!('currentBookId' in incoming())
+              || (
+                exists(/databases/$(database)/documents/books/$(incoming().currentBookId))
+                && get(/databases/$(database)/documents/books/$(incoming().currentBookId)).data.redCode == incoming().currentBookCode
+              ))
+          )
+          || (
+            canControlTogetherServer(serverId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['currentChapter', 'currentPage', 'activeReaderIds', 'updatedAt'])
+          )
+          || (
+            isTogetherServerMember(serverId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['activeReaderIds', 'updatedAt'])
+            && (
+              (incoming().activeReaderIds.hasAll(existing().activeReaderIds)
+                && incoming().activeReaderIds.hasAny([request.auth.uid])
+                && incoming().activeReaderIds.size() <= existing().activeReaderIds.size() + 1)
+              || (existing().activeReaderIds.hasAll(incoming().activeReaderIds)
+                && !incoming().activeReaderIds.hasAny([request.auth.uid])
+                && existing().activeReaderIds.size() <= incoming().activeReaderIds.size() + 1)
+            )
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberIds', 'pendingInviteeIds', 'lastMembershipInviteId',
+              'lastMessage', 'lastMessageAt', 'updatedAt'
+            ])
+            && incoming().memberIds.size() == existing().memberIds.size() + 1
+            && incoming().memberIds.hasAll(existing().memberIds)
+            && isAuthorizedTogetherServerJoin(serverId)
+          )
+          || (
+            isTogetherServerAdmin(serverId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'pendingInviteeIds', 'lastMembershipInviteId', 'updatedAt'
+            ])
+            && incoming().pendingInviteeIds.size() == existing().pendingInviteeIds.size() + 1
+            && incoming().pendingInviteeIds.hasAll(existing().pendingInviteeIds)
+            && incoming().lastMembershipInviteId is string
+            && getAfter(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId)).data.serverId == serverId
+            && getAfter(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId)).data.status == 'pending'
+            && incoming().pendingInviteeIds.hasAny([
+              getAfter(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId)).data.inviteeId
+            ])
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'pendingInviteeIds', 'lastMembershipInviteId', 'updatedAt'
+            ])
+            && incoming().pendingInviteeIds.size() + 1 == existing().pendingInviteeIds.size()
+            && existing().pendingInviteeIds.hasAll(incoming().pendingInviteeIds)
+            && incoming().lastMembershipInviteId is string
+            && exists(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId))
+            && get(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId)).data.status == 'pending'
+            && getAfter(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId)).data.serverId == serverId
+            && existing().pendingInviteeIds.hasAny([
+              getAfter(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId)).data.inviteeId
+            ])
+            && !incoming().pendingInviteeIds.hasAny([
+              getAfter(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId)).data.inviteeId
+            ])
+            && (
+              (isTogetherServerAdmin(serverId)
+                && getAfter(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId)).data.status == 'cancelled')
+              || (getAfter(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId)).data.inviteeId == request.auth.uid
+                && getAfter(/databases/$(database)/documents/togetherServerInvites/$(incoming().lastMembershipInviteId)).data.status == 'rejected')
+            )
+          )
+          || (
+            isTogetherServerMember(serverId)
+            && request.auth.uid != existing().ownerId
+            && !incoming().memberIds.hasAny([request.auth.uid])
+            && existing().memberIds.hasAll(incoming().memberIds)
+            && incoming().memberIds.size() + 1 == existing().memberIds.size()
+            && incoming().coAdminIds.hasOnly(existing().coAdminIds)
+            && incoming().activeReaderIds.hasOnly(existing().activeReaderIds)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberIds', 'coAdminIds', 'activeReaderIds', 'remoteHolderId', 'updatedAt'
+            ])
+          )
+          || (
+            isTogetherServerAdmin(serverId)
+            && incoming().memberIds.hasAny([request.auth.uid])
+            && existing().memberIds.hasAll(incoming().memberIds)
+            && incoming().memberIds.size() + 1 == existing().memberIds.size()
+            && !incoming().memberIds.hasAny([existing().ownerId])
+            && incoming().activeReaderIds.hasOnly(incoming().memberIds)
+            && incoming().coAdminIds.hasOnly(existing().coAdminIds)
+            && (
+              existing().ownerId == request.auth.uid
+              || incoming().coAdminIds.hasAll(existing().coAdminIds)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberIds', 'coAdminIds', 'activeReaderIds', 'remoteHolderId', 'updatedAt'
+            ])
+          )
+          || (
+            isTogetherServerOwner(serverId)
+            && incoming().memberIds == existing().memberIds
+            && incoming().coAdminIds.hasAll(existing().coAdminIds)
+            && incoming().coAdminIds.size() == existing().coAdminIds.size() + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['coAdminIds', 'updatedAt'])
+          )
+        );
+      allow delete: if isTogetherServerOwner(serverId)
+        && existsAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid))
+        && !getAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid)).data.ownedServerIds.hasAny([serverId]);
+
+      match /messages/{messageId} {
+        allow get, list: if isTogetherServerMember(serverId);
+        allow create: if isTogetherServerMember(serverId)
+          && isValidId(messageId)
+          && isValidTogetherServerMessage(incoming())
+          && incoming().id == messageId
+          && incoming().serverId == serverId
+          && incoming().senderId == request.auth.uid
+          && incoming().mentionIds.hasOnly(get(/databases/$(database)/documents/togetherServers/$(serverId)).data.memberIds)
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    match /togetherServerInvites/{inviteId} {
+      allow get, list: if isVerified() && (
+        resource.data.inviteeId == request.auth.uid
+        || resource.data.inviterId == request.auth.uid
+        || isTogetherServerAdmin(resource.data.serverId)
+      );
+      allow create: if isVerified()
+        && isValidId(inviteId)
+        && isValidTogetherServerInvite(incoming())
+        && incoming().id == inviteId
+        && incoming().inviterId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isTogetherServerAdmin(incoming().serverId)
+        && incoming().inviteeId != request.auth.uid
+        && exists(/databases/$(database)/documents/togetherServerKeys/$(incoming().inviteKey))
+        && get(/databases/$(database)/documents/togetherServerKeys/$(incoming().inviteKey)).data.userId == incoming().inviteeId
+        && get(/databases/$(database)/documents/togetherServerKeys/$(incoming().inviteKey)).data.requireApprovalForAdds == incoming().requiresApprovalForAdds
+        && incoming().status == (incoming().requiresApprovalForAdds ? 'pending' : 'accepted');
+      allow update: if isVerified()
+        && isValidTogetherServerInvite(incoming())
+        && incoming().id == existing().id
+        && incoming().serverId == existing().serverId
+        && incoming().inviterId == existing().inviterId
+        && incoming().inviteeId == existing().inviteeId
+        && incoming().inviteKey == existing().inviteKey
+        && incoming().requiresApprovalForAdds == existing().requiresApprovalForAdds
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'pending'
+        && (
+          (request.auth.uid == existing().inviteeId && incoming().status in ['accepted', 'rejected'])
+          || (isTogetherServerAdmin(existing().serverId) && incoming().status == 'cancelled')
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
     // 11. Reading Groups and Group Conversations
     match /groups/{groupId} {
       allow get: if isSignedIn() && (
@@ -1278,6 +1719,7 @@ service cloud.firestore {
       allow create: if isVerified()
         && isValidId(notificationId)
         && isValidNotification(incoming())
+        && isValidTogetherServerMentionNotification(incoming())
         && incoming().id == notificationId
         && incoming().actorId == request.auth.uid
         && incoming().createdAt == request.time

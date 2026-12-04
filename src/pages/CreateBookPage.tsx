@@ -45,12 +45,11 @@ import {
   Headphones,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
-import { Book, BookAgeRating, BookContentType, BookFormat, BookReadingMode, REDCOVER_CATEGORIES } from '../models/types';
+import { Book, BookFormat, BookReadingMode, REDCOVER_CATEGORIES } from '../models/types';
 import { uploadFileToRedcoverStorage } from '../services/firebase/storageService';
 import { extractPdfTextAndCoverFromFile } from '../services/pdf/pdfExtractor';
 import { ImageCropModal } from '../components/common/ImageCropModal';
 import { BookCover } from '../components/common/UIPrimitives';
-import { useHqPublicConfig } from '../hooks/useHqPublicConfig';
 
 interface EditableChapter {
   id?: string;
@@ -99,7 +98,6 @@ type EditorPaper = 'light' | 'sepia' | 'dark';
 const STUDIO_CATEGORIES = REDCOVER_CATEGORIES.filter((c) => c !== 'All');
 
 export const CreateBookPage: React.FC = () => {
-  const platformConfig = useHqPublicConfig();
   const [searchParams, setSearchParams] = useSearchParams();
   const editBookIdFromUrl = searchParams.get('edit') || undefined;
   const navigate = useNavigate();
@@ -128,23 +126,11 @@ export const CreateBookPage: React.FC = () => {
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<string>(STUDIO_CATEGORIES[0] || 'Fiction');
   const [format, setFormat] = useState<BookFormat>('story');
-  const [contentType, setContentType] = useState<BookContentType>('standard');
-  const [ageRating, setAgeRating] = useState<BookAgeRating>('all');
-  const [seriesTitle, setSeriesTitle] = useState('');
-  const [episodeNumber, setEpisodeNumber] = useState(1);
   const [availableModes, setAvailableModes] = useState<BookReadingMode[]>(['text', 'audio']);
   const [language, setLanguage] = useState('English');
   const [coverURL, setCoverURL] = useState('');
   const [fileURL, setFileURL] = useState('');
   const [coverCropFile, setCoverCropFile] = useState<File | null>(null);
-  const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null);
-  const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null);
-  useEffect(() => () => {
-    if (coverURL.startsWith('blob:')) URL.revokeObjectURL(coverURL);
-  }, [coverURL]);
-  useEffect(() => () => {
-    if (fileURL.startsWith('blob:')) URL.revokeObjectURL(fileURL);
-  }, [fileURL]);
   const [wordCountGoal, setWordCountGoal] = useState<number>(15000);
 
   // Upload & PDF Extraction States
@@ -275,16 +261,10 @@ export const CreateBookPage: React.FC = () => {
     setDescription(found.description || '');
     setCategory(found.category || STUDIO_CATEGORIES[0] || 'Fiction');
     setFormat(found.format || 'story');
-    setContentType(found.contentType || 'standard');
-    setAgeRating(found.ageRating || 'all');
-    setSeriesTitle(found.seriesTitle || '');
-    setEpisodeNumber(found.episodeNumber || 1);
     setAvailableModes(
       found.availableModes || (found.format === 'pdf' ? ['pdf', 'text', 'audio'] : ['text', 'audio'])
     );
     setLanguage(found.language || 'English');
-    setPendingCoverFile(null);
-    setPendingPdfFile(null);
     setCoverURL(found.coverURL || '');
     setFileURL(found.fileURL || '');
 
@@ -349,16 +329,10 @@ export const CreateBookPage: React.FC = () => {
     setDescription('');
     setCategory(STUDIO_CATEGORIES[0] || 'Fiction');
     setFormat(initialFormat);
-    setContentType('standard');
-    setAgeRating('all');
-    setSeriesTitle('');
-    setEpisodeNumber(1);
     setAvailableModes(initialFormat === 'pdf' ? [] : ['text', 'audio']);
     setLanguage('English');
     setCoverURL('');
     setFileURL('');
-    setPendingCoverFile(null);
-    setPendingPdfFile(null);
     setPdfPageCount(0);
     setPdfFileName('');
     setPdfExtractedSummary('');
@@ -393,16 +367,6 @@ export const CreateBookPage: React.FC = () => {
     setSearchParams({});
   };
 
-  const openGraphicNovelUploadTab = () => {
-    resetBookForm('pdf');
-    setContentType('graphic_novel');
-    setAgeRating('all');
-    setAvailableModes(['pdf']);
-    setWorkspaceOpen(false);
-    setDashboardTab('upload');
-    setSearchParams({});
-  };
-
   const openCreateBookTab = () => {
     resetBookForm('story');
     setAvailableModes(['text', 'audio']);
@@ -425,11 +389,32 @@ export const CreateBookPage: React.FC = () => {
   };
 
   const handleCroppedCoverUpload = async (file: File) => {
-    setPendingCoverFile(file);
-    setCoverURL(URL.createObjectURL(file));
-    setError(file.size > 10 * 1024 * 1024 ? 'Cover image is too large. Maximum supported size is 10 MB.' : '');
-    setCoverCropFile(null);
-    addToast('Cover ready. It will upload when you save or publish the book.', 'success');
+    if (!currentUser) return;
+    setUploadingCover(true);
+    setCoverProgress(0);
+    setError('');
+    try {
+      const targetKey = activeBookId || currentUser.uid;
+      const url = await uploadFileToRedcoverStorage('book_covers', targetKey, file, setCoverProgress);
+      setCoverURL(url);
+      setMediaLibrary((prev) => [
+        {
+          id: `media-${Date.now()}`,
+          url,
+          name: file.name,
+          caption: 'Book Cover',
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+      addToast('Cover uploaded to Firebase Storage.', 'success');
+      setCoverCropFile(null);
+    } catch (err: any) {
+      setError(err?.message || 'Cover upload failed.');
+      throw new Error(err?.message || 'Cover upload failed.');
+    } finally {
+      setUploadingCover(false);
+    }
   };
 
   const coverCropDialog = coverCropFile ? (
@@ -446,19 +431,12 @@ export const CreateBookPage: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !currentUser) return;
-    if (file.type !== 'application/pdf' || !file.name.toLowerCase().endsWith('.pdf')) {
-      setError('Please choose a .pdf file recognized as application/pdf.');
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setError('Please upload a valid PDF document.');
       return;
     }
     if (availableModes.length === 0) {
       setError('Choose at least one book format before selecting the PDF.');
-      return;
-    }
-    if (file.size > 25 * 1024 * 1024) {
-      setPendingPdfFile(file);
-      setPdfFileName(file.name);
-      setFileURL('');
-      setError('PDF is too large. Maximum supported size is 25 MB. Choose a smaller file before uploading.');
       return;
     }
 
@@ -472,13 +450,19 @@ export const CreateBookPage: React.FC = () => {
     setError('');
 
     try {
-      // Extract text locally now; the PDF and cover stay staged until Save/Publish.
+      const targetKey = activeBookId || currentUser.uid;
+
+      // 1. Extract text chapters & Page 1 cover from the PDF in parallel with Storage upload
       const extractionPromise = extractPdfTextAndCoverFromFile(file, (stage) => {
         setPdfExtractStage(stage);
       });
-      const extracted = await extractionPromise;
-      setPendingPdfFile(wantsPdf ? file : null);
-      setFileURL(wantsPdf ? URL.createObjectURL(file) : '');
+      const uploadPromise = wantsPdf
+        ? uploadFileToRedcoverStorage('book_pdfs', targetKey, file, setPdfProgress)
+        : Promise.resolve('');
+
+      const [extracted, uploadedPdfUrl] = await Promise.all([extractionPromise, uploadPromise]);
+
+      setFileURL(uploadedPdfUrl);
       setPdfPageCount(extracted.numPages);
       setPdfExtractedSummary(wantsText ? extracted.summaryPreview : '');
 
@@ -510,16 +494,33 @@ export const CreateBookPage: React.FC = () => {
 
       // If the user has not uploaded a custom cover yet, automatically use Page 1 of the PDF as the book cover!
       if (!coverURL) {
-        if (extracted.coverBlob) {
-          const coverFile = new File(
-            [extracted.coverBlob],
-            `${file.name.replace(/\.pdf$/i, '')}_cover.jpg`,
-            { type: 'image/jpeg' }
-          );
-          setPendingCoverFile(coverFile);
-          setCoverURL(extracted.coverDataUrl || URL.createObjectURL(coverFile));
-        } else if (extracted.coverDataUrl) {
+        if (
+          uploadedPdfUrl.startsWith('https://redcover.app/pdf-text-edition/') &&
+          extracted.coverDataUrl
+        ) {
           setCoverURL(extracted.coverDataUrl);
+        } else if (extracted.coverBlob) {
+          try {
+            setUploadingCover(true);
+            const coverFile = new File(
+              [extracted.coverBlob],
+              `${file.name.replace(/\.pdf$/i, '')}_cover.jpg`,
+              { type: 'image/jpeg' }
+            );
+            const autoCoverUrl = await uploadFileToRedcoverStorage(
+              'book_covers',
+              targetKey,
+              coverFile,
+              setCoverProgress
+            );
+            setCoverURL(autoCoverUrl || extracted.coverDataUrl);
+          } catch {
+            if (extracted.coverDataUrl) {
+              setCoverURL(extracted.coverDataUrl);
+            }
+          } finally {
+            setUploadingCover(false);
+          }
         }
       }
 
@@ -533,14 +534,14 @@ export const CreateBookPage: React.FC = () => {
         'success'
       );
     } catch (err: any) {
-        setError(err?.message || 'PDF could not be processed.');
+      setError(err?.message || 'PDF upload or text extraction failed.');
     } finally {
       setUploadingPdf(false);
       setExtractingPdf(false);
     }
   };
 
-  // Media Library / Manuscript Image Upload
+  // Media Library / Manuscript Image Upload to Firebase Storage
   const handleManuscriptImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
     autoSelectForInsert = true
@@ -851,32 +852,12 @@ export const CreateBookPage: React.FC = () => {
 
   // Save Draft or Publish Book via RedcoverContext
   const handleSaveBook = async (status: 'draft' | 'published') => {
-    if (status === 'published' && !platformConfig.allowBookPublishing) {
-      const msg = 'Publishing is temporarily disabled by Redcover. Your draft is safe; try publishing later.';
-      setError(msg);
-      addToast(msg, 'error');
-      return;
-    }
     if (!currentUser) {
       navigate('/auth');
       return;
     }
     setError('');
     setSuccessMsg('');
-
-    const pdfSizeLimit = 25 * 1024 * 1024;
-    const coverSizeLimit = 10 * 1024 * 1024;
-    const uploadBlocker = pendingPdfFile && pendingPdfFile.size > pdfSizeLimit
-      ? 'PDF is too large. Maximum supported size is 25 MB.'
-      : pendingCoverFile && pendingCoverFile.size > coverSizeLimit
-        ? 'Cover image is too large. Maximum supported size is 10 MB.'
-        : pendingPdfFile && (pendingPdfFile.type !== 'application/pdf' || !pendingPdfFile.name.toLowerCase().endsWith('.pdf'))
-          ? 'Select a valid PDF file before uploading.'
-          : null;
-    if (uploadBlocker) {
-      setError(uploadBlocker);
-      return;
-    }
 
     const effectiveTitle = title.trim() || (status === 'draft' ? 'Untitled Manuscript' : '');
     if (!effectiveTitle) {
@@ -895,7 +876,7 @@ export const CreateBookPage: React.FC = () => {
         setActiveScreen('details');
         return;
       }
-      if (availableModes.includes('pdf') && !fileURL && !pendingPdfFile) {
+      if (format === 'pdf' && !fileURL) {
         const msg = 'Please upload a PDF file in Book Details before publishing.';
         setError(msg);
         addToast(msg, 'info');
@@ -915,8 +896,6 @@ export const CreateBookPage: React.FC = () => {
     }
 
     setSaving(true);
-      let savedFileURL = fileURL;
-      let savedCoverURL = coverURL;
     try {
       if (!title.trim() && status === 'draft') {
         setTitle(effectiveTitle);
@@ -939,29 +918,6 @@ export const CreateBookPage: React.FC = () => {
               },
             ];
 
-      const uploadEntityId = activeBookId || currentUser.uid;
-      if (pendingPdfFile) {
-        setUploadingPdf(true);
-        setPdfProgress(0);
-        savedFileURL = await uploadFileToRedcoverStorage('book_pdfs', uploadEntityId, pendingPdfFile, setPdfProgress);
-        setFileURL(savedFileURL);
-        setPendingPdfFile(null);
-      }
-      if (pendingCoverFile) {
-        setUploadingCover(true);
-        setCoverProgress(0);
-        savedCoverURL = await uploadFileToRedcoverStorage('book_covers', uploadEntityId, pendingCoverFile, setCoverProgress);
-        setCoverURL(savedCoverURL);
-        setPendingCoverFile(null);
-        setMediaLibrary((prev) => [{
-          id: `media-${Date.now()}`,
-          url: savedCoverURL,
-          name: pendingCoverFile.name,
-          caption: 'Book Cover',
-          createdAt: new Date().toISOString(),
-        }, ...prev]);
-      }
-
       const savedBookId = await publishOrSaveBook(
         {
           id: activeBookId,
@@ -969,13 +925,9 @@ export const CreateBookPage: React.FC = () => {
           description: description.trim(),
           shortDescription:
             subtitle.trim() || description.trim().slice(0, 140) || effectiveTitle,
-          coverURL: savedCoverURL.trim(),
-          fileURL: availableModes.includes('pdf') ? savedFileURL : '',
+          coverURL: coverURL.trim(),
+          fileURL: format === 'pdf' ? fileURL : '',
           format,
-          contentType,
-          ageRating,
-          seriesTitle: contentType === 'graphic_novel' ? seriesTitle.trim() : '',
-          episodeNumber: contentType === 'graphic_novel' ? episodeNumber : 1,
           availableModes,
           category,
           language,
@@ -1002,8 +954,6 @@ export const CreateBookPage: React.FC = () => {
       console.error('Error saving book:', err);
       setError(err?.message || 'Failed to save your book.');
     } finally {
-      setUploadingPdf(false);
-      setUploadingCover(false);
       setSaving(false);
     }
   };
@@ -1023,24 +973,6 @@ export const CreateBookPage: React.FC = () => {
       setError('Could not delete book.');
     }
   };
-
-  const publishBlocker = !currentUser
-    ? 'Sign in with Google before publishing.'
-    : availableModes.length === 0
-      ? 'Choose at least one reading format before publishing.'
-      : !title.trim()
-        ? 'Add a book title before publishing.'
-        : !description.trim()
-          ? 'Add a short book synopsis before publishing.'
-          : availableModes.includes('pdf') && !pendingPdfFile && !fileURL
-            ? 'Attach a PDF before publishing in PDF mode.'
-            : format === 'story' && !chapters.some((chapter) => chapter.title.trim() && chapter.content.trim())
-              ? 'Add content to at least one chapter before publishing.'
-              : pendingPdfFile && pendingPdfFile.size > 25 * 1024 * 1024
-                ? 'PDF is too large. Maximum supported size is 25 MB.'
-                : pendingCoverFile && pendingCoverFile.size > 10 * 1024 * 1024
-                  ? 'Cover image is too large. Maximum supported size is 10 MB.'
-                  : null;
 
   // Render formatted chapter blocks for Preview & Live Reader
   const renderFormattedBlocks = (content: string) => {
@@ -1255,15 +1187,6 @@ export const CreateBookPage: React.FC = () => {
               <Upload className="w-3.5 h-3.5" />
               <span>2. Upload Book</span>
             </button>
-            <button
-              type="button"
-              onClick={openGraphicNovelUploadTab}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors cursor-pointer bg-[#202020] dark:bg-white text-white dark:text-black hover:bg-[#E43136] dark:hover:bg-[#E43136] dark:hover:text-white"
-              title="Start a new graphic novel PDF upload"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Upload Graphic Novel</span>
-            </button>
           </nav>
         </header>
 
@@ -1471,33 +1394,6 @@ export const CreateBookPage: React.FC = () => {
                 </div>
               )}
 
-              <section className="rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] p-4 space-y-3" aria-labelledby="upload-content-type">
-                <h3 id="upload-content-type" className="text-xs font-bold text-[#202020] dark:text-[#F4F4F6]">What are you uploading?</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button type="button" onClick={() => { setContentType('standard'); setAvailableModes([]); }} className={`rounded-lg border p-3 text-left text-xs ${contentType === 'standard' ? 'border-[#E43136] bg-[#FFF3F4] dark:bg-[#2D1619]' : 'border-[#DDDDE3] dark:border-[#2C2C35]'}`}>
-                    <span className="block font-semibold">Regular book</span><span className="mt-1 block text-[11px] text-[#777780]">PDF, extracted text, or audio formats</span>
-                  </button>
-                  <button type="button" onClick={() => { setContentType('graphic_novel'); setFormat('pdf'); setAvailableModes(['pdf']); }} className={`rounded-lg border p-3 text-left text-xs ${contentType === 'graphic_novel' ? 'border-[#E43136] bg-[#FFF3F4] dark:bg-[#2D1619]' : 'border-[#DDDDE3] dark:border-[#2C2C35]'}`}>
-                    <span className="block font-semibold">Graphic novel / visual comic</span><span className="mt-1 block text-[11px] text-[#777780]">Keep the uploaded PDF’s original page artwork and layout</span>
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="text-[11px] font-semibold">Age rating
-                    <select value={ageRating} onChange={(e) => setAgeRating(e.target.value as BookAgeRating)} className="mt-1 w-full rounded-lg border border-[#DDDDE3] dark:border-[#33333D] bg-transparent px-3 py-2 text-xs">
-                      <option value="all">All ages</option><option value="12+">12+</option><option value="16+">16+</option><option value="18+">Adults only (18+)</option>
-                    </select>
-                  </label>
-                  {contentType === 'graphic_novel' && <div className="grid grid-cols-[1fr_100px] gap-2">
-                    <label className="text-[11px] font-semibold">Series / collection (optional)
-                      <input value={seriesTitle} onChange={(e) => setSeriesTitle(e.target.value)} maxLength={120} placeholder="Series name" className="mt-1 w-full rounded-lg border border-[#DDDDE3] dark:border-[#33333D] bg-transparent px-3 py-2 text-xs" />
-                    </label>
-                    <label className="text-[11px] font-semibold">Episode / part
-                      <input type="number" min={1} max={9999} value={episodeNumber} onChange={(e) => setEpisodeNumber(Math.max(1, Number(e.target.value) || 1))} className="mt-1 w-full rounded-lg border border-[#DDDDE3] dark:border-[#33333D] bg-transparent px-3 py-2 text-xs" />
-                    </label>
-                  </div>}
-                </div>
-              </section>
-
               <fieldset className="space-y-2">
                 <legend className="text-xs font-bold text-[#202020] dark:text-[#F4F4F6]">
                   Choose reader formats
@@ -1519,7 +1415,7 @@ export const CreateBookPage: React.FC = () => {
                       <input
                         type="checkbox"
                         checked={availableModes.includes(option.mode)}
-                        disabled={uploadingPdf || extractingPdf || Boolean(pdfFileName) || (contentType === 'graphic_novel' && option.mode !== 'pdf')}
+                        disabled={uploadingPdf || extractingPdf || Boolean(pdfFileName)}
                         onChange={(event) => {
                           setAvailableModes((current) =>
                             event.target.checked
@@ -1758,7 +1654,6 @@ export const CreateBookPage: React.FC = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#F1F1F4] dark:border-[#262626]">
-                    {(error || publishBlocker) && <div role="alert" className="w-full rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">{error || publishBlocker}</div>}
                     <button
                       type="button"
                       onClick={() => setDashboardTab('all')}
@@ -1770,7 +1665,7 @@ export const CreateBookPage: React.FC = () => {
                     <div className="flex items-center gap-2.5">
                       <button
                         type="button"
-                        disabled={saving || uploadingPdf || uploadingCover || extractingPdf}
+                        disabled={saving || uploadingPdf || extractingPdf}
                         onClick={() => handleSaveBook('draft')}
                         className="px-4 py-2.5 rounded-lg border border-[#DDDDE3] dark:border-[#262626] hover:border-[#E43136] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
@@ -1780,7 +1675,7 @@ export const CreateBookPage: React.FC = () => {
 
                       <button
                         type="button"
-                        disabled={saving || uploadingPdf || uploadingCover || extractingPdf || Boolean(publishBlocker) || !platformConfig.allowBookPublishing}
+                        disabled={saving || uploadingPdf || extractingPdf}
                         onClick={() => handleSaveBook('published')}
                         className="px-5 py-2.5 rounded-lg bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
@@ -2048,8 +1943,7 @@ export const CreateBookPage: React.FC = () => {
         )}
 
         {/* Right Actions: Save Draft & Publish */}
-        <div className="relative flex items-center gap-1.5 shrink-0">
-          {(error || publishBlocker) && <div role="alert" className="absolute right-0 bottom-full mb-2 max-w-xs rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-[11px] text-red-700 shadow-sm dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">{error || publishBlocker}</div>}
+        <div className="flex items-center gap-1.5 shrink-0">
           {activeScreen === 'editor' && (
             <button
               type="button"
@@ -2062,7 +1956,7 @@ export const CreateBookPage: React.FC = () => {
           )}
           <button
             type="button"
-            disabled={saving || uploadingPdf || uploadingCover}
+            disabled={saving}
             onClick={() => handleSaveBook('draft')}
             className="py-1.5 px-2.5 rounded-lg border border-[#DDDDE3] dark:border-[#2C2C35] hover:bg-[#FAFAFB] dark:hover:bg-[#26262E] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
           >
@@ -2071,7 +1965,7 @@ export const CreateBookPage: React.FC = () => {
           </button>
           <button
             type="button"
-            disabled={saving || uploadingPdf || uploadingCover || Boolean(publishBlocker)}
+            disabled={saving}
             onClick={() => handleSaveBook('published')}
             className="py-1.5 px-3 rounded-lg bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
           >
@@ -3069,7 +2963,7 @@ export const CreateBookPage: React.FC = () => {
       )}
 
       {/* ==================================================================== */}
-      {/* SCREEN 6: MEDIA LIBRARY (MEDIA LIBRARY)                           */}
+      {/* SCREEN 6: MEDIA LIBRARY (FIREBASE STORAGE)                           */}
       {/* ==================================================================== */}
       {activeScreen === 'media' && (
         <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 bg-[#FAFAFB] dark:bg-[#141418]">
@@ -3078,7 +2972,7 @@ export const CreateBookPage: React.FC = () => {
               <div>
                 <h2 className="text-sm font-bold">Book Media Library</h2>
                 <p className="text-xs text-[#6E6E77] dark:text-[#9E9EA8]">
-                  Upload illustrations or maps and insert them into any chapter.
+                  Upload illustrations or maps to Firebase Storage and insert them into any chapter.
                 </p>
               </div>
               <label className="py-2 px-3.5 rounded-lg bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5">
@@ -3188,7 +3082,6 @@ export const CreateBookPage: React.FC = () => {
               <p className="text-xs text-[#6E6E77] dark:text-[#9E9EA8] mt-0.5">
                 Configure word count goals, visibility, and publish your book to Redcover.
               </p>
-              {!platformConfig.allowBookPublishing && <p role="status" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/20 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">Redcover has temporarily paused publishing. You can still save your work as a draft.</p>}
             </div>
 
             <div className="space-y-3">
@@ -3223,11 +3116,10 @@ export const CreateBookPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="relative pt-4 border-t border-[#DDDDE3] dark:border-[#2C2C35] flex items-center justify-between gap-3">
-              {(error || publishBlocker) && <div role="alert" className="absolute bottom-full mb-2 max-w-sm rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">{error || publishBlocker}</div>}
+            <div className="pt-4 border-t border-[#DDDDE3] dark:border-[#2C2C35] flex items-center justify-between gap-3">
               <button
                 type="button"
-                disabled={saving || uploadingPdf || uploadingCover}
+                disabled={saving}
                 onClick={() => handleSaveBook('draft')}
                 className="flex-1 py-2.5 px-4 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
@@ -3236,7 +3128,7 @@ export const CreateBookPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={saving || uploadingPdf || uploadingCover || Boolean(publishBlocker) || !platformConfig.allowBookPublishing}
+                disabled={saving}
                 onClick={() => handleSaveBook('published')}
                 className="flex-1 py-2.5 px-4 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >

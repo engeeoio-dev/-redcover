@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Users,
   UserCheck,
@@ -213,7 +214,9 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
                       className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
                     >
                       <div className="relative">
-                        <UserAvatar photoURL={user.photoURL} name={user.displayName} size="md" />
+                        <Link to={`/profile/${user.uid}`} onClick={(event) => event.stopPropagation()} aria-label={`View ${user.displayName}'s profile`} className="block rounded-full">
+                          <UserAvatar photoURL={user.photoURL} name={user.displayName} size="md" />
+                        </Link>
                         <PresenceDot
                           uid={user.uid}
                           showOnlineStatus={user.showOnlineStatus}
@@ -221,8 +224,8 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
                         />
                       </div>
                       <div className="min-w-0">
-                        <h4 className="text-xs sm:text-sm font-semibold text-[#202020] dark:text-[#F4F4F6] truncate">
-                          {user.displayName}
+                        <h4 className="text-xs sm:text-sm font-semibold text-[#202020] dark:text-[#F4F4F6] truncate hover:text-[#E43136]">
+                          <Link to={`/profile/${user.uid}`} onClick={(event) => event.stopPropagation()}>{user.displayName}</Link>
                         </h4>
                         <p className="text-[11px] text-[#6E6E77] dark:text-[#9E9EA8] truncate">
                           @{user.username}
@@ -279,8 +282,8 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
                       <div className="flex items-center gap-3 min-w-0">
                         <UserAvatar photoURL={user.photoURL} name={user.displayName} size="md" />
                         <div className="min-w-0">
-                          <h4 className="text-xs sm:text-sm font-semibold text-[#202020] dark:text-white truncate">
-                            {user.displayName}
+                          <h4 className="truncate text-xs font-semibold text-[#202020] dark:text-white sm:text-sm">
+                            <Link to={`/profile/${user.uid}`}>{user.displayName}</Link>
                           </h4>
                           <p className="text-[11px] text-[#8E8E98] truncate">
                             @{user.username}
@@ -363,8 +366,8 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
                       <div className="flex items-center gap-3 min-w-0">
                         <UserAvatar photoURL={user.photoURL} name={user.displayName} size="md" />
                         <div className="min-w-0">
-                          <h4 className="text-xs sm:text-sm font-semibold text-[#202020] dark:text-white truncate">
-                            {user.displayName}
+                          <h4 className="truncate text-xs font-semibold text-[#202020] dark:text-white sm:text-sm">
+                            <Link to={`/profile/${user.uid}`}>{user.displayName}</Link>
                           </h4>
                           <p className="text-[11px] text-[#8E8E98] truncate">
                             Pending confirmation...
@@ -397,7 +400,9 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
               <div key={relationship.id} className="flex items-center gap-3 rounded-xl border border-[#E5E5EB] dark:border-[#22222A] bg-white dark:bg-[#121217] p-3">
                 <UserAvatar photoURL={user.photoURL} name={user.displayName} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold text-[#202020] dark:text-white">{user.displayName}</p>
+                  <p className="truncate text-xs font-semibold text-[#202020] dark:text-white">
+                    <Link to={`/profile/${user.uid}`}>{user.displayName}</Link>
+                  </p>
                   <p className="truncate text-[10px] text-[#8E8E98]">@{user.username}</p>
                 </div>
                 <button
@@ -447,8 +452,8 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
                     <div className="flex items-center gap-3 min-w-0">
                       <UserAvatar photoURL={item.user.photoURL} name={item.user.displayName} size="md" />
                       <div className="min-w-0">
-                        <h4 className="text-xs sm:text-sm font-semibold text-[#202020] dark:text-white truncate">
-                          {item.user.displayName}
+                        <h4 className="truncate text-xs font-semibold text-[#202020] dark:text-white sm:text-sm">
+                          <Link to={`/profile/${item.user.uid}`}>{item.user.displayName}</Link>
                         </h4>
                         <div className="flex items-center gap-1.5 text-[11px] text-[#E43136] font-medium">
                           <Sparkles className="w-3 h-3" />
@@ -513,8 +518,8 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
                       <div className="flex items-center gap-3 min-w-0">
                         <UserAvatar photoURL={user.photoURL} name={user.displayName} size="md" />
                         <div className="min-w-0">
-                          <h4 className="text-xs sm:text-sm font-semibold text-[#202020] dark:text-white truncate">
-                            {user.displayName}
+                          <h4 className="truncate text-xs font-semibold text-[#202020] dark:text-white sm:text-sm">
+                            <Link to={`/profile/${user.uid}`}>{user.displayName}</Link>
                           </h4>
                           <p className="text-[11px] text-[#8E8E98] truncate">
                             @{user.username}

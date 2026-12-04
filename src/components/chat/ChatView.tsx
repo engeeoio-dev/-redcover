@@ -17,9 +17,9 @@ import {
   ChatMessage,
   UserProfile,
   Book,
+  ChatBubbleColors,
   ChatWallpaperConfig,
   Friendship,
-  ChatMessageReply,
 } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
 import { MessageBubble } from './MessageBubble';
@@ -35,6 +35,8 @@ interface ChatViewProps {
   messages: ChatMessage[];
   currentUserId: string;
   otherUser?: UserProfile;
+  profileUser?: UserProfile;
+  otherNickname?: string;
   allBooks: Book[];
   allFriends: UserProfile[];
   isFriend: boolean;
@@ -49,6 +51,8 @@ interface ChatViewProps {
   onDeleteForMeMessage: (messageId: string) => Promise<void>;
   onForwardMessage: (messageText: string, recipientUids: string[]) => Promise<void>;
   onSubmitReport: (reason: string, details: string, targetId: string) => Promise<void>;
+  onSubmitUserReport?: (reason: string, details: string, targetId: string) => Promise<void>;
+  onBlockUser?: (targetUser: UserProfile) => Promise<void>;
   partnerNickname?: string;
   onEditNickname?: () => void;
   onDeleteChat?: () => void;
@@ -85,8 +89,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [selectedMessageForForward, setSelectedMessageForForward] = useState<ChatMessage | null>(null);
   const [selectedMessageForReport, setSelectedMessageForReport] = useState<ChatMessage | null>(null);
   const [replyingTo, setReplyingTo] = useState<any>(null);
-  const messageScrollRef = useRef<HTMLDivElement>(null);
-  const stickToBottomRef = useRef(true);
   const [infoOpen, setInfoOpen] = useState(false);
   const [sizeModalOpen, setSizeModalOpen] = useState(false);
 
@@ -138,6 +140,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   // Per-user wallpaper preference loaded from localStorage
   const wallpaperKey = `redcover_wallpaper_${currentUserId}_${chat.id}`;
+  const bubbleColorsKey = `redcover_bubble_colors_${currentUserId}_${chat.id}`;
   const [wallpaper, setWallpaper] = useState<ChatWallpaperConfig>(() => {
     try {
       const saved = localStorage.getItem(wallpaperKey);
@@ -147,10 +150,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
   });
 
-  const handleSelectWallpaper = (newWallpaper: ChatWallpaperConfig) => {
+  const [bubbleColors, setBubbleColors] = useState<ChatBubbleColors>(() => {
+    try {
+      const saved = localStorage.getItem(bubbleColorsKey);
+      return saved ? JSON.parse(saved) : { incoming: '', outgoing: '#E43136' };
+    } catch {
+      return { incoming: '', outgoing: '#E43136' };
+    }
+  });
+
+  const handleSelectTheme = (newWallpaper: ChatWallpaperConfig, newBubbleColors: ChatBubbleColors) => {
     setWallpaper(newWallpaper);
+    setBubbleColors(newBubbleColors);
     try {
       localStorage.setItem(wallpaperKey, JSON.stringify(newWallpaper));
+      localStorage.setItem(bubbleColorsKey, JSON.stringify(newBubbleColors));
     } catch {}
   };
 
@@ -167,7 +181,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const presenceStatus = formatPresenceStatus(
     otherPresence,
-    false,
+    otherUser?.isOnline,
     otherUser?.showOnlineStatus ?? true
   );
 
@@ -179,18 +193,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   useEffect(() => {
     scrollToBottom('auto');
-    stickToBottomRef.current = true;
   }, [chat.id]);
 
   useEffect(() => {
-    if (stickToBottomRef.current) scrollToBottom('smooth');
+    scrollToBottom('smooth');
   }, [messages.length]);
-
-  const orderedMessages = [...messages].sort((a, b) => {
-    const timeA = Date.parse(a.createdAt || '') || 0;
-    const timeB = Date.parse(b.createdAt || '') || 0;
-    return timeA - timeB || a.id.localeCompare(b.id);
-  });
 
   const handleScrollToMessage = (messageId: string) => {
     const el = document.getElementById(`msg_${messageId}`);
@@ -337,14 +344,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* Main Body (Messages + Context Drawer) */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative" style={getWallpaperStyle()}>
         {/* Messages Scroll Area */}
-         <div
-           ref={messageScrollRef}
-           onScroll={(event) => {
-             const el = event.currentTarget;
-             stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-           }}
-           className="flex-1 min-w-0 min-h-0 overflow-y-auto px-4 py-4 flex flex-col"
-         >
+        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto px-4 py-4 flex flex-col justify-between">
           {/* Messages Stream */}
           <div className="space-y-1">
             {messages.length === 0 ? (
@@ -355,13 +355,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 <p>Start a discussion or share books using 6-digit RedCodes.</p>
               </div>
             ) : (
-              orderedMessages.map((msg) => (
+              messages.map((msg) => (
                 <MessageBubble
                   key={msg.id}
                   message={msg}
                   isOwn={msg.senderId === currentUserId}
                   currentUserId={currentUserId}
-                  conversationId={chat.id}
                   senderProfile={msg.senderId === currentUserId ? undefined : otherUser}
                   otherUser={otherUser}
                   allBooks={allBooks}
@@ -391,6 +390,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     setForwardModalOpen(true);
                   }}
                   onReact={onReactToMessage}
+                  bubbleColors={bubbleColors}
                   onEdit={onEditMessage}
                   onUnsend={onUnsendMessage}
                   onDeleteForMe={onDeleteForMeMessage}
@@ -517,7 +517,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           onSendMessage={onSendMessage}
           replyingTo={replyingTo}
           onCancelReply={() => setReplyingTo(null)}
-          onDropReply={(reply: ChatMessageReply) => setReplyingTo(reply)}
+          onDropReply={setReplyingTo}
           allBooks={allBooks}
           textScale={chatTextScale}
         />
@@ -538,7 +538,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
         isOpen={wallpaperModalOpen}
         onClose={() => setWallpaperModalOpen(false)}
         currentWallpaper={wallpaper}
-        onSelectWallpaper={handleSelectWallpaper}
+        currentBubbleColors={bubbleColors}
+        onSelectTheme={handleSelectTheme}
       />
 
       <ForwardModal

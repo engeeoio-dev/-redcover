@@ -27,6 +27,7 @@ export const InviteToReadModal: React.FC<InviteToReadModalProps> = ({
   const [isSending, setIsSending] = useState(false);
 
   const candidates = tab === 'friends' ? friends : allUsers;
+  const isGraphicNovel = book.contentType === 'graphic_novel';
 
   const filteredCandidates = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -75,15 +76,20 @@ export const InviteToReadModal: React.FC<InviteToReadModalProps> = ({
         {/* Book Preview */}
         <div className="p-4 bg-[#FAFAFB] dark:bg-[#0E0E12] border-b border-[#E5E5EB] dark:border-[#22222A] flex items-center gap-3">
           <div className="w-12 h-16 shrink-0 rounded-md overflow-hidden shadow-xs">
-            <BookCover coverURL={book.coverURL} title={book.title} className="w-full h-full object-cover" />
+            <BookCover book={book} className="w-full h-full object-cover" />
           </div>
           <div className="min-w-0 flex-1">
             <span className="text-[10px] uppercase font-bold text-[#E43136] tracking-wider block mb-0.5">
-              Synchronized Reading
+              {isGraphicNovel ? 'Graphic Novel Series' : 'Synchronized Reading'}
             </span>
             <h4 className="text-xs font-semibold text-[#202020] dark:text-[#F4F4F6] truncate">
-              {book.title}
+              {isGraphicNovel ? book.seriesTitle || book.title : book.title}
             </h4>
+            {isGraphicNovel && (
+              <p className="text-[11px] text-[#6E6E77] dark:text-[#9E9EA8] truncate">
+                {book.title}{book.episodeNumber ? ` · Episode ${book.episodeNumber}` : ''}
+              </p>
+            )}
             <p className="text-[11px] text-[#6E6E77] dark:text-[#9E9EA8] truncate">
               by {book.authorName}
             </p>

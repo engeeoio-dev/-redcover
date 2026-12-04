@@ -10,7 +10,7 @@ import {
 } from '../../services/firebase/storageService';
 
 export interface BookCoverProps {
-  book?: (Pick<Book, 'id' | 'title' | 'authorName' | 'coverURL' | 'category'> & Partial<Pick<Book, 'createdAt' | 'contentType' | 'ageRating'>> & {
+  book?: (Pick<Book, 'id' | 'title' | 'authorName' | 'coverURL' | 'category'> & Partial<Pick<Book, 'createdAt' | 'contentType' | 'ageRating' | 'seriesTitle' | 'seriesCoverURL' | 'episodeNumber'>> & {
     format?: Book['format'];
     fileURL?: string;
   }) | null;
@@ -28,7 +28,7 @@ const BookCoverBadges: React.FC<{ book: BookCoverProps['book'] }> = ({ book }) =
   return (
     <div className="absolute top-2 left-2 z-20 flex flex-wrap gap-1 pointer-events-none">
       {isNew && <span className="rounded bg-[#E43136] px-1.5 py-0.5 text-[8px] font-extrabold tracking-wide text-white shadow">NEW</span>}
-      {book?.contentType === 'graphic_novel' && <span className="rounded bg-black/75 px-1.5 py-0.5 text-[8px] font-bold text-white shadow">GRAPHIC</span>}
+      {book?.contentType === 'graphic_novel' && <span className="rounded bg-[#E43136] px-1.5 py-0.5 text-[8px] font-bold text-white shadow">NOVEL</span>}
       <span className="rounded bg-black/75 px-1.5 py-0.5 text-[8px] font-bold text-white shadow">{ratingLabel}</span>
     </div>
   );
@@ -46,9 +46,16 @@ export const BookCover: React.FC<BookCoverProps> = ({
     title: title || 'Book',
     authorName: 'Author',
     coverURL: coverURL || '',
+    contentType: undefined,
+    seriesCoverURL: '',
     category: 'Book',
   };
-  const rawCover = (effectiveBook.coverURL || coverURL || '').trim();
+  const rawCover = (
+    (effectiveBook.contentType === 'graphic_novel' && effectiveBook.seriesCoverURL) ||
+    effectiveBook.coverURL ||
+    coverURL ||
+    ''
+  ).trim();
   const hasCandidateCover = Boolean(rawCover && rawCover.length > 3 && !isLikelyPdfUrl(rawCover));
 
   const [resolvedUrl, setResolvedUrl] = useState<string>('');
@@ -67,7 +74,12 @@ export const BookCover: React.FC<BookCoverProps> = ({
 
   useEffect(() => {
     let active = true;
-    const candidate = (effectiveBook.coverURL || coverURL || '').trim();
+    const candidate = (
+      (effectiveBook.contentType === 'graphic_novel' && effectiveBook.seriesCoverURL) ||
+      effectiveBook.coverURL ||
+      coverURL ||
+      ''
+    ).trim();
 
     setResolving(true);
     setImageLoaded(false);
@@ -125,7 +137,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
     return () => {
       active = false;
     };
-  }, [effectiveBook.id, effectiveBook.title, effectiveBook.coverURL, effectiveBook.fileURL, coverURL, authUid]);
+  }, [effectiveBook.id, effectiveBook.title, effectiveBook.coverURL, effectiveBook.seriesCoverURL, effectiveBook.contentType, effectiveBook.fileURL, coverURL, authUid]);
 
   const handleImageError = async () => {
     if (!triedRecovery) {

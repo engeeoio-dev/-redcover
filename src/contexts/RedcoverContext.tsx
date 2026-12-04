@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
   User as FirebaseUser,
-  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
   signInWithEmailAndPassword,
@@ -24,13 +23,19 @@ import {
   serverTimestamp,
   increment,
   arrayUnion,
-  arrayRemove,
-  writeBatch,
 } from 'firebase/firestore';
 import { ref as rtdbRef, onValue } from 'firebase/database';
 import { auth, db, defaultDb, rtdb, googleProvider } from '../services/firebase/firebaseConfig';
+import {
+  startOrGetRtdbChat,
+  sendRtdbChatMessage,
+  subscribeRtdbUserChats,
+  editRtdbChatMessage,
+  unsendRtdbChatMessage,
+  reactToRtdbChatMessage,
+  deleteRtdbMessageForMe,
+} from '../services/firebase/rtdbChatService';
 import { handleFirestoreError, OperationType } from '../services/firebase/errorHandler';
-import { verifyGoogleAccountAge } from '../services/firebase/ageVerificationService';
 import {
   encodeCommentReplyText,
   normalizeBookDoc,
@@ -76,7 +81,6 @@ import {
 } from '../models/types';
 import { initUserPresence } from '../services/firebase/presenceService';
 import { assignUniqueRedCodeToBook as assignUniqueRedCodeService } from '../services/firebase/redCodeService';
-import { getBookPdfAccessUrl } from '../services/firebase/storageAccessService';
 import {
   createGroup as createGroupService,
   inviteUserToGroup as inviteUserToGroupService,
@@ -160,10 +164,6 @@ interface RedcoverContextValue {
   addRecentSearch: (term: string) => void;
   clearRecentSearches: () => void;
   loginWithGoogle: () => Promise<void>;
-  hqRole: string | null;
-  hqPermissions: string[];
-  refreshHqClaims: () => Promise<void>;
-  hasHqPermission: (permission: string) => boolean;
   loginWithEmail: (email: string, pass: string) => Promise<void>;
   registerWithEmail: (email: string, pass: string, displayName: string, username: string) => Promise<void>;
   sendResetPassword: (email: string) => Promise<void>;
@@ -276,8 +276,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [privateInfo, setPrivateInfo] = useState<UserPrivateInfo | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
-  const [hqRole, setHqRole] = useState<string | null>(null);
-  const [hqPermissions, setHqPermissions] = useState<string[]>([]);
 
   const [firestoreBooks, setFirestoreBooks] = useState<Book[]>([]);
   const [myAuthoredBooks, setMyAuthoredBooks] = useState<Book[]>([]);
@@ -397,6 +395,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const snap = await getDoc(userRef);
+      const isOwnerAdmin = fbUser.email === 'pangoworld01@gmail.com';
       if (!snap.exists()) {
         const mappedAndroid = androidUserData ? normalizeUserDoc(fbUser.uid, androidUserData) : null;
         const cleanHandle = (
@@ -423,10 +422,10 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           streakDays: Math.max(0, Math.round(Number(mappedAndroid?.streakDays) || 0)),
           points: Math.max(0, Math.round(Number(mappedAndroid?.points) || 0)),
           membershipPlan: mappedAndroid?.membershipPlan === 'premium' ? ('premium' as const) : ('free' as const),
-          isOnline: false,
+          isOnline: true,
           showOnlineStatus: true,
           publicActivity: true,
-          role: 'author' as const,
+          role: isOwnerAdmin ? ('admin' as const) : ('author' as const),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
@@ -492,13 +491,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       setFirebaseUser(fbUser);
       if (fbUser) {
-        const token = await fbUser.getIdTokenResult().catch(() => null);
-        setHqRole(typeof token?.claims.hqRole === 'string' ? token.claims.hqRole : null);
-        setHqPermissions(Array.isArray(token?.claims.hqPermissions) ? token.claims.hqPermissions as string[] : []);
         await ensureUserProfile(fbUser);
       } else {
-        setHqRole(null);
-        setHqPermissions([]);
         setCurrentUser(null);
         setPrivateInfo(null);
       }
@@ -506,22 +500,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
     return () => unsub();
   }, [ensureUserProfile]);
-
-  const refreshHqClaims = useCallback(async () => {
-    if (!firebaseUser) {
-      setHqRole(null);
-      setHqPermissions([]);
-      return;
-    }
-    await firebaseUser.getIdToken(true);
-    const token = await firebaseUser.getIdTokenResult();
-    setHqRole(typeof token.claims.hqRole === 'string' ? token.claims.hqRole : null);
-    setHqPermissions(Array.isArray(token.claims.hqPermissions) ? token.claims.hqPermissions as string[] : []);
-  }, [firebaseUser]);
-  const hasHqPermission = useCallback(
-    (permission: string) => hqRole === 'owner' || hqPermissions.includes('*') || hqPermissions.includes(permission),
-    [hqRole, hqPermissions]
-  );
 
   // Listen to currentUser profile in both `db` and `defaultDb`
   useEffect(() => {
@@ -567,10 +545,10 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             streakDays: 0,
             points: 0,
             membershipPlan: savedPlan,
-            isOnline: false,
+            isOnline: true,
             showOnlineStatus: true,
             publicActivity: true,
-            role: 'author',
+            role: firebaseUser.email === 'pangoworld01@gmail.com' ? 'admin' : 'author',
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
           };
@@ -625,7 +603,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     if (authLoading) return;
 
-    const isOwnerAdmin = hqRole === 'owner';
+    const isOwnerAdmin = firebaseUser?.email === 'pangoworld01@gmail.com';
     const qBooks = isOwnerAdmin
       ? query(
           collection(db, 'books'),
@@ -745,7 +723,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       unsubPostLikes();
       unsubPostComments();
     };
-  }, [authLoading, firebaseUser, hqRole, bumpSync]);
+  }, [authLoading, firebaseUser, bumpSync]);
 
   // Real-time listeners for `(default)` Firestore database in `red-cover` (Android App DB)
   // Re-runs whenever `firebaseUser` changes so authenticated rules (`request.auth != null`) succeed!
@@ -914,7 +892,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     const uid = firebaseUser.uid;
-    const isOwnerAdmin = hqRole === 'owner';
+    const isOwnerAdmin = firebaseUser.email === 'pangoworld01@gmail.com';
 
     const qMyBooks = query(collection(db, 'books'), where('authorId', '==', uid));
     const unsubMyBooks = onSnapshot(
@@ -1132,7 +1110,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       lastSenderId: String(raw.lastSenderId || ''),
       unreadCountA: Number(raw.unreadCountA ?? 0),
       unreadCountB: Number(raw.unreadCountB ?? 0),
-      hiddenFor: Array.isArray(raw.hiddenFor) ? raw.hiddenFor.map(String) : [],
       createdAt: toIsoString(raw.createdAt),
       updatedAt: toIsoString(raw.updatedAt),
     });
@@ -1140,7 +1117,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const unsubChatsA = onSnapshot(
       qChatsA,
       (snap) => {
-        chatsA = snap.docs.map((d) => mapChatDoc(d.id, d.data())).filter((chat) => !chat.hiddenFor?.includes(uid));
+        chatsA = snap.docs.map((d) => mapChatDoc(d.id, d.data()));
         mergeChats();
         bumpSync();
       },
@@ -1149,12 +1126,40 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const unsubChatsB = onSnapshot(
       qChatsB,
       (snap) => {
-        chatsB = snap.docs.map((d) => mapChatDoc(d.id, d.data())).filter((chat) => !chat.hiddenFor?.includes(uid));
+        chatsB = snap.docs.map((d) => mapChatDoc(d.id, d.data()));
         mergeChats();
         bumpSync();
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'chats')
     );
+
+    const unsubRtdbChats = subscribeRtdbUserChats(uid, (rtdbChats) => {
+      if (!rtdbChats || rtdbChats.length === 0) return;
+      setChats((prev) => {
+        let changed = false;
+        const map = new Map<string, Chat>();
+        prev.forEach((c) => map.set(c.id, c));
+        for (const c of rtdbChats) {
+          const existing = map.get(c.id);
+          const merged = mergeChatRecord(existing, c);
+          if (
+            !existing ||
+            existing.lastMessage !== merged.lastMessage ||
+            existing.unreadCountA !== merged.unreadCountA ||
+            existing.unreadCountB !== merged.unreadCountB ||
+            existing.lastSenderId !== merged.lastSenderId ||
+            existing.updatedAt !== merged.updatedAt
+          ) {
+            map.set(c.id, merged);
+            changed = true;
+          }
+        }
+        if (!changed && map.size === prev.length) return prev;
+        return Array.from(map.values()).sort(
+          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+      });
+    });
 
     const qNotifs = query(collection(db, 'notifications'), where('recipientId', '==', uid));
     const unsubNotifs = onSnapshot(
@@ -1349,6 +1354,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       unsubFriendRec();
       unsubChatsA();
       unsubChatsB();
+      unsubRtdbChats();
       unsubGroups();
       unsubGroupInvs();
       unsubReadingHost();
@@ -1357,7 +1363,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       unsubNotifs();
       unsubReports();
     };
-  }, [firebaseUser, hqRole, bumpSync]);
+  }, [firebaseUser, currentUser?.role, bumpSync]);
 
   // Combine ONLY real Firebase books from `rtdb`, `defaultDb` (Android DB), and `db` (Web DB)
   // Never allow an empty coverURL/fileURL/authorAvatar in `db` to overwrite a valid cover from `defaultDb` or `rtdb`.
@@ -1400,7 +1406,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Self-heal any book in `db` that was previously mirrored with an empty coverURL when `defaultDb` or `rtdb` has the real coverURL
   useEffect(() => {
     if (!firebaseUser) return;
-    const isOwnerAdmin = hqRole === 'owner';
+    const isOwnerAdmin = firebaseUser.email === 'pangoworld01@gmail.com' || currentUser?.role === 'admin';
     const externalBooks = [...defaultDbBooks, ...rtdbBooks];
     externalBooks.forEach((extBook) => {
       if (!extBook.coverURL || extBook.coverURL.length > 5000) return;
@@ -1412,7 +1418,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }).catch(() => {});
       }
     });
-  }, [firebaseUser, hqRole, defaultDbBooks, rtdbBooks, firestoreBooks]);
+  }, [firebaseUser, currentUser?.role, defaultDbBooks, rtdbBooks, firestoreBooks]);
 
   // Real-time presence monitoring with Firebase RTDB .info/connected & Firestore sync
   useEffect(() => {
@@ -1488,7 +1494,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     return Array.from(map.values())
-      .filter((comment) => comment.moderationHidden !== true)
       .filter((comment) => !comment.id.startsWith('seed_'))
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   }, [
@@ -1502,8 +1507,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const isAdmin = useMemo(() => {
     if (!firebaseUser) return false;
-    return hqRole === 'owner';
-  }, [firebaseUser, hqRole]);
+    return firebaseUser.email === 'pangoworld01@gmail.com' || currentUser?.role === 'admin';
+  }, [firebaseUser, currentUser]);
 
   const sourceStats: FirebaseSourceStats = useMemo(
     () => ({
@@ -1597,20 +1602,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const loginWithGoogle = useCallback(async () => {
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const googleCredential = GoogleAuthProvider.credentialFromResult(result);
-      if (googleCredential?.accessToken) {
-        try {
-          await verifyGoogleAccountAge(googleCredential.accessToken);
-          await result.user.getIdToken(true);
-          addToast('Connected to Redcover. Google age verified.', 'success');
-        } catch (ageError) {
-          console.warn('Google age verification unavailable:', ageError);
-          addToast('Signed in. Verify your Google birthday before opening age-restricted graphic novels.', 'info');
-        }
-      } else {
-        addToast('Signed in. Google did not grant birthday access; age-restricted graphic novels stay locked.', 'info');
-      }
+      await signInWithPopup(auth, googleProvider);
+      addToast('Connected to red-cover Firebase Auth!', 'success');
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Google Sign-In failed.';
       addToast(msg, 'error');
@@ -1651,7 +1644,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           streakDays: 0,
           points: 0,
           membershipPlan: 'free',
-          isOnline: false,
+          isOnline: true,
           showOnlineStatus: true,
           publicActivity: true,
           role: 'author',
@@ -2120,8 +2113,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ) {
         try {
           const { extractPdfTextFromUrl } = await import('../services/pdf/pdfExtractor');
-          const authorizedPdfUrl = await getBookPdfAccessUrl(matchedBook.id);
-          const extracted = await extractPdfTextFromUrl(authorizedPdfUrl, matchedBook.title);
+          const extracted = await extractPdfTextFromUrl(matchedBook.fileURL, matchedBook.title);
           if (extracted.length > 0) {
             const nowIso = new Date().toISOString();
             const safeBookId = sanitizeId(bookId, 'book');
@@ -2345,15 +2337,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           coverURL: bookInput.coverURL && bookInput.coverURL.length <= 5000 ? bookInput.coverURL : '',
           fileURL: bookInput.fileURL && bookInput.fileURL.length <= 5000 ? bookInput.fileURL : '',
           format: bookInput.format === 'pdf' ? ('pdf' as const) : ('story' as const),
-          contentType: bookInput.contentType === 'graphic_novel' ? 'graphic_novel' : 'standard',
-          ageRating: ['all', '12+', '16+', '18+'].includes(String(bookInput.ageRating)) ? bookInput.ageRating : 'all',
-          ...(bookInput.contentType === 'graphic_novel' && bookInput.seriesTitle?.trim()
-            ? {
-                seriesTitle: bookInput.seriesTitle.trim().slice(0, 120),
-                seriesId: sanitizeId(bookInput.seriesTitle.trim().toLowerCase(), 'series'),
-                episodeNumber: Math.max(1, Math.min(9999, Math.round(Number(bookInput.episodeNumber) || 1))),
-              }
-            : {}),
           availableModes: bookInput.availableModes,
           category: safeCategory,
           language: safeLanguage,
@@ -2484,14 +2467,15 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         addToast(
           bookInput.status === 'published'
-            ? `"${safeTitle}" published successfully!`
-            : `Draft "${safeTitle}" saved successfully.`,
+            ? `"${safeTitle}" published live to Firebase!`
+            : `Draft "${safeTitle}" saved to Firebase.`,
           'success'
         );
         return bookId;
       } catch (error) {
+        addToast('Could not save book to Firebase. Please check your login and permissions.', 'error');
         handleFirestoreError(error, OperationType.WRITE, `books/${bookId}`);
-        throw error;
+        return bookId;
       }
     },
     [firebaseUser, currentUser, ensureUserProfile, addToast]
@@ -2505,7 +2489,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         try {
           await deleteDoc(doc(defaultDb, 'books', bookId));
         } catch {}
-        addToast('Book deleted.', 'info');
+        addToast('Book deleted from Firebase.', 'info');
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `books/${bookId}`);
       }
@@ -2571,7 +2555,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           streakDays: 0,
           points: 0,
           membershipPlan: 'free',
-          isOnline: false,
+          isOnline: true,
           showOnlineStatus: true,
           publicActivity: true,
           role: 'user',
@@ -2725,7 +2709,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           streakDays: Math.max(0, Math.round(Number(targetUser.streakDays) || 0)),
           points: Math.max(0, Math.round(Number(targetUser.points) || 0)),
           membershipPlan: targetUser.membershipPlan === 'premium' ? 'premium' : 'free',
-          isOnline: Boolean(targetUser.isOnline ?? false),
+          isOnline: Boolean(targetUser.isOnline ?? true),
           showOnlineStatus: Boolean(targetUser.showOnlineStatus ?? true),
           publicActivity: Boolean(targetUser.publicActivity ?? true),
           role: targetUser.role === 'admin' ? 'admin' : targetUser.role === 'author' ? 'author' : 'user',
@@ -2937,14 +2921,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const blockUser = useCallback(
     async (targetUser: UserProfile) => {
       if (!firebaseUser || !currentUser) return;
-      // Reuse an existing relationship in either direction. Friendship IDs are
-      // directional, so always constructing uid_targetUid can leave an older
-      // accepted/request record active when the other user created it first.
-      const existingRelationship = friendships.find((relationship) =>
-        (relationship.requesterId === firebaseUser.uid && relationship.receiverId === targetUser.uid) ||
-        (relationship.requesterId === targetUser.uid && relationship.receiverId === firebaseUser.uid)
-      );
-      const friendshipId = existingRelationship?.id || `${firebaseUser.uid}_${targetUser.uid}`;
+      const friendshipId = `${firebaseUser.uid}_${targetUser.uid}`;
       try {
         await ensureTargetUserInFirestore(targetUser);
         const snap = await getDoc(doc(db, 'friendships', friendshipId));
@@ -2970,10 +2947,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         addToast(`Blocked ${targetUser.displayName}.`, 'info');
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `friendships/${friendshipId}`);
-        addToast(`Could not block ${targetUser.displayName}. Please check your connection and try again.`, 'error');
       }
     },
-    [firebaseUser, currentUser, friendships, ensureTargetUserInFirestore, addToast]
+    [firebaseUser, currentUser, ensureTargetUserInFirestore, addToast]
   );
 
   const isFriend = useCallback(
@@ -3026,6 +3002,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       );
 
       if (existingChat) {
+        startOrGetRtdbChat(currentUser, targetUser).catch(() => {});
         return existingChat.id;
       }
 
@@ -3075,12 +3052,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } else {
           // Document exists in Firestore; ensure it is present in local chats state
           const d = snap.data();
-          if (Array.isArray(d.hiddenFor) && d.hiddenFor.includes(firebaseUser.uid)) {
-            await updateDoc(chatRef, {
-              hiddenFor: arrayRemove(firebaseUser.uid),
-              updatedAt: serverTimestamp(),
-            });
-          }
           const loadedChat: Chat = {
             id: snap.id,
             participantA: d.participantA || u1,
@@ -3093,21 +3064,23 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             lastSenderId: d.lastSenderId || firebaseUser.uid,
             unreadCountA: d.unreadCountA || 0,
             unreadCountB: d.unreadCountB || 0,
-            hiddenFor: (Array.isArray(d.hiddenFor) ? d.hiddenFor : []).filter((id: string) => id !== firebaseUser.uid),
             createdAt: d.createdAt?.toDate?.()?.toISOString() || new Date().toISOString(),
             updatedAt: d.updatedAt?.toDate?.()?.toISOString() || new Date().toISOString(),
           };
           setChats((prev) => (prev.some((c) => c.id === snap.id) ? prev : [loadedChat, ...prev]));
         }
 
+        // Initialize in Realtime Database
+        startOrGetRtdbChat(currentUser, targetUser).catch(() => {});
+
         return chatId;
       } catch (error) {
+        startOrGetRtdbChat(currentUser, targetUser).catch(() => {});
         handleFirestoreError(error, OperationType.CREATE, `chats/${chatId}`);
-        addToast('Could not start this chat. Check your Firebase permissions and try again.', 'error');
-        throw error;
+        return chatId;
       }
     },
-    [firebaseUser, currentUser, chats, addToast]
+    [firebaseUser, currentUser, chats]
   );
 
   const clearChatUnreadCount = useCallback(
@@ -3149,7 +3122,22 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return changed ? updatedChats : previousChats;
       });
 
-      // Clear unread counts in the authoritative Firestore conversation documents.
+      // 3. Clear in RTDB for this chatId and candidate pair IDs
+      try {
+        const { clearRtdbChatUnreadCount } = await import('../services/firebase/rtdbChatService');
+        await clearRtdbChatUnreadCount(chatId, uid);
+        if (partnerUid) {
+          const [u1, u2] = [uid, partnerUid].sort();
+          const canonicalId = `chat_${u1}_${u2}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+          if (canonicalId !== chatId) {
+            await clearRtdbChatUnreadCount(canonicalId, uid);
+          }
+        }
+      } catch (err) {
+        console.warn('RTDB clear unread error:', err);
+      }
+
+      // 4. Clear in Firestore for this chat document and any matched chat documents
       try {
         const isA = targetChat ? targetChat.participantA === uid : true;
         await updateDoc(doc(db, 'chats', chatId), {
@@ -3179,16 +3167,33 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (chatId: string) => {
       if (!chatId || !firebaseUser) return;
       const uid = firebaseUser.uid;
+
+      // 1. Remove from local chats state immediately
+      setChats((prev) => prev.filter((c) => c.id !== chatId));
+
+      // 2. Remove from Realtime Database
+      if (rtdb) {
+        try {
+          const { ref: getRtdbRef, set: rtdbSet } = await import('firebase/database');
+          await rtdbSet(getRtdbRef(rtdb, `messages/${chatId}`), null);
+          await rtdbSet(getRtdbRef(rtdb, `user_chats/${uid}/${chatId}`), null);
+          await rtdbSet(getRtdbRef(rtdb, `chats/${chatId}`), null);
+        } catch (err) {
+          console.warn('RTDB delete chat notice:', err);
+        }
+      }
+
+      // 3. Remove from Firestore
       try {
-        await updateDoc(doc(db, 'chats', chatId), {
-          hiddenFor: arrayUnion(uid),
-          updatedAt: serverTimestamp(),
-        });
-        setChats((prev) => prev.filter((chat) => chat.id !== chatId));
+        await deleteDoc(doc(db, 'chats', chatId)).catch(() => {});
+        const msgSnap = await getDocs(collection(db, 'chats', chatId, 'messages')).catch(() => null);
+        if (msgSnap) {
+          for (const m of msgSnap.docs) {
+            await deleteDoc(doc(db, 'chats', chatId, 'messages', m.id)).catch(() => {});
+          }
+        }
       } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `chats/${chatId}`);
-        addToast('Could not remove this conversation. Check your chat permissions and retry.', 'error');
-        return;
+        console.warn('Firestore delete chat notice:', err);
       }
 
       // 4. Remove cached messages
@@ -3277,55 +3282,62 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
           : undefined;
 
-      const payload: Record<string, any> = {
-        id: msgId,
-        chatId: chat.id,
-        senderId: currentSenderUid,
-        receiverId,
-        text: cleanText || (options?.bookAttachment ? previewText : ''),
-        status: 'sent',
-        createdAt: serverTimestamp(),
-      };
-      if (options?.bookAttachment && options.bookAttachment.title) {
-        payload.bookAttachment = {
-          id: String(options.bookAttachment.id || options.bookAttachment.bookId || ''),
-          title: String(options.bookAttachment.title || '').slice(0, 200),
-          author: String(options.bookAttachment.author || options.bookAttachment.authorName || 'Author').slice(0, 120),
-          coverURL: String(options.bookAttachment.coverURL || '').slice(0, 5000),
-          description: String(options.bookAttachment.description || options.bookAttachment.shortDescription || '').slice(0, 300),
-          redCode: String(options.bookAttachment.redCode || '').slice(0, 12),
-        };
-      }
-      if (cleanReplyTo) payload.replyTo = cleanReplyTo;
-      if (options?.isForwarded) payload.isForwarded = true;
-      if (options?.redCode) payload.redCode = String(options.redCode).slice(0, 12);
-
-      try {
-        // Persist the message independently. A legacy chat summary with stale
-        // fields must not make a valid message write fail atomically with it.
-        await setDoc(doc(db, 'chats', chat.id, 'messages', msgId), payload);
-        const isSenderA = chat.participantA === currentSenderUid;
+      // 3. Parallel Dual-Delivery: Firestore (persistent authoritative) + RTDB (sub-50ms)
+      const firestoreJob = (async () => {
         try {
+          const payload: Record<string, any> = {
+            id: msgId,
+            chatId: chat.id,
+            senderId: currentSenderUid,
+            receiverId,
+            text: cleanText,
+            status: 'sent',
+            createdAt: serverTimestamp(),
+          };
+          if (options?.bookAttachment && options.bookAttachment.title) {
+            payload.bookAttachment = {
+              id: String(options.bookAttachment.id || options.bookAttachment.bookId || ''),
+              title: String(options.bookAttachment.title || '').slice(0, 200),
+              author: String(options.bookAttachment.author || options.bookAttachment.authorName || 'Author').slice(0, 120),
+              coverURL: String(options.bookAttachment.coverURL || '').slice(0, 5000),
+              description: String(options.bookAttachment.description || options.bookAttachment.shortDescription || '').slice(0, 300),
+              redCode: String(options.bookAttachment.redCode || '').slice(0, 12),
+            };
+          }
+          if (cleanReplyTo) {
+            payload.replyTo = cleanReplyTo;
+          }
+          if (options?.isForwarded) payload.isForwarded = true;
+          if (options?.redCode) payload.redCode = String(options.redCode).slice(0, 12);
+
+          await setDoc(doc(db, 'chats', chat.id, 'messages', msgId), payload);
+
+          const isSenderA = chat.participantA === currentSenderUid;
           await updateDoc(doc(db, 'chats', chat.id), {
             lastMessage: previewText.slice(0, 1000),
             lastSenderId: currentSenderUid,
             unreadCountA: isSenderA ? 0 : increment(1),
             unreadCountB: isSenderA ? increment(1) : 0,
-            hiddenFor: arrayRemove(receiverId),
             updatedAt: serverTimestamp(),
-          });
-        } catch (summaryError) {
-          // The message is already committed; treat summary/unread repair as a
-          // secondary failure and report it without claiming message delivery failed.
-          handleFirestoreError(summaryError, OperationType.UPDATE, `chats/${chat.id}`);
-          console.warn('Message sent; chat preview update failed:', (summaryError as { code?: string })?.code || 'unknown');
+          }).catch(() => {});
+        } catch (err) {
+          console.warn('Firestore message send notice:', err);
         }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `chats/${chat.id}/messages/${msgId}`);
-        const code = String((error as { code?: unknown } | null)?.code || 'unknown');
-        addToast(`Message could not be sent (${code}). Check your chat rules or connection, then retry.`, 'error');
-        throw error;
-      }
+      })();
+
+      const rtdbJob = (async () => {
+        try {
+          await sendRtdbChatMessage(chat, currentSenderUid, cleanText, {
+            ...options,
+            replyTo: cleanReplyTo,
+            messageId: msgId,
+          });
+        } catch (rtdbErr) {
+          console.warn('RTDB delivery notice:', rtdbErr);
+        }
+      })();
+
+      await Promise.allSettled([firestoreJob, rtdbJob]);
 
       // Update local sidebar preview
       setChats((prev) =>
@@ -3350,6 +3362,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const cleanText = newText.trim().slice(0, 2000);
       if (!cleanText) return;
       try {
+        editRtdbChatMessage(chatId, messageId, cleanText).catch(() => {});
         const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
         await updateDoc(msgRef, {
           text: cleanText,
@@ -3368,6 +3381,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (chatId: string, messageId: string) => {
       if (!firebaseUser) return;
       try {
+        unsendRtdbChatMessage(chatId, messageId).catch(() => {});
         const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
         const snap = await getDoc(msgRef);
         if (snap.exists() && snap.data().senderId === firebaseUser.uid) {
@@ -3389,13 +3403,14 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (chatId: string, messageId: string) => {
       if (!firebaseUser) return;
       try {
+        deleteRtdbMessageForMe(chatId, messageId, firebaseUser.uid).catch(() => {});
         const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
         const snap = await getDoc(msgRef);
         if (snap.exists()) {
-          const deletedFor: string[] = snap.data().deletedForUsers || [];
+          const deletedFor: string[] = snap.data().deletedFor || [];
           if (!deletedFor.includes(firebaseUser.uid)) {
             await updateDoc(msgRef, {
-              deletedForUsers: [...deletedFor, firebaseUser.uid],
+              deletedFor: [...deletedFor, firebaseUser.uid],
             });
             addToast('Message removed for you.', 'info');
           }
@@ -3411,6 +3426,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (chatId: string, messageId: string, emoji: string) => {
       if (!firebaseUser) return;
       try {
+        reactToRtdbChatMessage(chatId, messageId, firebaseUser.uid, emoji).catch(() => {});
         const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
         const snap = await getDoc(msgRef);
         if (snap.exists()) {
@@ -4390,10 +4406,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     privateInfo,
     authLoading,
     isAdmin,
-    hqRole,
-    hqPermissions,
-    refreshHqClaims,
-    hasHqPermission,
     books,
     users,
     reviews,

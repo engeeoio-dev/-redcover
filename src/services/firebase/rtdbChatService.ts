@@ -245,6 +245,50 @@ export function subscribeRtdbMessages(
   };
 }
 
+export function setRtdbChatTyping(
+  chatId: string,
+  userId: string,
+  isTyping: boolean
+): Promise<void> {
+  if (!rtdb || !chatId || !userId) return Promise.resolve();
+  return set(ref(rtdb, `typing/${chatId}/${userId}`), isTyping
+    ? { isTyping: true, updatedAt: Date.now() }
+    : null);
+}
+
+export function subscribeRtdbChatTyping(
+  chatId: string,
+  userId: string,
+  onUpdate: (isTyping: boolean) => void
+): () => void {
+  if (!rtdb || !chatId || !userId) {
+    onUpdate(false);
+    return () => {};
+  }
+
+  const typingRef = ref(rtdb, `typing/${chatId}/${userId}`);
+  let staleTimer: ReturnType<typeof setTimeout> | undefined;
+  const unsubscribe = onValue(typingRef, (snapshot) => {
+    if (staleTimer) clearTimeout(staleTimer);
+    const value = snapshot.val();
+    const updatedAt = Number(value?.updatedAt) || 0;
+    const remainingMs = 5000 - (Date.now() - updatedAt);
+    const isTyping = Boolean(value?.isTyping && remainingMs > 0);
+    onUpdate(isTyping);
+    if (isTyping) {
+      staleTimer = setTimeout(() => onUpdate(false), remainingMs);
+    }
+  }, (error) => {
+    console.warn('RTDB chat typing subscription warning for', chatId, error);
+    onUpdate(false);
+  });
+
+  return () => {
+    if (staleTimer) clearTimeout(staleTimer);
+    unsubscribe();
+  };
+}
+
 /**
  * Explicitly clears the unread counter for a user in a given chat in RTDB.
  */

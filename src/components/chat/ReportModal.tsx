@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Flag, AlertTriangle } from 'lucide-react';
 
 interface ReportModalProps {
@@ -30,6 +30,11 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   const [selectedReason, setSelectedReason] = useState(REPORT_REASONS[0]);
   const [details, setDetails] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+
+  useEffect(() => {
+    if (isOpen) setSubmitError('');
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -37,11 +42,12 @@ export const ReportModal: React.FC<ReportModalProps> = ({
     e.preventDefault();
     if (isSubmitting) return;
     setIsSubmitting(true);
+    setSubmitError('');
     try {
       await onSubmitReport(selectedReason, details);
       onClose();
     } catch (err) {
-      console.error('Failed to submit report:', err);
+      setSubmitError(err instanceof Error ? err.message : 'Could not submit the report. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -113,6 +119,8 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               className="w-full p-2.5 text-xs rounded-xl bg-[#F4F4F6] dark:bg-[#1B1B22] border-none text-[#202020] dark:text-[#F4F4F6] focus:ring-2 focus:ring-[#E43136] outline-none resize-none"
             />
           </div>
+
+          {submitError && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{submitError}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
