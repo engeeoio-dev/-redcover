@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
+  ArrowDown,
   Sparkles,
   Info,
   UserPlus,
@@ -19,6 +20,7 @@ import {
   Book,
   ChatBubbleColors,
   ChatWallpaperConfig,
+  Follow,
   Friendship,
 } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
@@ -41,6 +43,9 @@ interface ChatViewProps {
   otherNickname?: string;
   allBooks: Book[];
   allFriends: UserProfile[];
+  allUsers?: UserProfile[];
+  follows?: Follow[];
+  friendships?: Friendship[];
   isFriend: boolean;
   friendship?: Friendship;
   onBack?: () => void;
@@ -69,6 +74,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
   otherUser,
   allBooks,
   allFriends,
+  allUsers = [],
+  follows = [],
+  friendships = [],
   isFriend,
   friendship,
   onBack,
@@ -103,6 +111,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [contactDetailsOpen, setContactDetailsOpen] = useState(false);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const shouldFollowLatestRef = useRef(true);
+  const lastObservedMessageRef = useRef<{
+    chatId: string;
+    messageId: string | null;
+  }>({
+    chatId: chat.id,
+    messageId: messages[messages.length - 1]?.id || null,
+  });
+  const hasInitializedMessagesRef = useRef(false);
+  const [newMessagesCount, setNewMessagesCount] = useState(0);
 
   // Chat text & bubble size customizer (defaults smaller on mobile)
   const [chatTextScale, setChatTextScale] = useState<number>(() => {
@@ -227,23 +244,37 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   useEffect(() => {
-    shouldFollowLatestRef.current = true;
-    scrollToBottom('auto');
-  }, [chat.id]);
-
-  useEffect(() => {
     const latestMessage = messages[messages.length - 1];
-    if (shouldFollowLatestRef.current || latestMessage?.senderId === currentUserId) {
+    const observed = lastObservedMessageRef.current;
+    const latestMessageId = latestMessage?.id || null;
+
+    if (!hasInitializedMessagesRef.current || observed.chatId !== chat.id) {
+      hasInitializedMessagesRef.current = true;
+      lastObservedMessageRef.current = { chatId: chat.id, messageId: latestMessageId };
       shouldFollowLatestRef.current = true;
-      scrollToBottom('smooth');
+      setNewMessagesCount(0);
+      scrollToBottom('auto');
+      return;
     }
-  }, [messages.length, currentUserId]);
+
+    if (!latestMessage || latestMessage.id === observed.messageId) return;
+    lastObservedMessageRef.current = { chatId: chat.id, messageId: latestMessage.id };
+
+    if (shouldFollowLatestRef.current || latestMessage.senderId === currentUserId) {
+      shouldFollowLatestRef.current = true;
+      setNewMessagesCount(0);
+      scrollToBottom('smooth');
+    } else {
+      setNewMessagesCount((count) => count + 1);
+    }
+  }, [messages, chat.id, currentUserId]);
 
   const handleMessagesScroll = () => {
     const container = messagesContainerRef.current;
     if (!container) return;
     shouldFollowLatestRef.current =
       container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+    if (shouldFollowLatestRef.current) setNewMessagesCount(0);
   };
 
   const handleScrollToMessage = (messageId: string) => {
@@ -468,6 +499,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
         </div>
 
+        {newMessagesCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              shouldFollowLatestRef.current = true;
+              setNewMessagesCount(0);
+              scrollToBottom('smooth');
+            }}
+            className="absolute bottom-3 right-4 z-20 inline-flex items-center gap-1.5 rounded-full bg-white dark:bg-[#24242D] px-3 py-2 text-xs font-semibold text-[#E43136] shadow-lg border border-[#E43136]/20 hover:bg-[#FFF3F4] dark:hover:bg-[#32191C] transition-colors"
+            aria-label={`Jump to ${newMessagesCount} new ${newMessagesCount === 1 ? 'message' : 'messages'}`}
+          >
+            <ArrowDown className="w-3.5 h-3.5" />
+            {newMessagesCount} new {newMessagesCount === 1 ? 'message' : 'messages'}
+          </button>
+        )}
+
         {/* Optional Contextual Info Panel (Desktop static column / Mobile & Tablet overlay drawer) */}
         {infoOpen && otherUser && (
           <>
@@ -537,6 +584,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
             isOpen={contactDetailsOpen}
             onClose={() => setContactDetailsOpen(false)}
             user={profileUser || otherUser}
+            allUsers={allUsers}
+            follows={follows}
+            friendships={friendships}
+            books={allBooks}
             chatId={chat.id}
             messages={messages}
             currentUserId={currentUserId}
@@ -614,6 +665,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       ) : (
         <ChatComposer
+          chatId={chat.id}
           onSendMessage={onSendMessage}
           onTypingChange={handleTypingChange}
           replyingTo={replyingTo}

@@ -18,6 +18,7 @@ import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/
 import { EmojiPickerTray } from './EmojiPickerTray';
 
 interface ChatComposerProps {
+  chatId: string;
   onSendMessage: (
     text: string,
     options?: {
@@ -101,6 +102,7 @@ async function compressImage(file: File): Promise<{ dataUrl: string; sizeStr: st
 }
 
 export const ChatComposer: React.FC<ChatComposerProps> = ({
+  chatId,
   onSendMessage,
   replyingTo,
   onCancelReply,
@@ -111,7 +113,14 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   textScale = 12,
   onTypingChange,
 }) => {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => {
+    try {
+      return localStorage.getItem(`rc_chat_draft_${encodeURIComponent(chatId)}`) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [sendError, setSendError] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showBookPicker, setShowBookPicker] = useState(false);
@@ -141,6 +150,16 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const discardRecordingRef = useRef(false);
   const voiceDraftUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const key = `rc_chat_draft_${encodeURIComponent(chatId)}`;
+    try {
+      if (text) localStorage.setItem(key, text);
+      else localStorage.removeItem(key);
+    } catch {
+      // Draft persistence is best-effort when browser storage is unavailable.
+    }
+  }, [chatId, text]);
 
   // Auto-expand textarea on input
   useEffect(() => {
@@ -179,10 +198,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const clean = text.trim();
-    if ((!clean && !attachedBook && !pendingMedia) || disabled) {
+    if (isSubmittingRef.current || (!clean && !attachedBook && !pendingMedia) || disabled || isUploadingMedia) {
       return;
     }
 
+    isSubmittingRef.current = true;
+    setIsSending(true);
+    setSendError('');
     const currentText = clean;
     const currentAttachedBook = attachedBook;
     const currentPendingMedia = pendingMedia;
@@ -193,7 +215,6 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     onTypingChange?.(false);
     setAttachedBook(null);
     setPendingMedia(null);
-    if (replyingTo) onCancelReply();
     setShowEmojiPicker(false);
     setShowBookPicker(false);
     setShowAttachMenu(false);
@@ -227,16 +248,21 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         }
       }
 
-      // Dispatch optimistic send in background without blocking composer input
-      onSendMessage(messagePayload, {
+      await onSendMessage(messagePayload, {
         replyTo: currentReplyingTo || undefined,
         bookAttachment,
         redCode: targetBook?.redCode,
-      }).catch((err) => {
-        console.error('Send message dispatch notice:', err);
       });
+      if (currentReplyingTo) onCancelReply();
     } catch (err) {
-      console.error('Failed to prepare send:', err);
+      setText(currentText);
+      setAttachedBook(currentAttachedBook);
+      setPendingMedia(currentPendingMedia);
+      setSendError(err instanceof Error ? err.message : 'Message could not be sent. Your draft is saved—try again.');
+      onTypingChange?.(Boolean(currentText));
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSending(false);
     }
   };
 
@@ -519,9 +545,27 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </div>
           <button
             onClick={onCancelReply}
+            disabled={isSending}
             className="p-1 rounded-md text-[#8E8E98] hover:text-[#202020] dark:hover:text-white cursor-pointer shrink-0 ml-1"
+            aria-label="Cancel reply"
           >
             <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {sendError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 px-4 py-2 bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-300 text-xs border-b border-red-100 dark:border-red-900/30"
+        >
+          <span>Message wasn’t sent. Your draft is saved. {sendError}</span>
+          <button
+            type="button"
+            onClick={() => setSendError('')}
+            className="shrink-0 underline underline-offset-2"
+          >
+            Dismiss
           </button>
         </div>
       )}
@@ -542,7 +586,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </div>
           <button
             onClick={() => setAttachedBook(null)}
+            disabled={isSending}
             className="p-1 text-[#E43136] hover:text-red-700 cursor-pointer"
+            aria-label="Remove attached book"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -577,8 +623,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </div>
           <button
             onClick={() => setPendingMedia(null)}
+            disabled={isSending}
             className="p-1 text-[#8E8E98] hover:text-[#202020] dark:hover:text-white cursor-pointer"
             title="Remove attachment"
+            aria-label="Remove attachment"
           >
             <X className="w-4 h-4" />
           </button>
@@ -627,6 +675,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         <div className="absolute bottom-full left-12 mb-2 w-48 rounded-2xl bg-white dark:bg-[#1E1E28] shadow-2xl border border-[#DDDDE3] dark:border-[#2E2E3C] py-1.5 z-40 animate-in fade-in duration-150">
           <button
             type="button"
+            disabled={isSending}
             onClick={() => {
               setShowAttachMenu(false);
               imageInputRef.current?.click();
@@ -641,6 +690,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
           <button
             type="button"
+            disabled={isSending}
             onClick={() => {
               setShowAttachMenu(false);
               fileInputRef.current?.click();
@@ -655,6 +705,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
           <button
             type="button"
+            disabled={isSending}
             onClick={() => {
               setShowAttachMenu(false);
               setShowBookPicker(true);
@@ -870,6 +921,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 onTypingChange?.(Boolean(nextText.trim()));
               }}
               onKeyDown={handleKeyDown}
+              disabled={isSending}
               style={{ fontSize: `${textScale}px` }}
               placeholder="Message or RedCode..."
               maxLength={2000}
@@ -878,13 +930,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </div>
 
           {/* Right Action: Send OR Mic (Voice Recording) */}
-          {hasContentToSend ? (
+          {hasContentToSend || isSending ? (
             <button
               type="submit"
-              disabled={isSending}
+              disabled={isSending || isUploadingMedia}
               className="min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#E43136] text-white hover:bg-[#D92D32] transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-xs cursor-pointer shrink-0 flex items-center justify-center active:scale-95"
-              title="Send message"
-              aria-label="Send message"
+              title={isSending ? 'Sending message' : 'Send message'}
+              aria-label={isSending ? 'Sending message' : 'Send message'}
             >
               {isSending ? (
                 <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" />
@@ -895,6 +947,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           ) : (
             <button
               type="button"
+              disabled={isSending}
               onClick={startRecording}
               className="min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#F4F4F6] dark:bg-[#1C1C24] text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#FFF3F4] dark:hover:bg-[#E43136]/15 transition-all shadow-xs cursor-pointer shrink-0 flex items-center justify-center active:scale-95"
               title="Record voice note"

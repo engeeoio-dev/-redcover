@@ -507,6 +507,7 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
       {/* Composer */}
       {isMember ? (
         <ChatComposer
+          chatId={`group_${group.id}`}
           onSendMessage={onSendMessage}
           replyingTo={replyingTo}
           onCancelReply={() => setReplyingTo(null)}

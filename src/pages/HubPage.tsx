@@ -1527,6 +1527,7 @@ const AuthenticatedHubPage: React.FC<{
           >
             {activeChat && activePartner ? (
               <ChatView
+                key={activeChat.id}
                 chat={activeChat}
                 messages={messages}
                 currentUserId={currentUser.uid}
@@ -1539,6 +1540,9 @@ const AuthenticatedHubPage: React.FC<{
                 otherNickname={activePartner.otherNickname}
                 allBooks={books}
                 allFriends={acceptedFriends}
+                allUsers={users}
+                follows={follows}
+                friendships={friendships}
                 isFriend={activePartnerRel?.isFriend ?? false}
                 friendship={activePartnerRel?.friendship}
                 onBack={() => {
@@ -1584,6 +1588,7 @@ const AuthenticatedHubPage: React.FC<{
                       try { localStorage.setItem(cacheKey, JSON.stringify(rolledBack.slice(-100))); } catch {}
                       return rolledBack;
                     });
+                    throw err;
                   }
                 }}
                 partnerNickname={activePartner.nickname}

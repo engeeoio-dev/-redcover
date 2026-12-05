@@ -28,6 +28,7 @@ import { FIREBASE_PROJECT_INFO } from '../services/firebase/firebaseConfig';
 import { uploadFileToRedcoverStorage } from '../services/firebase/storageService';
 import { ImageCropModal } from '../components/common/ImageCropModal';
 import { BookCard, BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
+import { ProfileConnectionKind, ProfileConnectionsModal } from '../components/common/ProfileConnectionsModal';
 
 export const ProfilePage: React.FC = () => {
   const { userId } = useParams<{ userId: string }>();
@@ -73,6 +74,7 @@ export const ProfilePage: React.FC = () => {
   const [coverURLInput, setCoverURLInput] = useState('');
   const [cropTarget, setCropTarget] = useState<{ file: File; field: 'avatar' | 'cover' } | null>(null);
   const [nameColorInput, setNameColorInput] = useState('');
+  const [connectionsModal, setConnectionsModal] = useState<ProfileConnectionKind | null>(null);
 
   if (!profileUser) {
     return (
@@ -279,26 +281,30 @@ export const ProfilePage: React.FC = () => {
           <p className="text-sm text-[#202020] dark:text-[#F4F4F6] max-w-2xl">{profileUser.bio}</p>
 
           {/* 12.2 Profile Statistics */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 pt-4 border-t border-[#F1F1F4] dark:border-[#2C2C35] tabular-nums">
-            <div>
-              <span className="block text-lg font-bold">{userPublishedBooks.length}</span>
-              <span className="text-xs text-[#777780]">Published Books</span>
-            </div>
-            <button type="button" onClick={() => setActiveTab('followers')} className="text-left cursor-pointer">
-              <span className="block text-lg font-bold">{followerUsers.length}</span>
-              <span className="text-xs text-[#777780]">Followers</span>
-            </button>
-            <button type="button" onClick={() => setActiveTab('following')} className="text-left cursor-pointer">
-              <span className="block text-lg font-bold">{followingUsers.length}</span>
-              <span className="text-xs text-[#777780]">Following</span>
-            </button>
-            <button type="button" onClick={() => setActiveTab('friends')} className="text-left cursor-pointer">
-              <span className="block text-lg font-bold">{friendUsers.length}</span>
-              <span className="text-xs text-[#777780]">Friends</span>
-            </button>
-            <button type="button" onClick={() => setActiveTab('likes')} className="text-left cursor-pointer">
-              <span className="block text-lg font-bold">{profileLikedBooks.length}</span>
-              <span className="text-xs text-[#777780]">Liked Books</span>
+          <div className="grid grid-cols-2 gap-2 border-t border-[#F1F1F4] pt-4 tabular-nums dark:border-[#2C2C35] sm:grid-cols-5">
+            {[
+              { label: 'Published Books', count: userPublishedBooks.length, kind: 'books' as const },
+              { label: 'Followers', count: followerUsers.length, kind: 'followers' as const },
+              { label: 'Following', count: followingUsers.length, kind: 'following' as const },
+              { label: 'Friends', count: friendUsers.length, kind: 'friends' as const },
+            ].map((stat) => (
+              <button
+                key={stat.kind}
+                type="button"
+                onClick={() => setConnectionsModal(stat.kind)}
+                className="group rounded-2xl border border-[#EEEEF2] bg-[#FAFAFB] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#E43136]/30 hover:bg-[#FFF5F5] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136] dark:border-[#2C2C35] dark:bg-[#1C1C23] dark:hover:bg-[#29191C]"
+              >
+                <span className="block text-lg font-bold transition-colors group-hover:text-[#E43136]">{stat.count.toLocaleString()}</span>
+                <span className="text-[11px] text-[#777780] dark:text-[#A4A4AE]">{stat.label}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setActiveTab('likes')}
+              className="group rounded-2xl border border-[#EEEEF2] bg-[#FAFAFB] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#E43136]/30 hover:bg-[#FFF5F5] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136] dark:border-[#2C2C35] dark:bg-[#1C1C23] dark:hover:bg-[#29191C]"
+            >
+              <span className="block text-lg font-bold transition-colors group-hover:text-[#E43136]">{profileLikedBooks.length.toLocaleString()}</span>
+              <span className="text-[11px] text-[#777780] dark:text-[#A4A4AE]">Liked Books</span>
             </button>
           </div>
         </div>
@@ -638,6 +644,23 @@ export const ProfilePage: React.FC = () => {
           kind={cropTarget.field}
           onCancel={() => setCropTarget(null)}
           onSave={handleSaveCroppedImage}
+        />
+      )}
+      {connectionsModal && (
+        <ProfileConnectionsModal
+          kind={connectionsModal}
+          profileName={profileUser.displayName}
+          people={
+            connectionsModal === 'followers'
+              ? followerUsers
+              : connectionsModal === 'following'
+              ? followingUsers
+              : connectionsModal === 'friends'
+              ? friendUsers
+              : undefined
+          }
+          books={connectionsModal === 'books' ? userPublishedBooks : undefined}
+          onClose={() => setConnectionsModal(null)}
         />
       )}
     </div>

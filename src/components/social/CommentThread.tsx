@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useId } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Heart,
@@ -6,6 +6,7 @@ import {
   CornerDownRight,
   Edit2,
   Trash2,
+  Flag,
   Send,
   X,
   Sparkles,
@@ -18,6 +19,7 @@ import {
 import { Book, PostComment, SocialPost, UserProfile } from '../../models/types';
 import { useRedcover } from '../../contexts/RedcoverContext';
 import { UserAvatar } from '../common/UIPrimitives';
+import { ReportModal } from '../chat/ReportModal';
 
 function formatShortTime(iso: string): string {
   const date = new Date(iso);
@@ -260,7 +262,7 @@ export interface CommentThreadProps {
   postLink?: string;
   expanded: boolean;
   onToggleExpand: (expanded: boolean) => void;
-  externalInputRef?: React.RefObject<HTMLInputElement | null>;
+  externalInputRef?: React.RefObject<HTMLTextAreaElement | null>;
   quickReactions?: string[];
   placeholder?: string;
   emptyMessage?: string;
@@ -293,16 +295,22 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
     editPostComment,
     deletePostComment,
     toggleLikeComment,
+    addToast,
+    submitReport,
   } = useRedcover();
 
   const navigate = useNavigate();
-  const internalInputRef = useRef<HTMLInputElement | null>(null);
+  const internalInputRef = useRef<HTMLTextAreaElement | null>(null);
   const inputRef = externalInputRef || internalInputRef;
+  const mentionListId = useId();
+  const [reportingComment, setReportingComment] = useState<PostComment | null>(null);
 
   const [sortMode, setSortMode] = useState<CommentSortMode>('top');
   const [commentText, setCommentText] = useState('');
   const [composerFocused, setComposerFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState<{ start: number; end: number; query: string } | null>(null);
+  const [activeMentionIndex, setActiveMentionIndex] = useState(0);
 
   // Active Reply Target (Nested Reply state)
   const [replyTarget, setReplyTarget] = useState<{
@@ -388,6 +396,65 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   }, [allItemComments, sortMode, commentLikesMap]);
 
   const visibleRootComments = expanded ? rootComments : rootComments.slice(0, 2);
+  const mentionSuggestions = useMemo(() => {
+    if (!mentionQuery) return [];
+    const query = mentionQuery.query.toLowerCase();
+    return users
+      .filter((user) => user.username.toLowerCase().startsWith(query))
+      .slice(0, 5);
+  }, [mentionQuery, users]);
+
+  useEffect(() => {
+    const textarea = inputRef.current;
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`;
+  }, [commentText, inputRef]);
+
+  const updateMentionQuery = (value: string, cursor: number) => {
+    const beforeCursor = value.slice(0, cursor);
+    const match = beforeCursor.match(/(^|\s)@([a-zA-Z0-9_]{0,30})$/);
+    if (!match) {
+      setMentionQuery(null);
+      return;
+    }
+    setMentionQuery({
+      start: cursor - match[2].length - 1,
+      end: cursor,
+      query: match[2],
+    });
+    setActiveMentionIndex(0);
+  };
+
+  const insertMention = (username: string) => {
+    if (!mentionQuery || !inputRef.current) return;
+    const before = commentText.slice(0, mentionQuery.start);
+    const after = commentText.slice(mentionQuery.end);
+    const inserted = `@${username} `;
+    const nextText = `${before}${inserted}${after}`;
+    const cursor = before.length + inserted.length;
+    setCommentText(nextText);
+    setMentionQuery(null);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(cursor, cursor);
+    });
+  };
+
+  const insertEmoji = (emoji: string) => {
+    const textarea = inputRef.current;
+    const start = textarea?.selectionStart ?? commentText.length;
+    const end = textarea?.selectionEnd ?? commentText.length;
+    const nextText = `${commentText.slice(0, start)}${emoji}${commentText.slice(end)}`;
+    const cursor = start + emoji.length;
+    setCommentText(nextText);
+    setComposerFocused(true);
+    setMentionQuery(null);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(cursor, cursor);
+    });
+  };
 
   const handleStartReply = (comment: PostComment, rootParentId: string) => {
     setReplyTarget({
@@ -406,10 +473,15 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   const handleLikeCommentClick = async (comment: PostComment) => {
     setPoppingCommentId(comment.id);
     setTimeout(() => setPoppingCommentId(null), 300);
-    await toggleLikeComment(comment, postLink);
+    try {
+      await toggleLikeComment(comment, postLink);
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : 'Could not update this like.', 'error');
+    }
   };
 
   const handleQuickReaction = async (reactionText: string) => {
+    if (submitting) return;
     setSubmitting(true);
     try {
       await addPostComment(postId, reactionText, backingPost, {
@@ -418,6 +490,8 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
         link: postLink,
       });
       onToggleExpand(true);
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : 'Could not post this reaction.', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -425,7 +499,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    if (submitting || !commentText.trim()) return;
     setSubmitting(true);
     try {
       await addPostComment(postId, commentText.trim(), backingPost, {
@@ -436,8 +510,11 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
         link: postLink,
       });
       setCommentText('');
+      setMentionQuery(null);
       setReplyTarget(null);
       onToggleExpand(true);
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : 'Could not post your comment.', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -445,14 +522,59 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
 
   const handleSaveEdit = async (comment: PostComment) => {
     if (!editingText.trim()) return;
-    await editPostComment(
-      comment.id,
-      editingText.trim(),
-      comment.parentId,
-      comment.replyToUsername
-    );
-    setEditingCommentId(null);
-    setEditingText('');
+    try {
+      await editPostComment(
+        comment.id,
+        editingText.trim(),
+        comment.parentId,
+        comment.replyToUsername
+      );
+      setEditingCommentId(null);
+      setEditingText('');
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : 'Could not update this comment.', 'error');
+    }
+  };
+
+  const handleDeleteComment = async (comment: PostComment) => {
+    const confirmed = window.confirm('Delete this comment and its replies?');
+    if (!confirmed) return;
+    try {
+      await deletePostComment(comment.id, postId, backingPost);
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : 'Could not delete this comment.', 'error');
+    }
+  };
+
+  const handleCommentKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionSuggestions.length > 0) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setActiveMentionIndex((index) => (index + 1) % mentionSuggestions.length);
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setActiveMentionIndex(
+          (index) => (index - 1 + mentionSuggestions.length) % mentionSuggestions.length
+        );
+        return;
+      }
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        insertMention(mentionSuggestions[activeMentionIndex].username);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMentionQuery(null);
+        return;
+      }
+    }
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      event.currentTarget.form?.requestSubmit();
+    }
   };
 
   // Render rich comment text with clickable @username mentions
@@ -558,34 +680,43 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
 
               {isEditing ? (
                 <div className="mt-1.5 flex items-center gap-1.5">
-                  <input
-                    type="text"
+                  <textarea
                     value={editingText}
                     onChange={(e) => setEditingText(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
+                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                         e.preventDefault();
                         handleSaveEdit(cmt);
                       } else if (e.key === 'Escape') {
                         setEditingCommentId(null);
+                        setEditingText('');
                       }
                     }}
-                    className="flex-1 py-1.5 px-2.5 rounded-lg bg-white dark:bg-[#16161A] border border-[#E43136] text-xs text-[#202020] dark:text-[#F4F4F6] focus:outline-none"
+                    aria-label="Edit comment"
+                    rows={2}
+                    maxLength={950}
+                    className="flex-1 min-h-9 resize-y py-1.5 px-2.5 rounded-lg bg-white dark:bg-[#16161A] border border-[#E43136] text-xs text-[#202020] dark:text-[#F4F4F6] focus:outline-none"
                     autoFocus
                   />
                   <button
                     type="button"
-                    onClick={() => handleSaveEdit(cmt)}
+                    disabled={!editingText.trim()}
+                    onClick={() => void handleSaveEdit(cmt)}
                     className="p-1.5 rounded-lg bg-[#E43136] text-white text-xs font-semibold cursor-pointer"
-                    title="Save"
+                    title="Save (Ctrl+Enter)"
+                    aria-label="Save comment"
                   >
                     <Check className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEditingCommentId(null)}
+                    onClick={() => {
+                      setEditingCommentId(null);
+                      setEditingText('');
+                    }}
                     className="p-1.5 rounded-lg text-[#777780] hover:text-[#202020] dark:hover:text-white text-xs cursor-pointer"
                     title="Cancel"
+                    aria-label="Cancel editing"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -637,13 +768,30 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                     )}
                     <button
                       type="button"
-                      onClick={() => deletePostComment(cmt.id, postId, backingPost)}
+                      onClick={() => void handleDeleteComment(cmt)}
                       className="inline-flex items-center gap-0.5 hover:text-[#D9363E] transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-2.5 h-2.5" />
                       <span>Delete</span>
                     </button>
                   </>
+                )}
+                {!isEditing && firebaseUser?.uid !== cmt.userId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!firebaseUser) {
+                        addToast('Please sign in to report comments.', 'info');
+                        return;
+                      }
+                      setReportingComment(cmt);
+                    }}
+                    className="inline-flex items-center gap-0.5 hover:text-[#D99A22] transition-colors cursor-pointer"
+                    aria-label="Report comment"
+                  >
+                    <Flag className="w-2.5 h-2.5" />
+                    <span>Report</span>
+                  </button>
                 )}
               </div>
             </div>
@@ -822,6 +970,25 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
         </div>
       )}
 
+      {reportingComment && (
+        <ReportModal
+          isOpen
+          onClose={() => setReportingComment(null)}
+          targetType="comment"
+          targetId={reportingComment.id}
+          targetTitle={`Comment by @${reportingComment.userUsername}: ${reportingComment.text.slice(0, 80)}`}
+          onSubmitReport={async (reason, details) => {
+            const fullReason = details.trim() ? `${reason}: ${details.trim()}` : reason;
+            await submitReport(
+              'comment',
+              reportingComment.id,
+              `Comment by @${reportingComment.userUsername}: ${reportingComment.text.slice(0, 80)}`,
+              fullReason
+            );
+          }}
+        />
+      )}
+
       {/* Active Reply Banner */}
       {replyTarget && (
         <div className="px-3 py-1.5 rounded-lg bg-[#FFF3F4] dark:bg-[#2D1619] border border-[#E43136]/20 flex items-center justify-between gap-2 text-[11px] text-[#E43136]">
@@ -839,7 +1006,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       )}
 
       {/* Inline Comment Input with Quick Emoji Bar */}
-      <form onSubmit={handleSubmit} className="flex items-center gap-2">
+      <form onSubmit={handleSubmit} className="flex items-end gap-2">
         <UserAvatar
           user={{
             displayName: currentUser?.displayName || 'Reader',
@@ -848,40 +1015,91 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
           size="xs"
         />
 
-        <div className="flex-1 relative flex items-center">
-          <input
+        <div className="flex-1 relative">
+          <textarea
             ref={inputRef}
-            type="text"
             value={commentText}
             onFocus={() => setComposerFocused(true)}
-            onChange={(e) => setCommentText(e.target.value)}
+            onChange={(e) => {
+              setCommentText(e.target.value);
+              updateMentionQuery(e.target.value, e.target.selectionStart);
+            }}
+            onClick={(e) => updateMentionQuery(e.currentTarget.value, e.currentTarget.selectionStart)}
+            onKeyUp={(e) => {
+              if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) {
+                updateMentionQuery(e.currentTarget.value, e.currentTarget.selectionStart);
+              }
+            }}
+            onKeyDown={handleCommentKeyDown}
             maxLength={950}
+            rows={1}
+            aria-label={replyTarget ? `Reply to @${replyTarget.replyToUsername}` : 'Write a comment'}
+            aria-autocomplete="list"
+            aria-expanded={mentionSuggestions.length > 0}
+            aria-controls={mentionListId}
+            aria-activedescendant={
+              mentionSuggestions.length > 0
+                ? `${mentionListId}-option-${activeMentionIndex}`
+                : undefined
+            }
             placeholder={
               replyTarget
                 ? `Reply to @${replyTarget.replyToUsername}...`
                 : placeholder || `Add a comment for ${postAuthorName.split(' ')[0]}...`
             }
-            className="w-full py-1.5 sm:py-2 pl-3 pr-20 sm:pr-28 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] focus:border-[#E43136] focus:bg-white dark:focus:bg-[#16161A] focus:outline-none text-xs text-[#202020] dark:text-[#F4F4F6] transition-colors"
+            className="w-full min-h-9 max-h-[120px] resize-none overflow-y-auto py-2 pb-5 pl-3 pr-20 sm:pr-28 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] focus:border-[#E43136] focus:bg-white dark:focus:bg-[#16161A] focus:outline-none text-xs text-[#202020] dark:text-[#F4F4F6] transition-colors"
           />
 
+          {mentionSuggestions.length > 0 && (
+            <div
+              id={mentionListId}
+              role="listbox"
+              aria-label="Mention suggestions"
+              className="absolute bottom-full left-0 z-20 mb-1 w-full max-h-48 overflow-y-auto rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#16161A] shadow-lg"
+            >
+              {mentionSuggestions.map((user, index) => (
+                <button
+                  key={user.uid}
+                  id={`${mentionListId}-option-${index}`}
+                  type="button"
+                  role="option"
+                  aria-selected={index === activeMentionIndex}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => insertMention(user.username)}
+                  className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs ${
+                    index === activeMentionIndex
+                      ? 'bg-[#FFF3F4] dark:bg-[#2D1619]'
+                      : 'hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26]'
+                  }`}
+                >
+                  <UserAvatar user={user} size="xs" />
+                  <span className="font-semibold text-[#202020] dark:text-[#F4F4F6]">
+                    {user.displayName}
+                  </span>
+                  <span className="text-[#777780]">@{user.username}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Quick Emoji Insertion Buttons inside Input */}
-          <div className="absolute right-2 flex items-center gap-0.5">
+          <div className="absolute right-2 top-1.5 flex items-center gap-0.5">
             {QUICK_EMOJIS.slice(0, 4).map((emoji) => (
               <button
                 key={emoji}
                 type="button"
-                onClick={() => {
-                  setCommentText((prev) => `${prev}${emoji}`);
-                  setComposerFocused(true);
-                  inputRef.current?.focus();
-                }}
+                onClick={() => insertEmoji(emoji)}
                 className="p-1 text-xs hover:scale-125 transition-transform cursor-pointer"
                 title={`Insert ${emoji}`}
+                aria-label={`Insert ${emoji}`}
               >
                 {emoji}
               </button>
             ))}
           </div>
+          <span className="absolute bottom-1 right-2 text-[9px] tabular-nums text-[#9E9EA9]" aria-live="polite">
+            {commentText.length}/950
+          </span>
         </div>
 
         <button
@@ -893,6 +1111,10 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
           <span>{replyTarget ? 'Reply' : 'Post'}</span>
         </button>
       </form>
+
+      <p className="sr-only" aria-live="polite">
+        {submitting ? 'Posting comment' : ''}
+      </p>
     </div>
   );
 };

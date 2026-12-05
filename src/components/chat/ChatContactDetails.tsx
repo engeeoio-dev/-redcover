@@ -20,11 +20,12 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { ChatMessage, UserProfile } from '../../models/types';
+import { Book, ChatMessage, Follow, Friendship, UserProfile } from '../../models/types';
 import { getChatAttachmentAccessUrl } from '../../services/firebase/storageAccessService';
 import { parseChatMessageAttachment } from './chatMessageAttachments';
 import { ReportModal } from './ReportModal';
 import { UserAvatar } from '../common/UIPrimitives';
+import { ProfileConnectionKind, ProfileConnectionsModal } from '../common/ProfileConnectionsModal';
 
 type ContactTab = 'gallery' | 'books' | 'audio' | 'files' | 'links';
 type ContactMediaKind = 'photo' | 'video' | 'audio' | 'file' | 'book';
@@ -40,12 +41,17 @@ interface ContactMediaItem {
 interface ContactLinkItem {
   messageId: string;
   url: string;
+  href: string;
 }
 
 interface ChatContactDetailsProps {
   isOpen: boolean;
   onClose: () => void;
   user: UserProfile;
+  allUsers: UserProfile[];
+  follows: Follow[];
+  friendships: Friendship[];
+  books: Book[];
   chatId: string;
   messages: ChatMessage[];
   currentUserId: string;
@@ -257,6 +263,10 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
   isOpen,
   onClose,
   user,
+  allUsers,
+  follows,
+  friendships,
+  books,
   chatId,
   messages,
   currentUserId,
@@ -280,7 +290,41 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
   const [previewError, setPreviewError] = useState('');
   const [preview, setPreview] = useState<{ item: ContactMediaItem; url: string } | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [connectionsModal, setConnectionsModal] = useState<ProfileConnectionKind | null>(null);
   const mediaItems = useMemo(() => getContactMedia(messages, currentUserId), [messages, currentUserId]);
+  const followerUsers = useMemo(
+    () => follows
+      .filter((follow) => follow.followingId === user.uid)
+      .map((follow) => allUsers.find((person) => person.uid === follow.followerId))
+      .filter((person): person is UserProfile => Boolean(person)),
+    [allUsers, follows, user.uid]
+  );
+  const followingUsers = useMemo(
+    () => follows
+      .filter((follow) => follow.followerId === user.uid)
+      .map((follow) => allUsers.find((person) => person.uid === follow.followingId))
+      .filter((person): person is UserProfile => Boolean(person)),
+    [allUsers, follows, user.uid]
+  );
+  const friendUsers = useMemo(
+    () => friendships
+      .filter((friendship) =>
+        friendship.status === 'accepted' &&
+        (friendship.requesterId === user.uid || friendship.receiverId === user.uid)
+      )
+      .map((friendship) => {
+        const friendId = friendship.requesterId === user.uid
+          ? friendship.receiverId
+          : friendship.requesterId;
+        return allUsers.find((person) => person.uid === friendId);
+      })
+      .filter((person): person is UserProfile => Boolean(person)),
+    [allUsers, friendships, user.uid]
+  );
+  const publishedBooks = useMemo(
+    () => books.filter((book) => book.authorId === user.uid && book.status === 'published'),
+    [books, user.uid]
+  );
   const sharedLinks = useMemo<ContactLinkItem[]>(() => {
     const links: ContactLinkItem[] = [];
     messages
@@ -291,13 +335,14 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
       )
       .forEach((message) => {
         const text = parseChatMessageAttachment(message.text || '').cleanText;
-        const matches = text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+        const matches = text.match(/(?:https?:\/\/|www\.)[^\s<>"']+/gi) || [];
         matches.forEach((match) => {
           const url = match.replace(/[.,!?;:)\]}]+$/, '');
+          const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
           try {
-            const parsed = new URL(url);
+            const parsed = new URL(href);
             if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-              links.push({ messageId: message.id, url });
+              links.push({ messageId: message.id, url, href });
             }
           } catch {
             // Ignore malformed URLs.
@@ -379,6 +424,24 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
               <h1 className="mt-3 max-w-full truncate font-display text-xl font-bold sm:text-2xl">{user.displayName}</h1>
               <p className="mt-0.5 text-xs text-[#777780] dark:text-[#A4A4AE]">@{user.username}</p>
               {user.bio && <p className="mt-3 max-w-lg text-sm leading-relaxed text-[#555560] dark:text-[#C2C2CB]">{user.bio}</p>}
+              <div className="mt-5 grid w-full max-w-xl grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { kind: 'followers' as const, label: 'Followers', count: followerUsers.length },
+                  { kind: 'following' as const, label: 'Following', count: followingUsers.length },
+                  { kind: 'friends' as const, label: 'Friends', count: friendUsers.length },
+                  { kind: 'books' as const, label: 'Books', count: publishedBooks.length },
+                ].map((stat) => (
+                  <button
+                    key={stat.kind}
+                    type="button"
+                    onClick={() => setConnectionsModal(stat.kind)}
+                    className="rounded-2xl border border-[#E8E8ED] bg-white/80 px-2 py-3 transition duration-200 hover:-translate-y-0.5 hover:border-[#E43136]/40 hover:bg-[#FFF5F5] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136] dark:border-[#30303A] dark:bg-[#1A1A22]/90 dark:hover:bg-[#29191C]"
+                  >
+                    <span className="block text-base font-bold text-[#202020] dark:text-white">{stat.count.toLocaleString()}</span>
+                    <span className="text-[10px] font-medium text-[#777780] dark:text-[#A4A4AE]">{stat.label}</span>
+                  </button>
+                ))}
+              </div>
               <Link to={`/profile/${user.uid}`} onClick={onClose} className="mt-4 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#E43136] to-[#B9272D] px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-[#E43136]/20 transition hover:-translate-y-0.5">
                 <UserRound className="h-3.5 w-3.5" />
                 View profile
@@ -472,13 +535,15 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
                   {sharedLinks.slice(0, visibleCount).map((item, index) => (
                     <a
                       key={`${item.messageId}-${item.url}-${index}`}
-                      href={item.url}
+                      href={item.href}
                       target="_blank"
                       rel="noopener noreferrer"
+                      aria-label={`Open shared link ${item.url} in a new tab`}
                       className="flex min-w-0 items-center gap-3 rounded-2xl border border-[#E5E5EB] bg-white p-3 text-xs text-[#202020] transition hover:border-[#E43136] hover:text-[#E43136] dark:border-[#2C2C35] dark:bg-[#16161A] dark:text-[#F4F4F6]"
                     >
                       <ExternalLink className="h-4 w-4 shrink-0 text-[#E43136]" />
                       <span className="min-w-0 flex-1 truncate">{item.url}</span>
+                      <span className="shrink-0 text-[10px] font-semibold text-[#E43136]">Open</span>
                     </a>
                   ))}
                 </div>
@@ -562,6 +627,23 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
         targetTitle={user.displayName}
         onSubmitReport={(reason, details) => onSubmitUserReport(reason, details, user.uid)}
       />
+      {connectionsModal && (
+        <ProfileConnectionsModal
+          kind={connectionsModal}
+          profileName={user.displayName}
+          people={
+            connectionsModal === 'followers'
+              ? followerUsers
+              : connectionsModal === 'following'
+              ? followingUsers
+              : connectionsModal === 'friends'
+              ? friendUsers
+              : undefined
+          }
+          books={connectionsModal === 'books' ? publishedBooks : undefined}
+          onClose={() => setConnectionsModal(null)}
+        />
+      )}
     </div>
   );
 };

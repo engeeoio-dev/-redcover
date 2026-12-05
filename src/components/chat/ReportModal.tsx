@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { X, Flag, AlertTriangle } from 'lucide-react';
 
 interface ReportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  targetType: 'book' | 'user' | 'message';
+  targetType: 'book' | 'user' | 'message' | 'comment';
   targetId: string;
   targetTitle: string;
   onSubmitReport: (reason: string, details: string) => Promise<void>;
@@ -31,10 +31,20 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   const [details, setDetails] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const titleId = useId();
 
   useEffect(() => {
     if (isOpen) setSubmitError('');
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
 
   if (!isOpen) return null;
 
@@ -55,17 +65,31 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-md bg-white dark:bg-[#121217] rounded-2xl shadow-2xl border border-[#E5E5EB] dark:border-[#22222A] overflow-hidden flex flex-col">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="w-full max-w-md bg-white dark:bg-[#121217] rounded-2xl shadow-2xl border border-[#E5E5EB] dark:border-[#22222A] overflow-hidden flex flex-col"
+      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-[#E5E5EB] dark:border-[#22222A] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Flag className="w-5 h-5 text-[#E43136]" />
-            <h3 className="font-semibold text-base text-[#202020] dark:text-[#F4F4F6]">
-              Report {targetType === 'message' ? 'Message' : targetType === 'book' ? 'Book' : 'User'}
+            <h3 id={titleId} className="font-semibold text-base text-[#202020] dark:text-[#F4F4F6]">
+              Report{' '}
+              {targetType === 'message'
+                ? 'Message'
+                : targetType === 'book'
+                  ? 'Book'
+                  : targetType === 'comment'
+                    ? 'Comment'
+                    : 'User'}
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close report dialog"
             className="p-1.5 rounded-lg text-[#6E6E77] hover:text-[#202020] dark:hover:text-white hover:bg-[#F1F1F4] dark:hover:bg-[#1E1E26] cursor-pointer"
           >
             <X className="w-5 h-5" />
