@@ -28,7 +28,9 @@ import { ChatWallpaperModal } from './ChatWallpaperModal';
 import { ChatSizeModal } from './ChatSizeModal';
 import { ForwardModal } from './ForwardModal';
 import { ReportModal } from './ReportModal';
+import { ChatContactDetails } from './ChatContactDetails';
 import { subscribeUserPresence, formatPresenceStatus, UserPresenceState } from '../../services/firebase/presenceService';
+import { setRtdbChatTyping, subscribeRtdbChatTyping } from '../../services/firebase/rtdbChatService';
 
 interface ChatViewProps {
   chat: Chat;
@@ -53,6 +55,7 @@ interface ChatViewProps {
   onSubmitReport: (reason: string, details: string, targetId: string) => Promise<void>;
   onSubmitUserReport?: (reason: string, details: string, targetId: string) => Promise<void>;
   onBlockUser?: (targetUser: UserProfile) => Promise<void>;
+  onToggleMute?: () => Promise<void>;
   partnerNickname?: string;
   onEditNickname?: () => void;
   onDeleteChat?: () => void;
@@ -72,12 +75,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onSendMessage,
   onSendFriendRequest,
   onAcceptFriendRequest,
+  profileUser,
+  otherNickname,
   onReactToMessage,
   onEditMessage,
   onUnsendMessage,
   onDeleteForMeMessage,
   onForwardMessage,
   onSubmitReport,
+  onSubmitUserReport,
+  onBlockUser,
+  onToggleMute,
   partnerNickname,
   onEditNickname,
   onDeleteChat,
@@ -91,6 +99,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [replyingTo, setReplyingTo] = useState<any>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [sizeModalOpen, setSizeModalOpen] = useState(false);
+  const [otherIsTyping, setOtherIsTyping] = useState(false);
+  const [contactDetailsOpen, setContactDetailsOpen] = useState(false);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const shouldFollowLatestRef = useRef(true);
 
   // Chat text & bubble size customizer (defaults smaller on mobile)
   const [chatTextScale, setChatTextScale] = useState<number>(() => {
@@ -184,6 +196,29 @@ export const ChatView: React.FC<ChatViewProps> = ({
     otherUser?.isOnline,
     otherUser?.showOnlineStatus ?? true
   );
+  const otherUserId = chat.participantA === currentUserId ? chat.participantB : chat.participantA;
+
+  useEffect(() => {
+    if (!otherUserId) {
+      setOtherIsTyping(false);
+      return;
+    }
+    return subscribeRtdbChatTyping(chat.id, otherUserId, setOtherIsTyping);
+  }, [chat.id, otherUserId]);
+
+  useEffect(() => {
+    return () => {
+      void setRtdbChatTyping(chat.id, currentUserId, false).catch((error) => {
+        console.warn('RTDB typing cleanup notice:', error);
+      });
+    };
+  }, [chat.id, currentUserId]);
+
+  const handleTypingChange = (isTyping: boolean) => {
+    void setRtdbChatTyping(chat.id, currentUserId, isTyping).catch((error) => {
+      console.warn('RTDB typing update notice:', error);
+    });
+  };
 
   // Message scroll handling
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -192,12 +227,24 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   useEffect(() => {
+    shouldFollowLatestRef.current = true;
     scrollToBottom('auto');
   }, [chat.id]);
 
   useEffect(() => {
-    scrollToBottom('smooth');
-  }, [messages.length]);
+    const latestMessage = messages[messages.length - 1];
+    if (shouldFollowLatestRef.current || latestMessage?.senderId === currentUserId) {
+      shouldFollowLatestRef.current = true;
+      scrollToBottom('smooth');
+    }
+  }, [messages.length, currentUserId]);
+
+  const handleMessagesScroll = () => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    shouldFollowLatestRef.current =
+      container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+  };
 
   const handleScrollToMessage = (messageId: string) => {
     const el = document.getElementById(`msg_${messageId}`);
@@ -267,16 +314,18 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </button>
           )}
 
-          <div className="relative shrink-0">
+          <button type="button" onClick={() => setContactDetailsOpen(true)} className="relative shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136]" aria-label={`Open ${otherName}'s chat profile`}>
             <UserAvatar user={{ displayName: otherName, photoURL: otherAvatar, isOnline: presenceStatus.isOnline, showOnlineStatus: otherUser?.showOnlineStatus ?? true }} size="sm" />
             {presenceStatus.isOnline && (
               <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#121217]" />
             )}
-          </div>
+          </button>
 
           <div className="min-w-0">
             <h3 className="text-xs sm:text-sm font-semibold text-[#202020] dark:text-[#F4F4F6] truncate flex items-center gap-1 sm:gap-1.5">
-              <span style={otherUser?.nameColor ? { color: otherUser.nameColor } : undefined}>{otherName}</span>
+              <button type="button" onClick={() => setContactDetailsOpen(true)} className="truncate text-left hover:text-[#E43136] focus:outline-none focus-visible:underline">
+                <span style={otherUser?.nameColor ? { color: otherUser.nameColor } : undefined}>{otherName}</span>
+              </button>
               {partnerNickname && (
                 <span className="text-[9px] sm:text-[10px] text-[#6E6E77] font-normal truncate">
                   ({otherUser?.displayName || 'Contact'})
@@ -299,7 +348,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
               )}
             </h3>
             <p className="text-[10px] sm:text-[11px] text-[#6E6E77] dark:text-[#9E9EA8] truncate">
-              {presenceStatus.text || `@${otherUser?.username || 'reader'}`}
+              {otherIsTyping ? (
+                <span className="inline-flex items-center gap-1 text-[#E43136]" role="status">
+                  Typing
+                  <span className="inline-flex gap-0.5" aria-hidden="true">
+                    <span className="animate-bounce">.</span>
+                    <span className="animate-bounce [animation-delay:120ms]">.</span>
+                    <span className="animate-bounce [animation-delay:240ms]">.</span>
+                  </span>
+                </span>
+              ) : presenceStatus.text || `@${otherUser?.username || 'reader'}`}
             </p>
           </div>
         </div>
@@ -344,7 +402,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* Main Body (Messages + Context Drawer) */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative" style={getWallpaperStyle()}>
         {/* Messages Scroll Area */}
-        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto px-4 py-4 flex flex-col justify-between">
+        <div
+          ref={messagesContainerRef}
+          onScroll={handleMessagesScroll}
+          className="flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4 sm:py-4 flex flex-col justify-between"
+        >
           {/* Messages Stream */}
           <div className="space-y-1">
             {messages.length === 0 ? (
@@ -470,6 +532,44 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
           </>
         )}
+        {otherUser && (
+          <ChatContactDetails
+            isOpen={contactDetailsOpen}
+            onClose={() => setContactDetailsOpen(false)}
+            user={profileUser || otherUser}
+            chatId={chat.id}
+            messages={messages}
+            currentUserId={currentUserId}
+            nickname={partnerNickname || ''}
+            otherNickname={otherNickname}
+            presenceText={otherIsTyping ? 'Typing…' : presenceStatus.text}
+            onEditNickname={() => {
+              setContactDetailsOpen(false);
+              onEditNickname?.();
+            }}
+            onBlockUser={async () => {
+              if (!onBlockUser) throw new Error('Blocking is unavailable right now.');
+              await onBlockUser(otherUser);
+            }}
+            isMuted={Boolean(chat.mutedBy?.includes(currentUserId))}
+            onToggleMute={async () => {
+              if (!onToggleMute) throw new Error('Mute settings are unavailable right now.');
+              await onToggleMute();
+            }}
+            onChangeTheme={() => {
+              setContactDetailsOpen(false);
+              setWallpaperModalOpen(true);
+            }}
+            onSubmitUserReport={async (reason, details, targetId) => {
+              if (!onSubmitUserReport) throw new Error('Reporting is unavailable right now.');
+              await onSubmitUserReport(reason, details, targetId);
+            }}
+            onDeleteChat={() => {
+              setContactDetailsOpen(false);
+              onDeleteChat?.();
+            }}
+          />
+        )}
       </div>
 
       {/* Permission Check Banner & Fixed Message Composer */}
@@ -515,6 +615,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       ) : (
         <ChatComposer
           onSendMessage={onSendMessage}
+          onTypingChange={handleTypingChange}
           replyingTo={replyingTo}
           onCancelReply={() => setReplyingTo(null)}
           onDropReply={setReplyingTo}

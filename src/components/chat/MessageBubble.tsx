@@ -140,6 +140,51 @@ function getEmojiOnlyInfo(text: string): { isEmojiOnly: boolean; count: number }
   return { isEmojiOnly: true, count };
 }
 
+function renderLinkedMessageText(text: string, isOwn: boolean): React.ReactNode {
+  const urlPattern = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = urlPattern.exec(text)) !== null) {
+    const rawUrl = match[0];
+    const trailing = rawUrl.match(/[.,!?;:)\]}]+$/)?.[0] || '';
+    const linkText = trailing ? rawUrl.slice(0, -trailing.length) : rawUrl;
+    const href = /^https?:\/\//i.test(linkText) ? linkText : `https://${linkText}`;
+    let isValidUrl = false;
+    try {
+      const parsed = new URL(href);
+      isValidUrl = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      isValidUrl = false;
+    }
+
+    nodes.push(text.slice(lastIndex, match.index));
+    if (isValidUrl) {
+      nodes.push(
+        <a
+          key={`message-link-${key++}`}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`break-all underline underline-offset-2 ${isOwn ? 'decoration-white/60 hover:decoration-white' : 'text-[#E43136] hover:decoration-[#E43136]'}`}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {linkText}
+        </a>
+      );
+    } else {
+      nodes.push(linkText);
+    }
+    if (trailing) nodes.push(trailing);
+    lastIndex = match.index + rawUrl.length;
+  }
+
+  nodes.push(text.slice(lastIndex));
+  return nodes;
+}
+
 export const MessageBubble: React.FC<MessageBubbleProps> = ({
   message,
   isOwn,
@@ -334,7 +379,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   return (
     <div
       id={`msg_${message.id}`}
-      className={`group relative flex flex-col my-1 transition-all select-none ${
+      className={`group relative flex flex-col my-1 transition-all select-none animate-in fade-in slide-in-from-bottom-1 duration-200 ${
         isOwn ? 'items-end' : 'items-start'
       }`}
       onTouchStart={handleTouchStart}
@@ -586,7 +631,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                   : 'text-4xl my-0.5'
               }`}
             >
-              {displayText}
+              {renderLinkedMessageText(displayText, isOwn)}
             </div>
             <div
               className={`flex items-center gap-1 text-[10px] text-[#8E8E98] mt-0.5 whitespace-nowrap shrink-0 leading-none ${
@@ -849,21 +894,33 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             if (!uids || uids.length === 0) return null;
             const hasReacted = uids.includes(currentUserId);
             return (
-              <button
+              <div
                 key={emoji}
-                type="button"
-                onClick={() => setShowReactionDetails(!showReactionDetails)}
                 style={{ fontSize: `${Math.max(10, textScale - 2)}px` }}
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border shadow-2xs transition-transform hover:scale-110 cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border shadow-2xs transition-transform hover:scale-105 ${
                   hasReacted
                     ? 'bg-[#FFF3F4] dark:bg-[#E43136]/20 border-[#E43136]/40 text-[#E43136]'
                     : 'bg-white dark:bg-[#1A1A22] border-[#E5E5EB] dark:border-[#2C2C38] text-[#444] dark:text-[#AAA]'
                 }`}
-                title="View reactions & options"
               >
-                <span>{emoji}</span>
-                <span className="font-semibold text-[9px] sm:text-[10px]">{uids.length}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onReact(message.id, emoji)}
+                  aria-label={hasReacted ? `Remove ${emoji} reaction` : `React with ${emoji}`}
+                  title={hasReacted ? 'Tap to remove your reaction' : 'Tap to react'}
+                  className="min-w-7 min-h-7 inline-flex items-center justify-center rounded-full active:scale-90 cursor-pointer"
+                >
+                  {emoji}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowReactionDetails(!showReactionDetails)}
+                  aria-label={`View ${uids.length} ${emoji} reactions`}
+                  className="min-w-5 min-h-7 inline-flex items-center justify-center font-semibold text-[9px] sm:text-[10px] cursor-pointer"
+                >
+                  {uids.length}
+                </button>
+              </div>
             );
           })}
 

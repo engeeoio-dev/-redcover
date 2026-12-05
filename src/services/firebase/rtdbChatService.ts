@@ -4,6 +4,7 @@ import {
   get,
   update,
   onValue,
+  runTransaction,
   serverTimestamp as rtdbServerTimestamp,
 } from 'firebase/database';
 import { rtdb } from './firebaseConfig';
@@ -454,21 +455,18 @@ export async function reactToRtdbChatMessage(
 ): Promise<void> {
   if (!rtdb) return;
   const msgRef = ref(rtdb, `messages/${chatId}/${messageId}`);
-  const snap = await get(msgRef);
-  if (!snap.exists()) return;
-
-  const currentReactions: Record<string, string[]> = snap.val()?.reactions || {};
-  const currentList = Array.isArray(currentReactions[emoji]) ? currentReactions[emoji] : [];
-
-  let nextList: string[];
-  if (currentList.includes(userId)) {
-    nextList = currentList.filter((uid) => uid !== userId);
-  } else {
-    nextList = [...currentList, userId];
-  }
-
-  const nextReactions = { ...currentReactions, [emoji]: nextList };
-  await update(msgRef, { reactions: nextReactions });
+  await runTransaction(msgRef, (message) => {
+    if (!message) return;
+    const currentReactions: Record<string, string[]> = message.reactions || {};
+    const currentList = Array.isArray(currentReactions[emoji]) ? currentReactions[emoji] : [];
+    const nextList = currentList.includes(userId)
+      ? currentList.filter((uid) => uid !== userId)
+      : [...currentList, userId];
+    const nextReactions = { ...currentReactions };
+    if (nextList.length > 0) nextReactions[emoji] = nextList;
+    else delete nextReactions[emoji];
+    return { ...message, reactions: nextReactions };
+  });
 }
 
 /**

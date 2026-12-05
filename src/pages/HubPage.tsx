@@ -51,6 +51,7 @@ import {
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../services/firebase/firebaseConfig';
 import { toIsoString } from '../services/firebase/storageService';
+import { markRtdbMessagesRead } from '../services/firebase/rtdbChatService';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { Book, Chapter, Chat, ChatMessage, Friendship, getBookReaderPath, GroupMessage, UserProfile } from '../models/types';
 import { BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
@@ -251,6 +252,7 @@ const AuthenticatedHubPage: React.FC<{
     clearChatUnreadCount,
     deleteChat,
     setChatNickname,
+    setChatMuted,
     sendChatMessage,
     reactToChatMessage,
     editChatMessage,
@@ -396,6 +398,9 @@ const AuthenticatedHubPage: React.FC<{
 
   // Active Chat Messages & Composer states
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [documentVisible, setDocumentVisible] = useState(
+    typeof document === 'undefined' || document.visibilityState === 'visible'
+  );
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [visibleMessagesCount, setVisibleMessagesCount] = useState(40);
   const [firstUnreadMessageId, setFirstUnreadMessageId] = useState<string | null>(null);
@@ -440,6 +445,14 @@ const AuthenticatedHubPage: React.FC<{
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      setDocumentVisible(document.visibilityState === 'visible');
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, []);
 
   // Sync URL `chatId` param with selected chat
   useEffect(() => {
@@ -514,24 +527,48 @@ const AuthenticatedHubPage: React.FC<{
     setShowChatMoreMenu(false);
   }, [activeChat?.id]);
 
-  // Instantly clear unread whenever active chat receives messages while viewing
+  // Only clear unread and mark messages read while the conversation is actually visible.
   useEffect(() => {
-    if (!firebaseUser || !activeChat) return;
-    const isA = activeChat.participantA === firebaseUser.uid;
-    const currentUnread = isA ? (activeChat.unreadCountA || 0) : (activeChat.unreadCountB || 0);
-    if (currentUnread > 0) {
-      clearChatUnreadCount(activeChat.id);
-    }
-  }, [firebaseUser?.uid, activeChat, clearChatUnreadCount]);
+    if (
+      !firebaseUser ||
+      !activeChat?.id ||
+      activeHubSection !== 'chats' ||
+      !documentVisible
+    ) return;
+    const isDesktop = window.matchMedia('(min-width: 768px)').matches;
+    if (!isDesktop && mobileChatView !== 'chat') return;
 
-  // Also clear unread whenever new messages arrive in the active view
-  useEffect(() => {
-    if (!firebaseUser || !activeChat?.id || messages.length === 0) return;
-    const lastMsg = messages[messages.length - 1];
-    if (lastMsg && lastMsg.senderId !== firebaseUser.uid) {
-      clearChatUnreadCount(activeChat.id);
+    const unreadMessages = messages.filter(
+      (message) => message.receiverId === firebaseUser.uid && message.status !== 'read'
+    );
+    if (unreadMessages.length > 0) {
+      setMessages((prev) =>
+        prev.map((message) =>
+          message.receiverId === firebaseUser.uid && message.status !== 'read'
+            ? { ...message, status: 'read' }
+            : message
+        )
+      );
+      Promise.all(
+        unreadMessages.map((message) =>
+          updateDoc(doc(db, 'chats', activeChat.id, 'messages', message.id), { status: 'read' })
+        )
+      ).catch((error) => console.warn('Firestore read receipt update notice:', error));
+      void markRtdbMessagesRead(activeChat.id, firebaseUser.uid, unreadMessages);
     }
-  }, [firebaseUser?.uid, activeChat?.id, messages, clearChatUnreadCount]);
+
+    const isA = activeChat.participantA === firebaseUser.uid;
+    const unreadCount = isA ? activeChat.unreadCountA : activeChat.unreadCountB;
+    if (unreadCount > 0) void clearChatUnreadCount(activeChat.id);
+  }, [
+    firebaseUser?.uid,
+    activeChat,
+    messages,
+    activeHubSection,
+    mobileChatView,
+    documentVisible,
+    clearChatUnreadCount,
+  ]);
 
   // Authoritative real-time messages listener for the active chat
   useEffect(() => {
@@ -640,13 +677,6 @@ const AuthenticatedHubPage: React.FC<{
       const firstUnread = received.find((m) => m.status !== 'read');
       if (firstUnread) setFirstUnreadMessageId((prev) => prev || firstUnread.id);
 
-      snap.docs.forEach((d: any) => {
-        if (d.data().status !== 'read') {
-          updateDoc(doc(db, 'chats', currentChatId, 'messages', d.id), {
-            status: 'read',
-          }).catch(() => {});
-        }
-      });
     };
 
     const messagesRef = collection(db, 'chats', currentChatId, 'messages');
@@ -1609,6 +1639,9 @@ const AuthenticatedHubPage: React.FC<{
                 }}
                 onBlockUser={async (targetUser) => {
                   await blockUser(targetUser);
+                }}
+                onToggleMute={async () => {
+                  await setChatMuted(activeChat.id, !activeChat.mutedBy?.includes(currentUser.uid));
                 }}
                 onInviteToRead={async (book) => {
                   if (!activePartner) return;

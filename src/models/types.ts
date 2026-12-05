@@ -237,6 +237,7 @@ export interface Chat {
   unreadCountA: number;
   unreadCountB: number;
   nicknames?: Record<string, string>;
+  mutedBy?: string[];
   createdAt: string;
   updatedAt: string;
 }

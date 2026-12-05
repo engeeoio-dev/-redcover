@@ -501,7 +501,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,.doc,.docx,.txt,.epub,.zip"
+        accept="*/*"
         className="hidden"
         onChange={handleDocumentSelected}
       />

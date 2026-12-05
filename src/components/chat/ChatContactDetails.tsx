@@ -5,7 +5,10 @@ import {
   ArrowLeft,
   AudioLines,
   Ban,
+  Bell,
+  BellOff,
   BookOpen,
+  ExternalLink,
   FileText,
   Image as ImageIcon,
   MessageCircle,
@@ -23,7 +26,7 @@ import { parseChatMessageAttachment } from './chatMessageAttachments';
 import { ReportModal } from './ReportModal';
 import { UserAvatar } from '../common/UIPrimitives';
 
-type ContactTab = 'gallery' | 'books' | 'audio' | 'files';
+type ContactTab = 'gallery' | 'books' | 'audio' | 'files' | 'links';
 type ContactMediaKind = 'photo' | 'video' | 'audio' | 'file' | 'book';
 
 interface ContactMediaItem {
@@ -32,6 +35,11 @@ interface ContactMediaItem {
   label: string;
   extra?: string;
   book?: NonNullable<ChatMessage['bookAttachment']>;
+}
+
+interface ContactLinkItem {
+  messageId: string;
+  url: string;
 }
 
 interface ChatContactDetailsProps {
@@ -46,6 +54,8 @@ interface ChatContactDetailsProps {
   presenceText: string;
   onEditNickname: () => void;
   onBlockUser: () => Promise<void>;
+  isMuted: boolean;
+  onToggleMute: () => Promise<void>;
   onChangeTheme: () => void;
   onSubmitUserReport: (reason: string, details: string, targetId: string) => Promise<void>;
   onDeleteChat?: () => void;
@@ -56,6 +66,7 @@ const TABS: { id: ContactTab; label: string; icon: React.FC<{ className?: string
   { id: 'books', label: 'Books', icon: BookOpen },
   { id: 'audio', label: 'Audio', icon: AudioLines },
   { id: 'files', label: 'Files', icon: FileText },
+  { id: 'links', label: 'Links', icon: ExternalLink },
 ];
 
 const VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'webm', 'm4v', 'avi', 'mkv']);
@@ -254,6 +265,8 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
   presenceText,
   onEditNickname,
   onBlockUser,
+  isMuted,
+  onToggleMute,
   onChangeTheme,
   onSubmitUserReport,
   onDeleteChat,
@@ -262,11 +275,37 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
   const [visibleCount, setVisibleCount] = useState(12);
   const [reportOpen, setReportOpen] = useState(false);
   const [blocking, setBlocking] = useState(false);
+  const [muting, setMuting] = useState(false);
   const [actionError, setActionError] = useState('');
   const [previewError, setPreviewError] = useState('');
   const [preview, setPreview] = useState<{ item: ContactMediaItem; url: string } | null>(null);
   const [zoom, setZoom] = useState(1);
   const mediaItems = useMemo(() => getContactMedia(messages, currentUserId), [messages, currentUserId]);
+  const sharedLinks = useMemo<ContactLinkItem[]>(() => {
+    const links: ContactLinkItem[] = [];
+    messages
+      .filter((message) =>
+        !message.isDeletedForEveryone &&
+        !message.isDeleted &&
+        !message.deletedForUsers?.includes(currentUserId)
+      )
+      .forEach((message) => {
+        const text = parseChatMessageAttachment(message.text || '').cleanText;
+        const matches = text.match(/https?:\/\/[^\s<>"']+/gi) || [];
+        matches.forEach((match) => {
+          const url = match.replace(/[.,!?;:)\]}]+$/, '');
+          try {
+            const parsed = new URL(url);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+              links.push({ messageId: message.id, url });
+            }
+          } catch {
+            // Ignore malformed URLs.
+          }
+        });
+      });
+    return links.reverse();
+  }, [messages, currentUserId]);
   const selectedItems = mediaItems.filter((item) =>
     activeTab === 'gallery' ? item.kind === 'photo' || item.kind === 'video'
       : activeTab === 'books' ? item.kind === 'book'
@@ -295,6 +334,19 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
       setActionError(error instanceof Error ? error.message : 'Could not block this user. Please try again.');
     } finally {
       setBlocking(false);
+    }
+  };
+
+  const handleToggleMute = async () => {
+    if (muting) return;
+    setMuting(true);
+    setActionError('');
+    try {
+      await onToggleMute();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not update mute settings.');
+    } finally {
+      setMuting(false);
     }
   };
 
@@ -333,9 +385,13 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
               </Link>
             </div>
 
-            <div className="relative mt-5 grid grid-cols-3 gap-2">
+            <div className="relative mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <button type="button" onClick={onEditNickname} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#E5E5EB] bg-white px-2 py-2 text-[11px] font-semibold transition hover:border-[#E43136] hover:text-[#E43136] dark:border-[#30303A] dark:bg-[#1A1A22]">
-                <MessageCircle className="h-3.5 w-3.5" /> Nickname
+                <MessageCircle className="h-3.5 w-3.5" /> Edit nickname
+              </button>
+              <button type="button" onClick={() => void handleToggleMute()} disabled={muting} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#E5E5EB] bg-white px-2 py-2 text-[11px] font-semibold transition hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-50 dark:border-[#30303A] dark:bg-[#1A1A22]">
+                {isMuted ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+                {muting ? 'Saving…' : isMuted ? 'Unmute' : 'Mute'}
               </button>
               <button type="button" onClick={() => setReportOpen(true)} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#E5E5EB] bg-white px-2 py-2 text-[11px] font-semibold transition hover:border-amber-500 hover:text-amber-600 dark:border-[#30303A] dark:bg-[#1A1A22]">
                 <ShieldAlert className="h-3.5 w-3.5" /> Report
@@ -376,9 +432,9 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
               </div>
             </div>
 
-            <div role="tablist" aria-label="Shared chat media" className="mb-4 grid grid-cols-4 gap-1 rounded-2xl border border-[#E5E5EB] bg-white p-1 dark:border-[#2C2C35] dark:bg-[#121217]">
+            <div role="tablist" aria-label="Shared chat media" className="mb-4 grid grid-cols-5 gap-1 rounded-2xl border border-[#E5E5EB] bg-white p-1 dark:border-[#2C2C35] dark:bg-[#121217]">
               {TABS.map(({ id, label, icon: Icon }) => {
-                const count = mediaItems.filter((item) =>
+                const count = id === 'links' ? sharedLinks.length : mediaItems.filter((item) =>
                   id === 'gallery' ? item.kind === 'photo' || item.kind === 'video'
                     : id === 'books' ? item.kind === 'book'
                     : id === 'audio' ? item.kind === 'audio'
@@ -405,7 +461,29 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
               })}
             </div>
 
-            {selectedItems.length === 0 ? (
+            {activeTab === 'links' ? (
+              sharedLinks.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#D8D8E0] bg-white/70 px-4 py-12 text-center dark:border-[#30303A] dark:bg-[#121217]">
+                  <ExternalLink className="mx-auto mb-2 h-5 w-5 text-[#E43136]" />
+                  <p className="text-sm font-semibold">No links shared yet</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {sharedLinks.slice(0, visibleCount).map((item, index) => (
+                    <a
+                      key={`${item.messageId}-${item.url}-${index}`}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-w-0 items-center gap-3 rounded-2xl border border-[#E5E5EB] bg-white p-3 text-xs text-[#202020] transition hover:border-[#E43136] hover:text-[#E43136] dark:border-[#2C2C35] dark:bg-[#16161A] dark:text-[#F4F4F6]"
+                    >
+                      <ExternalLink className="h-4 w-4 shrink-0 text-[#E43136]" />
+                      <span className="min-w-0 flex-1 truncate">{item.url}</span>
+                    </a>
+                  ))}
+                </div>
+              )
+            ) : selectedItems.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#D8D8E0] bg-white/70 px-4 py-12 text-center dark:border-[#30303A] dark:bg-[#121217]">
                 <div className="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E43136]/10 text-[#E43136]">
                   {activeTab === 'gallery' ? <ImageIcon className="h-5 w-5" /> : activeTab === 'books' ? <BookOpen className="h-5 w-5" /> : activeTab === 'audio' ? <AudioLines className="h-5 w-5" /> : <FileText className="h-5 w-5" />}
@@ -443,9 +521,9 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
               </div>
             )}
 
-            {selectedItems.length > visibleCount && (
+            {(activeTab === 'links' ? sharedLinks.length : selectedItems.length) > visibleCount && (
               <button type="button" onClick={() => setVisibleCount((count) => count + 12)} className="mt-4 w-full rounded-xl border border-[#E5E5EB] bg-white px-4 py-2.5 text-xs font-semibold text-[#6E6E77] transition hover:border-[#E43136] hover:text-[#E43136] dark:border-[#2C2C35] dark:bg-[#16161A]">
-                Load more ({selectedItems.length - visibleCount} remaining)
+                Load more ({(activeTab === 'links' ? sharedLinks.length : selectedItems.length) - visibleCount} remaining)
               </button>
             )}
           </section>

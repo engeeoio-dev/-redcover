@@ -23,6 +23,8 @@ import {
   serverTimestamp,
   increment,
   arrayUnion,
+  arrayRemove,
+  runTransaction,
 } from 'firebase/firestore';
 import { ref as rtdbRef, onValue } from 'firebase/database';
 import { auth, db, defaultDb, rtdb, googleProvider } from '../services/firebase/firebaseConfig';
@@ -242,6 +244,7 @@ interface RedcoverContextValue {
   clearChatUnreadCount: (chatId: string) => Promise<void>;
   deleteChat: (chatId: string) => Promise<void>;
   setChatNickname: (chatId: string, partnerUid: string, nickname: string) => Promise<void>;
+  setChatMuted: (chatId: string, muted: boolean) => Promise<void>;
   sendChatMessage: (chat: Chat, text: string, options?: any) => Promise<void>;
   editChatMessage: (chatId: string, messageId: string, newText: string) => Promise<void>;
   unsendChatMessage: (chatId: string, messageId: string) => Promise<void>;
@@ -1060,6 +1063,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           updatedAt: existing.updatedAt,
           unreadCountA: existing.unreadCountA === 0 ? 0 : incoming.unreadCountA,
           unreadCountB: existing.unreadCountB === 0 ? 0 : incoming.unreadCountB,
+          nicknames: existing.nicknames || incoming.nicknames,
+          mutedBy: existing.mutedBy || incoming.mutedBy,
         };
       }
 
@@ -1086,7 +1091,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             existing.unreadCountA !== merged.unreadCountA ||
             existing.unreadCountB !== merged.unreadCountB ||
             existing.lastSenderId !== merged.lastSenderId ||
-            existing.updatedAt !== merged.updatedAt
+            existing.updatedAt !== merged.updatedAt ||
+            JSON.stringify(existing.nicknames || {}) !== JSON.stringify(merged.nicknames || {}) ||
+            JSON.stringify(existing.mutedBy || []) !== JSON.stringify(merged.mutedBy || [])
           ) {
             map.set(c.id, merged);
             changed = true;
@@ -1110,6 +1117,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       lastSenderId: String(raw.lastSenderId || ''),
       unreadCountA: Number(raw.unreadCountA ?? 0),
       unreadCountB: Number(raw.unreadCountB ?? 0),
+      nicknames: raw.nicknames || {},
+      mutedBy: Array.isArray(raw.mutedBy) ? raw.mutedBy : [],
       createdAt: toIsoString(raw.createdAt),
       updatedAt: toIsoString(raw.updatedAt),
     });
@@ -1148,7 +1157,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             existing.unreadCountA !== merged.unreadCountA ||
             existing.unreadCountB !== merged.unreadCountB ||
             existing.lastSenderId !== merged.lastSenderId ||
-            existing.updatedAt !== merged.updatedAt
+            existing.updatedAt !== merged.updatedAt ||
+            JSON.stringify(existing.nicknames || {}) !== JSON.stringify(merged.nicknames || {}) ||
+            JSON.stringify(existing.mutedBy || []) !== JSON.stringify(merged.mutedBy || [])
           ) {
             map.set(c.id, merged);
             changed = true;
@@ -3227,6 +3238,31 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [firebaseUser, addToast]
   );
 
+  const setChatMuted = useCallback(
+    async (chatId: string, muted: boolean) => {
+      if (!firebaseUser || !chatId) return;
+      try {
+        await updateDoc(doc(db, 'chats', chatId), {
+          mutedBy: muted ? arrayUnion(firebaseUser.uid) : arrayRemove(firebaseUser.uid),
+        });
+        setChats((prev) =>
+          prev.map((chat) => {
+            if (chat.id !== chatId) return chat;
+            const mutedBy = new Set(chat.mutedBy || []);
+            if (muted) mutedBy.add(firebaseUser.uid);
+            else mutedBy.delete(firebaseUser.uid);
+            return { ...chat, mutedBy: Array.from(mutedBy) };
+          })
+        );
+        addToast(muted ? 'Conversation muted.' : 'Conversation unmuted.', 'info');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}`);
+        throw error;
+      }
+    },
+    [firebaseUser, addToast]
+  );
+
   const sendChatMessage = useCallback(
     async (
       chat: Chat,
@@ -3425,25 +3461,26 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const reactToChatMessage = useCallback(
     async (chatId: string, messageId: string, emoji: string) => {
       if (!firebaseUser) return;
+      const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
       try {
-        reactToRtdbChatMessage(chatId, messageId, firebaseUser.uid, emoji).catch(() => {});
-        const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
-        const snap = await getDoc(msgRef);
-        if (snap.exists()) {
-          const reactions: Record<string, string[]> = snap.data().reactions || {};
-          const currentReacters = reactions[emoji] || [];
-          const hasReacted = currentReacters.includes(firebaseUser.uid);
-          const updatedReactions = { ...reactions };
-          if (hasReacted) {
-            updatedReactions[emoji] = currentReacters.filter((uid) => uid !== firebaseUser.uid);
-            if (updatedReactions[emoji].length === 0) {
-              delete updatedReactions[emoji];
-            }
-          } else {
-            updatedReactions[emoji] = [...currentReacters, firebaseUser.uid];
-          }
-          await updateDoc(msgRef, { reactions: updatedReactions });
-        }
+        await Promise.all([
+          runTransaction(db, async (transaction) => {
+            const snap = await transaction.get(msgRef);
+            if (!snap.exists()) return;
+            const reactions: Record<string, string[]> = snap.data().reactions || {};
+            const currentReacters = reactions[emoji] || [];
+            const updatedReactions = { ...reactions };
+            const nextReacters = currentReacters.includes(firebaseUser.uid)
+              ? currentReacters.filter((uid) => uid !== firebaseUser.uid)
+              : [...currentReacters, firebaseUser.uid];
+            if (nextReacters.length > 0) updatedReactions[emoji] = nextReacters;
+            else delete updatedReactions[emoji];
+            transaction.update(msgRef, { reactions: updatedReactions });
+          }),
+          reactToRtdbChatMessage(chatId, messageId, firebaseUser.uid, emoji).catch((error) => {
+            console.warn('RTDB reaction sync notice:', error);
+          }),
+        ]);
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}/messages/${messageId}`);
       }
@@ -4475,6 +4512,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     clearChatUnreadCount,
     deleteChat,
     setChatNickname,
+    setChatMuted,
     sendChatMessage,
     editChatMessage,
     unsendChatMessage,
