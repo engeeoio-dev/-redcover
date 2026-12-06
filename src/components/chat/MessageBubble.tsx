@@ -444,12 +444,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       {/* Bubble Row with Floating Toolbar */}
       <div
         ref={bubbleWrapperRef}
-        className={`relative z-[1] flex w-full min-w-0 items-center gap-1.5 ${isOwn ? 'flex-row justify-end' : 'flex-row-reverse justify-start'}`}
+        className={`relative z-[1] flex w-full min-w-0 items-center gap-1.5 ${isOwn ? 'flex-row justify-end' : 'flex-row justify-start'}`}
         style={{ transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined, transition: swipeOffset ? 'none' : 'transform 160ms ease-out' }}
       >
         {/* Floating Quick Action Menu (Desktop Hover only: strictly hidden below lg: 1024px to prevent horizontal scroll) */}
         <div
-          className={`hidden lg:flex opacity-0 group-hover:opacity-100 transition-opacity items-center gap-0.5 px-2 py-1 rounded-full bg-white dark:bg-[#1E1E28] shadow-lg border border-[#E5E5EB] dark:border-[#2E2E3C] z-10 shrink-0 ${
+          className={`${isOwn ? 'order-1' : 'order-2'} hidden lg:flex opacity-0 group-hover:opacity-100 transition-opacity items-center gap-0.5 px-2 py-1 rounded-full bg-white dark:bg-[#1E1E28] shadow-lg border border-[#E5E5EB] dark:border-[#2E2E3C] z-10 shrink-0 ${
             isOwn ? 'mr-1' : 'ml-1'
           }`}
         >
@@ -645,7 +645,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
         {/* Message Bubble Body or Frameless Emoji (Instagram style) */}
         {isFramelessEmoji ? (
-          <div className="flex flex-col select-text">
+          <div className={`flex flex-col select-text ${isOwn ? 'order-2' : 'order-1'}`}>
             <div
               className={`leading-none select-none tracking-tight ${
                 emojiInfo.count === 1
@@ -675,7 +675,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           </div>
         ) : (
           <div
-            className={`min-w-0 max-w-[82%] sm:max-w-md [overflow-wrap:anywhere] break-words rounded-xl sm:rounded-2xl relative shadow-2xs ${
+            className={`${isOwn ? 'order-2' : 'order-1'} min-w-0 max-w-[82%] sm:max-w-md [overflow-wrap:anywhere] break-words rounded-xl sm:rounded-2xl relative shadow-2xs ${
               density === 'compact'
                 ? 'px-2.5 py-1.5 sm:px-3 sm:py-2'
                 : density === 'comfortable'

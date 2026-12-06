@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Book } from '../models/types';
 import {
   Edit3,
@@ -1179,7 +1179,7 @@ export const AdminPage: React.FC = () => {
 };
 
 export const AuthPage: React.FC = () => {
-  const { firebaseUser, loginWithGoogle, loginWithEmail, registerWithEmail, sendResetPassword, addToast } =
+  const { firebaseUser, authInitialized, loginWithGoogle, loginWithEmail, registerWithEmail, sendResetPassword, addToast } =
     useRedcover();
   const navigate = useNavigate();
 
@@ -1193,16 +1193,10 @@ export const AuthPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  if (firebaseUser) {
-    return (
-      <EmptyState
-        title="You Are Signed In to Redcover"
-        description="Your Redcover account is connected and synchronizing in real time with Firebase."
-        actionLabel="Go to Homepage"
-        actionTo="/"
-      />
-    );
+  if (!authInitialized) {
+    return <div className="flex min-h-[50vh] items-center justify-center" role="status" aria-live="polite"><span className="h-6 w-6 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" /><span className="sr-only">Restoring your sign-in…</span></div>;
   }
+  if (firebaseUser) return <Navigate to="/" replace />;
 
   const handleGoogle = async () => {
     setFormError(null);

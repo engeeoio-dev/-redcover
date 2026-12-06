@@ -132,6 +132,7 @@ interface RedcoverContextValue {
   currentUser: UserProfile | null;
   privateInfo: UserPrivateInfo | null;
   authLoading: boolean;
+  authInitialized: boolean;
   isAdmin: boolean;
   books: Book[];
   users: UserProfile[];
@@ -279,6 +280,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [privateInfo, setPrivateInfo] = useState<UserPrivateInfo | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [authInitialized, setAuthInitialized] = useState<boolean>(false);
 
   const [firestoreBooks, setFirestoreBooks] = useState<Book[]>([]);
   const [myAuthoredBooks, setMyAuthoredBooks] = useState<Book[]>([]);
@@ -491,15 +493,18 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Auth listener
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
       setFirebaseUser(fbUser);
+      setAuthInitialized(true);
+      // Auth restoration should not wait on profile reads/writes. Realtime
+      // profile listeners below will populate the profile as soon as they arrive.
+      setAuthLoading(false);
       if (fbUser) {
-        await ensureUserProfile(fbUser);
+        void ensureUserProfile(fbUser);
       } else {
         setCurrentUser(null);
         setPrivateInfo(null);
       }
-      setAuthLoading(false);
     });
     return () => unsub();
   }, [ensureUserProfile]);
@@ -4442,6 +4447,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     currentUser,
     privateInfo,
     authLoading,
+    authInitialized,
     isAdmin,
     books,
     users,

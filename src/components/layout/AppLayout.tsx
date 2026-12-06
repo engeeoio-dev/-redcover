@@ -34,6 +34,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const {
     currentUser,
     firebaseUser,
+    authInitialized,
     notifications,
     chats,
     readingInvitations,
@@ -267,14 +268,14 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             </div>
 
             {/* User Account Menu */}
-            {firebaseUser && currentUser ? (
+            {firebaseUser ? (
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setDropdownOpen((o) => !o)}
                   className="flex items-center rounded-full focus:outline-none cursor-pointer"
                 >
-                  <UserAvatar user={currentUser} size="sm" showPresence />
+                  <UserAvatar user={currentUser || { uid: firebaseUser.uid, displayName: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Redcover reader', photoURL: firebaseUser.photoURL || '', showOnlineStatus: false }} size="sm" showPresence={Boolean(currentUser)} />
                 </button>
 
                 {dropdownOpen && (
@@ -286,15 +287,15 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                     <div className="absolute right-0 mt-2 w-60 rounded-xl bg-white dark:bg-[#0A0A0D] border border-[#DDDDE3] dark:border-[#22222A] shadow-xl py-1.5 z-50">
                       <div className="px-4 py-2 border-b border-[#F1F1F4] dark:border-[#22222A]">
                         <p className="text-xs font-bold text-[#202020] dark:text-[#F5F5F7] truncate">
-                          {currentUser.displayName}
+                          {currentUser?.displayName || firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Redcover reader'}
                         </p>
                         <p className="text-[11px] text-[#6E6E77] dark:text-[#9E9EA8] truncate">
-                          @{currentUser.username}
+                          @{currentUser?.username || firebaseUser.email?.split('@')[0] || 'reader'}
                         </p>
                       </div>
 
                       <Link
-                        to={`/profile/${currentUser.uid}`}
+                        to={`/profile/${firebaseUser.uid}`}
                         onClick={() => setDropdownOpen(false)}
                         className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#202020] dark:text-[#F5F5F7] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"
                       >
@@ -402,13 +403,15 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                   </>
                 )}
               </div>
-            ) : (
+            ) : authInitialized ? (
               <Link
                 to="/auth"
                 className="py-1.5 px-3.5 rounded-xl border border-[#DDDDE3] dark:border-[#33333F] hover:border-[#E43136] text-[#202020] dark:text-white hover:text-[#E43136] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 shadow-xs"
               >
                 Sign In
               </Link>
+            ) : (
+              <span aria-hidden="true" className="h-8 w-16 animate-pulse rounded-xl bg-[#EEEEF2] dark:bg-[#24242D]" />
             )}
           </div>
         </div>
