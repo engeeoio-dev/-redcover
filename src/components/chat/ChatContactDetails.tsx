@@ -284,6 +284,7 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
   const [activeTab, setActiveTab] = useState<ContactTab>('gallery');
   const [visibleCount, setVisibleCount] = useState(12);
   const [reportOpen, setReportOpen] = useState(false);
+  const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
   const [blocking, setBlocking] = useState(false);
   const [muting, setMuting] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -363,13 +364,14 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
     if (!isOpen) {
       setPreview(null);
       setReportOpen(false);
+      setBlockConfirmOpen(false);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
   const handleBlock = async () => {
-    if (blocking || !window.confirm(`Block ${user.displayName}? They will no longer be able to contact you through Redcover.`)) return;
+    if (blocking) return;
     setBlocking(true);
     setActionError('');
     try {
@@ -459,7 +461,7 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
               <button type="button" onClick={() => setReportOpen(true)} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#E5E5EB] bg-white px-2 py-2 text-[11px] font-semibold transition hover:border-amber-500 hover:text-amber-600 dark:border-[#30303A] dark:bg-[#1A1A22]">
                 <ShieldAlert className="h-3.5 w-3.5" /> Report
               </button>
-              <button type="button" onClick={() => void handleBlock()} disabled={blocking} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-2 py-2 text-[11px] font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">
+              <button type="button" onClick={() => { setActionError(''); setBlockConfirmOpen(true); }} disabled={blocking} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-2 py-2 text-[11px] font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-300">
                 <Ban className="h-3.5 w-3.5" /> {blocking ? 'Blocking…' : 'Block'}
               </button>
             </div>
@@ -619,6 +621,19 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
         </div>
       )}
 
+      {blockConfirmOpen && (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setBlockConfirmOpen(false); }}>
+          <section role="alertdialog" aria-modal="true" aria-labelledby="block-confirm-title" className="w-full max-w-sm rounded-t-3xl border border-[#E5E5EB] bg-white p-5 shadow-2xl dark:border-[#30303A] dark:bg-[#17171D] sm:rounded-2xl">
+            <h3 id="block-confirm-title" className="text-base font-bold">Block {user.displayName}?</h3>
+            <p className="mt-2 text-sm text-[#777780] dark:text-[#A4A4AE]">They won’t be able to message you. You can manage blocked users later in your settings.</p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setBlockConfirmOpen(false)} disabled={blocking} className="min-h-11 rounded-xl border border-[#E5E5EB] px-3 text-sm font-semibold dark:border-[#30303A]">Cancel</button>
+              <button type="button" onClick={() => void handleBlock()} disabled={blocking} className="min-h-11 rounded-xl bg-red-600 px-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">{blocking ? 'Blocking…' : 'Block user'}</button>
+            </div>
+            {actionError && <p role="alert" className="mt-3 text-center text-xs text-red-600">{actionError}</p>}
+          </section>
+        </div>
+      )}
       <ReportModal
         isOpen={reportOpen}
         onClose={() => setReportOpen(false)}

@@ -247,6 +247,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
   const touchStartX = useRef<number>(0);
   const touchStartY = useRef<number>(0);
+  const swipeDistance = useRef<number>(0);
   const isSwiping = useRef<boolean>(false);
   const longPressTimer = useRef<any>(null);
 
@@ -321,6 +322,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
     isSwiping.current = false;
+    swipeDistance.current = 0;
+    setSwipeOffset(0);
 
     longPressTimer.current = setTimeout(() => {
       if (!isSwiping.current) {
@@ -333,24 +336,31 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     const diffX = e.touches[0].clientX - touchStartX.current;
     const diffY = e.touches[0].clientY - touchStartY.current;
 
-    if (Math.abs(diffY) > 10) {
+    if (Math.abs(diffY) > 12 && Math.abs(diffY) > Math.abs(diffX)) {
       if (longPressTimer.current) clearTimeout(longPressTimer.current);
       setSwipeOffset(0);
+      swipeDistance.current = 0;
       return;
     }
 
-    if (diffX > 20 && diffX < 80) {
+    const replyDirection = isOwn ? diffX < 0 : diffX > 0;
+    if (replyDirection && Math.abs(diffX) > 12) {
       isSwiping.current = true;
       if (longPressTimer.current) clearTimeout(longPressTimer.current);
-      setSwipeOffset(diffX);
+      swipeDistance.current = Math.min(Math.abs(diffX), 72);
+      setSwipeOffset((isOwn ? -1 : 1) * swipeDistance.current);
+    } else if (!replyDirection && Math.abs(diffX) > 12) {
+      swipeDistance.current = 0;
+      setSwipeOffset(0);
     }
   };
 
   const handleTouchEnd = () => {
     if (longPressTimer.current) clearTimeout(longPressTimer.current);
-    if (swipeOffset > 45) {
+    if (swipeDistance.current >= 48) {
       onReply(message);
     }
+    swipeDistance.current = 0;
     setSwipeOffset(0);
     isSwiping.current = false;
   };
@@ -381,14 +391,15 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   return (
     <div
       id={`msg_${message.id}`}
-      className={`group relative flex flex-col my-1 transition-all select-none animate-in fade-in slide-in-from-bottom-1 duration-200 ${
+      className={`group relative w-full flex flex-col my-0.5 transition-all select-none animate-in fade-in slide-in-from-bottom-1 duration-200 ${
         isOwn ? 'items-end' : 'items-start'
       }`}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
       style={{
-        transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined,
+        touchAction: 'pan-y',
       }}
     >
       {/* Forwarded Header */}
@@ -420,10 +431,21 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         </div>
       )}
 
+      {Math.abs(swipeOffset) > 10 && (
+        <span
+          aria-hidden="true"
+          className={`absolute top-1/2 z-0 -translate-y-1/2 rounded-full bg-[#E43136]/10 p-2 text-[#E43136] transition-opacity ${isOwn ? 'right-1' : 'left-1'}`}
+          style={{ opacity: Math.min(Math.abs(swipeOffset) / 48, 1) }}
+        >
+          <Reply className="h-4 w-4" />
+        </span>
+      )}
+
       {/* Bubble Row with Floating Toolbar */}
       <div
         ref={bubbleWrapperRef}
-        className={`relative flex items-center gap-1.5 ${isOwn ? 'flex-row' : 'flex-row-reverse'}`}
+        className={`relative z-[1] flex w-full min-w-0 items-center gap-1.5 ${isOwn ? 'flex-row justify-end' : 'flex-row-reverse justify-start'}`}
+        style={{ transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined, transition: swipeOffset ? 'none' : 'transform 160ms ease-out' }}
       >
         {/* Floating Quick Action Menu (Desktop Hover only: strictly hidden below lg: 1024px to prevent horizontal scroll) */}
         <div
@@ -653,7 +675,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           </div>
         ) : (
           <div
-            className={`max-w-[82%] sm:max-w-md min-w-[76px] [overflow-wrap:anywhere] break-words rounded-xl sm:rounded-2xl relative shadow-2xs ${
+            className={`min-w-0 max-w-[82%] sm:max-w-md [overflow-wrap:anywhere] break-words rounded-xl sm:rounded-2xl relative shadow-2xs ${
               density === 'compact'
                 ? 'px-2.5 py-1.5 sm:px-3 sm:py-2'
                 : density === 'comfortable'
@@ -889,10 +911,14 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         )}
       </div>
 
-      {/* Emoji Reactions Bar */}
-      <div className={`mt-1 max-w-[88%] sm:max-w-md ${isOwn ? 'ml-auto' : 'mr-auto'}`}>
-        <MessageReactions reactions={message.reactions} currentUserId={currentUserId} allUsers={allUsers} onReact={(emoji) => onReact(message.id, emoji)} align={isOwn ? 'right' : 'left'} />
-      </div>
+      {/* Reactions float over the bubble edge; they never create a row of their own. */}
+      {Object.values(message.reactions || {}).some((ids) => Array.isArray(ids) && ids.length > 0) && (
+        <div className={`absolute -bottom-2 z-[2] max-w-[90%] pointer-events-none ${isOwn ? 'right-0' : 'left-0'}`}>
+          <div className="pointer-events-auto">
+            <MessageReactions reactions={message.reactions} currentUserId={currentUserId} allUsers={allUsers} onReact={(emoji) => onReact(message.id, emoji)} align={isOwn ? 'right' : 'left'} />
+          </div>
+        </div>
+      )}
 
       {/* Lightbox Modal for Photo */}
       {lightboxOpen && attachment.url && (

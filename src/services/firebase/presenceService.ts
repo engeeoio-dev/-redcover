@@ -137,14 +137,16 @@ export function subscribeUserPresence(
  */
 export function formatPresenceStatus(
   presence: UserPresenceState | null | undefined,
-  fallbackIsOnline?: boolean,
+  _fallbackIsOnline?: boolean,
   showOnlineStatus: boolean = true
 ): { isOnline: boolean; text: string } {
   if (!showOnlineStatus) {
     return { isOnline: false, text: '' };
   }
 
-  const isOnline = presence?.state === 'online' || (!presence && !!fallbackIsOnline);
+  // RTDB is the live source of truth. Firestore's isOnline can be stale after
+  // a disconnect, so do not show a green dot while the live state is unknown.
+  const isOnline = presence?.state === 'online';
 
   if (isOnline) {
     return { isOnline: true, text: 'Active now' };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { UserProfile } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
 
@@ -23,16 +23,15 @@ export const MessageReactions: React.FC<MessageReactionsProps> = ({
   };
 
   return <>
-    <div className={`relative flex flex-wrap items-center gap-1 ${align === 'right' ? 'justify-end' : 'justify-start'}`}>
+    <div className={`relative flex flex-wrap items-center gap-0.5 ${align === 'right' ? 'justify-end' : 'justify-start'}`}>
       {entries.map(([emoji, ids], index) => <button
-        key={`${emoji}-${ids.length}`}
+        key={emoji}
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`${emoji}, ${ids.length} reactions. Open reaction details.`}
-        className={`message-reaction-chip inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs shadow-sm transition-colors ${ids.includes(currentUserId) ? 'border-[#E43136]/45 bg-[#FFF1F2] text-[#D92D35] dark:bg-[#3A171B] dark:text-[#FF8B91]' : 'border-[#E4E4EA] bg-white text-[#35353D] dark:border-[#303039] dark:bg-[#1C1C22] dark:text-[#F2F2F4]'}`}
+        className={`message-reaction-chip inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] shadow-md transition-colors animate-in zoom-in-90 duration-150 ${ids.includes(currentUserId) ? 'border-[#E43136]/45 bg-[#FFF1F2]/95 text-[#D92D35] dark:bg-[#3A171B]/95 dark:text-[#FF8B91]' : 'border-[#E4E4EA] bg-white/95 text-[#35353D] dark:border-[#303039] dark:bg-[#1C1C22]/95 dark:text-[#F2F2F4]'}`}
         style={{ animationDelay: `${index * 35}ms` }}
-      ><span className="text-sm leading-none">{emoji}</span><span className="min-w-3 text-[10px] font-semibold">{ids.length}</span></button>)}
-      <button type="button" onClick={() => setOpen(true)} aria-label="Add a reaction" title="Add reaction" className="grid h-7 w-7 place-items-center rounded-full border border-dashed border-[#C9C9D1] text-[#777780] transition-colors hover:border-[#E43136] hover:text-[#E43136] dark:border-[#45454E]"><Plus size={13}/></button>
+      ><span className="text-xs leading-none">{emoji}</span><span className="min-w-2.5 text-[9px] font-semibold">{ids.length}</span></button>)}
     </div>
     {open && <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/45 p-0 backdrop-blur-[2px] animate-in fade-in duration-150 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
       <section role="dialog" aria-modal="true" aria-label="Message reactions" onClick={(event) => event.stopPropagation()} className="w-full max-w-md overflow-hidden rounded-t-3xl border border-[#E5E5EA] bg-white shadow-2xl dark:border-[#303039] dark:bg-[#17171D] sm:rounded-2xl animate-in slide-in-from-bottom-4 duration-200">

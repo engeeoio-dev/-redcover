@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowDown,
@@ -9,9 +10,13 @@ import {
   Lock,
   Loader2,
   Edit3,
-  Trash2,
   Palette,
   Sliders,
+  X,
+  Search,
+  Images,
+  Bell,
+  BellOff,
 } from 'lucide-react';
 import {
   Chat,
@@ -105,10 +110,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [selectedMessageForForward, setSelectedMessageForForward] = useState<ChatMessage | null>(null);
   const [selectedMessageForReport, setSelectedMessageForReport] = useState<ChatMessage | null>(null);
   const [replyingTo, setReplyingTo] = useState<any>(null);
-  const [infoOpen, setInfoOpen] = useState(false);
   const [sizeModalOpen, setSizeModalOpen] = useState(false);
   const [otherIsTyping, setOtherIsTyping] = useState(false);
   const [contactDetailsOpen, setContactDetailsOpen] = useState(false);
+  const [profilePreviewOpen, setProfilePreviewOpen] = useState(false);
+  const [profileSearchOpen, setProfileSearchOpen] = useState(false);
+  const [profileSearchQuery, setProfileSearchQuery] = useState('');
+  const [profileActionBusy, setProfileActionBusy] = useState(false);
+  const [profileActionError, setProfileActionError] = useState('');
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const shouldFollowLatestRef = useRef(true);
   const lastObservedMessageRef = useRef<{
@@ -170,23 +179,37 @@ export const ChatView: React.FC<ChatViewProps> = ({
   // Per-user wallpaper preference loaded from localStorage
   const wallpaperKey = `redcover_wallpaper_${currentUserId}_${chat.id}`;
   const bubbleColorsKey = `redcover_bubble_colors_${currentUserId}_${chat.id}`;
-  const [wallpaper, setWallpaper] = useState<ChatWallpaperConfig>(() => {
+  const readWallpaper = () => {
     try {
       const saved = localStorage.getItem(wallpaperKey);
       return saved ? JSON.parse(saved) : { type: 'default', value: '#FAFAFB' };
     } catch {
       return { type: 'default', value: '#FAFAFB' };
     }
-  });
+  };
 
-  const [bubbleColors, setBubbleColors] = useState<ChatBubbleColors>(() => {
+  const readBubbleColors = () => {
     try {
       const saved = localStorage.getItem(bubbleColorsKey);
       return saved ? JSON.parse(saved) : { incoming: '', outgoing: '#E43136' };
     } catch {
       return { incoming: '', outgoing: '#E43136' };
     }
-  });
+  };
+  const [wallpaper, setWallpaper] = useState<ChatWallpaperConfig>(readWallpaper);
+  const [bubbleColors, setBubbleColors] = useState<ChatBubbleColors>(readBubbleColors);
+
+  useEffect(() => {
+    try {
+      const savedWallpaper = localStorage.getItem(wallpaperKey);
+      const savedBubbleColors = localStorage.getItem(bubbleColorsKey);
+      setWallpaper(savedWallpaper ? JSON.parse(savedWallpaper) : { type: 'default', value: '#FAFAFB' });
+      setBubbleColors(savedBubbleColors ? JSON.parse(savedBubbleColors) : { incoming: '', outgoing: '#E43136' });
+    } catch {
+      setWallpaper({ type: 'default', value: '#FAFAFB' });
+      setBubbleColors({ incoming: '', outgoing: '#E43136' });
+    }
+  }, [wallpaperKey, bubbleColorsKey]);
 
   const handleSelectTheme = (newWallpaper: ChatWallpaperConfig, newBubbleColors: ChatBubbleColors) => {
     setWallpaper(newWallpaper);
@@ -199,6 +222,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   // Real-time Presence subscription for other user
   const [otherPresence, setOtherPresence] = useState<UserPresenceState | null>(null);
+  const [, setPresenceClock] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setPresenceClock((value) => value + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!otherUser?.uid) return;
@@ -288,6 +317,27 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const otherName = otherUser?.displayName || (chat.participantA === currentUserId ? chat.participantBName : chat.participantAName) || 'Reader';
   const otherAvatar = otherUser?.photoURL || (chat.participantA === currentUserId ? chat.participantBAvatar : chat.participantAAvatar) || '';
+  const profileSearchResults = profileSearchQuery.trim()
+    ? messages.filter((message) =>
+        !message.isDeletedForEveryone &&
+        !message.isDeleted &&
+        !message.deletedForUsers?.includes(currentUserId) &&
+        (message.text || '').toLocaleLowerCase().includes(profileSearchQuery.trim().toLocaleLowerCase())
+      ).slice(-8).reverse()
+    : [];
+
+  const handleProfileMute = async () => {
+    if (!onToggleMute || profileActionBusy) return;
+    setProfileActionBusy(true);
+    setProfileActionError('');
+    try {
+      await onToggleMute();
+    } catch (error) {
+      setProfileActionError(error instanceof Error ? error.message : 'Could not update notifications.');
+    } finally {
+      setProfileActionBusy(false);
+    }
+  };
 
   // Wallpaper styling
   const getWallpaperStyle = (): React.CSSProperties => {
@@ -345,7 +395,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </button>
           )}
 
-          <button type="button" onClick={() => setContactDetailsOpen(true)} className="relative shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136]" aria-label={`Open ${otherName}'s chat profile`}>
+          <button type="button" onClick={() => setProfilePreviewOpen(true)} className="relative shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136]" aria-label={`Preview ${otherName}'s profile`}>
             <UserAvatar user={{ displayName: otherName, photoURL: otherAvatar, isOnline: presenceStatus.isOnline, showOnlineStatus: otherUser?.showOnlineStatus ?? true }} size="sm" />
             {presenceStatus.isOnline && (
               <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#121217]" />
@@ -354,7 +404,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
           <div className="min-w-0">
             <h3 className="text-xs sm:text-sm font-semibold text-[#202020] dark:text-[#F4F4F6] truncate flex items-center gap-1 sm:gap-1.5">
-              <button type="button" onClick={() => setContactDetailsOpen(true)} className="truncate text-left hover:text-[#E43136] focus:outline-none focus-visible:underline">
+              <button type="button" onClick={() => setProfilePreviewOpen(true)} className="truncate text-left hover:text-[#E43136] focus:outline-none focus-visible:underline">
                 <span style={otherUser?.nameColor ? { color: otherUser.nameColor } : undefined}>{otherName}</span>
               </button>
               {partnerNickname && (
@@ -416,14 +466,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </button>
 
           <button
-            onClick={() => setInfoOpen(!infoOpen)}
+            onClick={() => setProfilePreviewOpen(true)}
             className={`p-1.5 sm:p-2 rounded-xl transition-colors cursor-pointer ${
-              infoOpen
+              profilePreviewOpen
                 ? 'bg-[#FFF3F4] text-[#E43136] dark:bg-[#E43136]/15'
                 : 'text-[#6E6E77] hover:text-[#202020] dark:hover:text-white hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24]'
             }`}
-            title="Conversation Details"
-            aria-label="Conversation Details"
+            title="Chat profile and options"
+            aria-label="Chat profile and options"
           >
             <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
@@ -436,10 +486,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
         <div
           ref={messagesContainerRef}
           onScroll={handleMessagesScroll}
-          className="flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4 sm:py-4 flex flex-col justify-between"
+          className="flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4 sm:py-4 flex flex-col"
         >
           {/* Messages Stream */}
-          <div className="space-y-1">
+          <div className="mt-auto w-full space-y-1.5">
             {messages.length === 0 ? (
               <div className="text-center py-16 text-xs text-[#8E8E98]">
                 <p className="font-semibold text-sm text-[#202020] dark:text-[#E2E2E8] mb-1">
@@ -516,70 +566,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </button>
         )}
 
-        {/* Optional Contextual Info Panel (Desktop static column / Mobile & Tablet overlay drawer) */}
-        {infoOpen && otherUser && (
-          <>
-            <div
-              className="lg:hidden fixed inset-0 z-30 bg-black/40 backdrop-blur-xs"
-              onClick={() => setInfoOpen(false)}
-            />
-            <div className="fixed inset-y-0 right-0 z-40 w-72 lg:static lg:w-72 shrink-0 border-l border-[#E5E5EB] dark:border-[#22222A] bg-white dark:bg-[#121217] p-5 overflow-y-auto animate-in slide-in-from-right duration-200 shadow-2xl lg:shadow-none">
-            <div className="text-center">
-              <div className="mx-auto mb-3 flex justify-center">
-                <UserAvatar user={{ displayName: otherName, photoURL: otherAvatar, isOnline: presenceStatus.isOnline, showOnlineStatus: otherUser?.showOnlineStatus ?? true }} size="xl" />
-              </div>
-              <h4 className="font-semibold text-sm text-[#202020] dark:text-[#F4F4F6]">
-                {otherName}
-              </h4>
-              <p className="text-xs text-[#6E6E77] dark:text-[#9E9EA8] mb-3">
-                @{otherUser.username}
-              </p>
-              {otherUser.bio && (
-                <p className="text-xs text-[#444] dark:text-[#AAA] leading-relaxed mb-4 p-2.5 rounded-xl bg-[#F8F8FA] dark:bg-[#1A1A24]">
-                  "{otherUser.bio}"
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-3 pt-3 border-t border-[#E5E5EB] dark:border-[#22222A] text-xs">
-              <div className="flex justify-between text-[#6E6E77] dark:text-[#9E9EA8]">
-                <span>Status</span>
-                <span className="font-medium text-[#202020] dark:text-white">
-                  {presenceStatus.text || 'Offline'}
-                </span>
-              </div>
-              <div className="flex justify-between text-[#6E6E77] dark:text-[#9E9EA8]">
-                <span>Friendship</span>
-                <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                  {isFriend ? 'Accepted Friends' : 'Pending Request'}
-                </span>
-              </div>
-            </div>
-
-            {onEditNickname && (
-              <button
-                type="button"
-                onClick={onEditNickname}
-                className="w-full mt-4 py-2 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2A2A34] text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
-              >
-                <Edit3 className="w-3.5 h-3.5 text-[#E43136]" />
-                <span>{partnerNickname ? 'Change Nickname' : 'Set Contact Nickname'}</span>
-              </button>
-            )}
-
-            {onDeleteChat && (
-              <button
-                type="button"
-                onClick={onDeleteChat}
-                className="w-full mt-2 py-2 px-3 rounded-xl border border-red-200 dark:border-red-900/40 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete Conversation</span>
-              </button>
-            )}
-          </div>
-          </>
-        )}
         {otherUser && (
           <ChatContactDetails
             isOpen={contactDetailsOpen}
@@ -621,6 +607,64 @@ export const ChatView: React.FC<ChatViewProps> = ({
               onDeleteChat?.();
             }}
           />
+        )}
+        {profilePreviewOpen && otherUser && (
+          <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55 p-0 backdrop-blur-sm animate-in fade-in duration-150 sm:items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) { setProfilePreviewOpen(false); setProfileSearchOpen(false); setProfileActionError(''); } }}>
+            <section role="dialog" aria-modal="true" aria-label={`${otherName}'s chat profile`} className="relative max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#E5E5EB] bg-white px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 text-[#202020] shadow-2xl animate-in slide-in-from-bottom-4 duration-200 dark:border-[#30303A] dark:bg-[#16161D] dark:text-white sm:rounded-3xl sm:px-6 sm:pb-6 sm:pt-5">
+              <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#D5D5DC] dark:bg-[#44444D] sm:hidden" />
+              <button type="button" onClick={() => { setProfilePreviewOpen(false); setProfileSearchOpen(false); setProfileActionError(''); }} aria-label="Close chat profile" className="absolute right-3 top-3 rounded-full p-2 text-[#777780] hover:bg-black/5 dark:hover:bg-white/10"><X className="h-4 w-4" /></button>
+
+              <div className="flex flex-col items-center border-b border-[#ECECF0] pb-5 pt-1 text-center dark:border-[#2B2B33]">
+                <div className="mb-3"><UserAvatar user={{ ...otherUser, displayName: otherName, photoURL: otherAvatar, isOnline: presenceStatus.isOnline }} size="xl" showPresence /></div>
+                <h3 className="max-w-full truncate text-lg font-bold" style={otherUser.nameColor ? { color: otherUser.nameColor } : undefined}>{otherName}</h3>
+                {otherUser.username && <p className="mt-0.5 text-xs text-[#777780] dark:text-[#A4A4AE]">@{otherUser.username}</p>}
+                {otherUser.showOnlineStatus !== false && presenceStatus.text && (
+                  <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#777780] dark:text-[#A4A4AE]" aria-live="polite">
+                    <span className={`h-2 w-2 rounded-full ${presenceStatus.isOnline ? 'bg-emerald-500' : 'bg-[#A4A4AE]'}`} />
+                    {presenceStatus.text}
+                  </p>
+                )}
+                <Link to={`/profile/${otherUser.uid}`} onClick={() => setProfilePreviewOpen(false)} className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#E43136] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C92D33] sm:w-auto sm:min-w-40">View profile</Link>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-4 sm:grid-cols-4">
+                <button type="button" onClick={() => void handleProfileMute()} disabled={!onToggleMute || profileActionBusy} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E5E5EB] bg-white px-3 py-2 text-xs font-semibold transition hover:border-[#E43136]/50 hover:text-[#E43136] disabled:opacity-50 dark:border-[#30303A] dark:bg-[#1C1C23]">
+                  {chat.mutedBy?.includes(currentUserId) ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
+                  {profileActionBusy ? 'Saving…' : chat.mutedBy?.includes(currentUserId) ? 'Unmute' : 'Mute'}
+                </button>
+                <button type="button" onClick={() => { setProfilePreviewOpen(false); setContactDetailsOpen(true); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E5E5EB] bg-white px-3 py-2 text-xs font-semibold transition hover:border-[#E43136]/50 hover:text-[#E43136] dark:border-[#30303A] dark:bg-[#1C1C23]">
+                  <Images className="h-4 w-4" /> Shared media
+                </button>
+                <button type="button" onClick={() => setProfileSearchOpen((open) => !open)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E5E5EB] bg-white px-3 py-2 text-xs font-semibold transition hover:border-[#E43136]/50 hover:text-[#E43136] dark:border-[#30303A] dark:bg-[#1C1C23]">
+                  <Search className="h-4 w-4" /> Search chat
+                </button>
+                <button type="button" disabled={!onEditNickname} onClick={() => { setProfilePreviewOpen(false); onEditNickname?.(); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E5E5EB] bg-white px-3 py-2 text-xs font-semibold transition hover:border-[#E43136]/50 hover:text-[#E43136] disabled:opacity-50 dark:border-[#30303A] dark:bg-[#1C1C23]">
+                  <Edit3 className="h-4 w-4" /> Nickname
+                </button>
+              </div>
+
+              {profileActionError && <p role="alert" className="mt-3 text-center text-xs text-red-600">{profileActionError}</p>}
+
+              {profileSearchOpen && (
+                <div className="mt-4 rounded-2xl border border-[#E5E5EB] p-3 dark:border-[#30303A]">
+                  <label htmlFor="chat-profile-search" className="mb-2 block text-xs font-semibold">Search messages</label>
+                  <input id="chat-profile-search" type="search" value={profileSearchQuery} onChange={(event) => setProfileSearchQuery(event.target.value)} placeholder="Type a word or phrase…" className="h-11 w-full rounded-xl border border-[#E5E5EB] bg-[#FAFAFB] px-3 text-sm outline-none focus:border-[#E43136] dark:border-[#30303A] dark:bg-[#1C1C23]" />
+                  {profileSearchQuery.trim() && <div className="mt-2 max-h-48 space-y-1 overflow-y-auto">
+                    {profileSearchResults.length ? profileSearchResults.map((match) => (
+                      <button key={match.id} type="button" onClick={() => { setProfilePreviewOpen(false); setProfileSearchOpen(false); handleScrollToMessage(match.id); }} className="block w-full rounded-xl px-3 py-2 text-left text-xs transition hover:bg-[#F4F4F6] dark:hover:bg-[#24242C]">
+                        <span className="mb-0.5 block text-[10px] text-[#8A8A93]">{match.senderId === currentUserId ? 'You' : otherName} · {new Date(match.createdAt).toLocaleString()}</span>
+                        <span className="line-clamp-2">{match.text}</span>
+                      </button>
+                    )) : <p className="px-2 py-3 text-center text-xs text-[#777780]">No matching messages in this chat.</p>}
+                  </div>}
+                </div>
+              )}
+
+              <button type="button" onClick={() => { setProfilePreviewOpen(false); setContactDetailsOpen(true); }} className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E5E5EB] px-3 py-2 text-xs font-semibold text-[#777780] transition hover:border-amber-500 hover:text-amber-700 dark:border-[#30303A] dark:text-[#A4A4AE] dark:hover:text-amber-300">
+                <ShieldAlert className="h-4 w-4" /> More chat options · Report or block
+              </button>
+            </section>
+          </div>
         )}
       </div>
 

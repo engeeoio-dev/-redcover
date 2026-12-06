@@ -162,8 +162,8 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
       {/* Main Body */}
       <div className="flex-1 flex overflow-hidden relative">
         {/* Messages Stream */}
-        <div className="flex-1 min-w-0 overflow-y-auto px-4 py-4 flex flex-col justify-between">
-          <div className="space-y-3">
+        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4 sm:py-4 flex flex-col">
+          <div className="mt-auto w-full space-y-2">
             {/* Fun Group Reading Spotlight & Discussion Starters */}
             <div className="mb-3 px-3 py-2 rounded-xl bg-gradient-to-r from-[#FFF3F4] to-[#FFF8F8] dark:from-[#E43136]/10 dark:to-[#1A1A24] border border-[#E43136]/20 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
               <div className="flex items-center gap-2 text-xs">

@@ -29,6 +29,7 @@ import { uploadFileToRedcoverStorage } from '../services/firebase/storageService
 import { ImageCropModal } from '../components/common/ImageCropModal';
 import { BookCard, BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
 import { ProfileConnectionKind, ProfileConnectionsModal } from '../components/common/ProfileConnectionsModal';
+import { formatPresenceStatus, subscribeUserPresence, UserPresenceState } from '../services/firebase/presenceService';
 
 export const ProfilePage: React.FC = () => {
   const { userId } = useParams<{ userId: string }>();
@@ -75,6 +76,28 @@ export const ProfilePage: React.FC = () => {
   const [cropTarget, setCropTarget] = useState<{ file: File; field: 'avatar' | 'cover' } | null>(null);
   const [nameColorInput, setNameColorInput] = useState('');
   const [connectionsModal, setConnectionsModal] = useState<ProfileConnectionKind | null>(null);
+  const [livePresence, setLivePresence] = useState<UserPresenceState | null>(null);
+  const [, setPresenceClock] = useState(0);
+
+  useEffect(() => {
+    if (!targetUid) {
+      setLivePresence(null);
+      return;
+    }
+    setLivePresence(null);
+    return subscribeUserPresence(targetUid, setLivePresence);
+  }, [targetUid]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setPresenceClock((value) => value + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const profilePresence = formatPresenceStatus(
+    livePresence,
+    undefined,
+    profileUser?.showOnlineStatus ?? true
+  );
 
   if (!profileUser) {
     return (
@@ -178,7 +201,7 @@ export const ProfilePage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto w-full max-w-6xl space-y-6 px-0 sm:space-y-8">
       {/* 12.1 Profile Header */}
       <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] overflow-hidden">
         <div
@@ -190,15 +213,15 @@ export const ProfilePage: React.FC = () => {
           className="h-36 sm:h-48 bg-gradient-to-r from-[#FBE5E8] via-[#FFF3F4] to-[#FBE5E8] dark:from-[#2D1619] dark:to-[#16161A]"
         />
 
-        <div className="px-6 sm:px-8 pb-6 -mt-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+        <div className="px-4 sm:px-8 pb-5 sm:pb-6 -mt-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="flex min-w-0 flex-col sm:flex-row sm:items-end gap-4">
             <div className="ring-4 ring-white dark:ring-[#16161A] rounded-full w-fit">
               <UserAvatar user={profileUser} size="xl" showPresence />
             </div>
-            <div className="pt-2">
+            <div className="min-w-0 pt-2">
               <div className="flex items-center gap-2.5">
                 <h1
-                  className="font-display text-2xl font-bold text-[#202020] dark:text-[#F4F4F6]"
+                  className="font-display text-xl sm:text-2xl font-bold text-[#202020] dark:text-[#F4F4F6]"
                   style={
                     profileUser.nameColor && profileUser.membershipPlan === 'premium'
                       ? { color: profileUser.nameColor }
@@ -215,6 +238,12 @@ export const ProfilePage: React.FC = () => {
                 )}
               </div>
               <p className="text-xs text-[#777780] dark:text-[#9E9EA9]">@{profileUser.username}</p>
+              {profileUser.showOnlineStatus !== false && (
+                <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-[#777780] dark:text-[#A4A4AE]" aria-live="polite">
+                  <span className={`h-2 w-2 rounded-full ${profilePresence.isOnline ? 'bg-emerald-500' : 'bg-[#A4A4AE]'}`} />
+                  {profilePresence.text}
+                </p>
+              )}
             </div>
           </div>
 
@@ -277,11 +306,11 @@ export const ProfilePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="px-6 sm:px-8 pb-6 space-y-5">
+        <div className="px-4 sm:px-8 pb-5 sm:pb-6 space-y-5">
           <p className="text-sm text-[#202020] dark:text-[#F4F4F6] max-w-2xl">{profileUser.bio}</p>
 
           {/* 12.2 Profile Statistics */}
-          <div className="grid grid-cols-2 gap-2 border-t border-[#F1F1F4] pt-4 tabular-nums dark:border-[#2C2C35] sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 border-t border-[#F1F1F4] pt-4 tabular-nums dark:border-[#2C2C35] sm:grid-cols-3 lg:grid-cols-5">
             {[
               { label: 'Published Books', count: userPublishedBooks.length, kind: 'books' as const },
               { label: 'Followers', count: followerUsers.length, kind: 'followers' as const },
