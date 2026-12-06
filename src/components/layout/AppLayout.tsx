@@ -138,6 +138,22 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     setTheme(isDark ? 'light' : 'dark');
   };
 
+  if (!authInitialized) {
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#09090D] px-6 text-white">
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Verifying your account"
+          className="flex min-w-[260px] flex-col items-center rounded-[2rem] border border-white/15 bg-white/[0.08] px-8 py-7 shadow-[0_24px_90px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+        >
+          <div className="mb-4 h-10 w-10 animate-spin rounded-full border-[3px] border-white/20 border-t-[#FF4B50]" />
+          <p className="font-semibold tracking-wide">Verifying your account...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (isReaderRoute) {
     return (
       <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-white dark:bg-black text-[#202020] dark:text-[#F5F5F7]">
@@ -565,15 +581,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         </div>
       )}
 
-      {!authInitialized && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#08080B]/55 p-4 backdrop-blur-md" role="status" aria-live="polite">
-          <div className="flex w-full max-w-xs flex-col items-center rounded-3xl border border-white/15 bg-[#17171D]/90 px-7 py-8 text-center text-white shadow-2xl backdrop-blur-2xl">
-            <span className="mb-4 h-8 w-8 animate-spin rounded-full border-[3px] border-[#E43136] border-t-transparent" aria-hidden="true" />
-            <p className="text-sm font-semibold">Verifying your account…</p>
-            <p className="mt-1 text-xs text-white/60">Checking your saved sign-in</p>
-          </div>
-        </div>
-      )}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );

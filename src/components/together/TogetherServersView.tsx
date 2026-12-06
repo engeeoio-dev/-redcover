@@ -58,7 +58,7 @@ import {
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 
 const CAPACITIES: TogetherServerCapacity[] = [2, 4, 10];
-const KEY_PATTERN = /RC-[A-Z0-9]{8}/i;
+const KEY_PATTERN = /RC-[A-Z0-9][A-Z0-9_-]{1,23}-[A-Z0-9]{6}|RC-[A-Z0-9]{8}/i;
 
 interface TogetherServersViewProps {
   currentUser: UserProfile;
@@ -127,7 +127,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
     ? server.memberIds.filter((uid) => onlineUsers[uid]).length
     : 0;
   const inviteUrl = profile?.inviteKey
-    ? `${window.location.origin}/hub/servers?serverKey=${profile.inviteKey}`
+    ? profile.inviteKey
     : '';
   const lastKeyRotation = Date.parse(profile?.lastKeyRotatedAt || '');
   const nextKeyRotationAt = lastKeyRotation + 14 * 24 * 60 * 60 * 1000;
@@ -140,7 +140,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
     });
     const unsubscribeProfile = subscribeTogetherServerProfile(currentUser.uid, setProfile);
     const unsubscribeInvites = subscribeTogetherServerInvites(currentUser.uid, setIncomingInvites);
-    void ensureTogetherServerProfile(currentUser.uid).catch((error) => {
+    void ensureTogetherServerProfile(currentUser.uid, currentUser.username).catch((error) => {
       console.error('Could not prepare Together Server profile:', error);
       addToast(error instanceof Error ? error.message : 'Could not load your server key.', 'error');
     });
@@ -254,6 +254,10 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
     if (busyAction || !serverName.trim()) return;
     setBusyAction('create');
     try {
+      if (!profile) {
+        const preparedProfile = await ensureTogetherServerProfile(currentUser.uid, currentUser.username);
+        setProfile(preparedProfile);
+      }
       const newServerId = await createTogetherServer(currentUser, serverName, serverCapacity);
       setServerName('');
       selectServer(newServerId);
@@ -344,7 +348,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
   const handleRotateKey = async () => {
     setBusyAction('rotate');
     try {
-      await rotateTogetherServerKey(currentUser.uid);
+      await rotateTogetherServerKey(currentUser.uid, currentUser.username);
       addToast('Your personal server link has been changed.', 'success');
     } catch (error) {
       addToast(error instanceof Error ? error.message : 'Could not change your server link.', 'error');
@@ -398,7 +402,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
           <div className="rounded-xl border border-[#E5E5EB] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#1B1B22] p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold text-[#777782]">YOUR PERSONAL SERVER LINK</p>
+                <p className="text-[10px] font-semibold text-[#777782]">YOUR PERSONAL SERVER KEY</p>
                 <p className="mt-1 truncate font-mono text-xs font-bold text-[#202020] dark:text-white">
                   {profile?.inviteKey || 'Generating link…'}
                 </p>
@@ -408,8 +412,8 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
                 onClick={handleCopyKey}
                 disabled={!profile?.inviteKey}
                 className="p-2 rounded-lg text-[#6E6E77] hover:text-[#E43136] hover:bg-white dark:hover:bg-[#252530] disabled:opacity-40"
-                title="Copy your personal server link"
-                aria-label="Copy your personal server link"
+                title="Copy your personal server key"
+                aria-label="Copy your personal server key"
               >
                 {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
               </button>

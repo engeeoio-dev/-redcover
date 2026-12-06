@@ -156,7 +156,9 @@ service cloud.firestore {
         'lastKeyRotatedAt', 'createdAt', 'updatedAt'
       ])
         && data.uid == uid
-        && data.inviteKey is string && data.inviteKey.matches('^RC-[A-Z0-9]{8}$')
+        && data.inviteKey is string
+        && (data.inviteKey.matches('^RC-[A-Z0-9]{8}$')
+          || data.inviteKey.matches('^RC-[A-Z0-9][A-Z0-9_-]{1,23}-[A-Z0-9]{6}$'))
         && data.requireApprovalForAdds is bool
         && data.ownedServerIds is list && data.ownedServerIds.size() <= 3
         && (data.lastKeyRotatedAt == null || data.lastKeyRotatedAt is timestamp)
@@ -211,7 +213,9 @@ service cloud.firestore {
         && isValidId(data.inviterId) && data.inviterName is string && data.inviterName.size() <= 100
         && isValidId(data.inviteeId)
         && data.status in ['pending', 'accepted', 'rejected', 'cancelled']
-        && data.inviteKey is string && data.inviteKey.matches('^RC-[A-Z0-9]{8}$')
+        && data.inviteKey is string
+        && (data.inviteKey.matches('^RC-[A-Z0-9]{8}$')
+          || data.inviteKey.matches('^RC-[A-Z0-9][A-Z0-9_-]{1,23}-[A-Z0-9]{6}$'))
         && data.requiresApprovalForAdds is bool
         && data.createdAt is timestamp && data.updatedAt is timestamp;
     }
@@ -1187,7 +1191,8 @@ service cloud.firestore {
       allow get: if isVerified();
       allow list: if false;
       allow create: if isVerified()
-        && keyId.matches('^RC-[A-Z0-9]{8}$')
+        && (keyId.matches('^RC-[A-Z0-9]{8}$')
+          || keyId.matches('^RC-[A-Z0-9][A-Z0-9_-]{1,23}-[A-Z0-9]{6}$'))
         && incoming().keys().hasOnly(['userId', 'requireApprovalForAdds', 'createdAt'])
         && incoming().userId == request.auth.uid
         && incoming().requireApprovalForAdds is bool

@@ -514,11 +514,49 @@ export const ProfilePage: React.FC = () => {
 
       {/* 12.4 Edit Profile Modal */}
       {editModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] max-w-lg w-full p-6 space-y-4">
-            <h3 className="font-display text-lg font-bold">Edit Redcover Profile</h3>
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-profile-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setEditModalOpen(false);
+          }}
+        >
+          <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-[2rem] border border-white/10 bg-white shadow-2xl dark:bg-[#111116] sm:max-w-2xl sm:rounded-[2rem]">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#ECECF0] bg-white/95 px-5 py-4 backdrop-blur-xl dark:border-[#292932] dark:bg-[#111116]/95 sm:px-6">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#E43136]">Profile settings</p>
+                <h3 id="edit-profile-title" className="mt-0.5 font-display text-lg font-bold">Edit profile</h3>
+              </div>
+              <button type="button" onClick={() => setEditModalOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E5E5EB] text-[#777780] hover:border-[#E43136] hover:text-[#E43136] dark:border-[#34343F]" aria-label="Close edit profile">
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveProfile}>
+              <div className="relative h-28 overflow-hidden bg-gradient-to-r from-[#17171D] via-[#2A181B] to-[#17171D] sm:h-36">
+                {coverURLInput && <img src={coverURLInput} alt="Profile cover preview" className="h-full w-full object-cover" />}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
+                <label className="absolute bottom-3 right-3 inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-white/20 bg-black/55 px-3 text-xs font-semibold text-white backdrop-blur-xl">
+                  <Upload className="h-3.5 w-3.5" />
+                  Change cover
+                  <input type="file" accept="image/*" onChange={(e) => handleProfileImageUpload(e, 'cover')} className="hidden" />
+                </label>
+              </div>
+
+              <div className="-mt-10 px-5 sm:px-6">
+                <div className="relative w-fit rounded-full border-4 border-white bg-white dark:border-[#111116] dark:bg-[#111116]">
+                  <UserAvatar user={{ ...profileUser, photoURL: photoURLInput }} size="lg" showPresence={false} />
+                  <label className="absolute bottom-0 right-0 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#E43136] text-white shadow-lg dark:border-[#111116]" aria-label="Change profile avatar">
+                    <Upload className="h-3.5 w-3.5" />
+                    <input type="file" accept="image/*" onChange={(e) => handleProfileImageUpload(e, 'avatar')} className="hidden" />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-5 px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-semibold mb-1">Display Name</label>
                   <input
@@ -626,43 +664,21 @@ export const ProfilePage: React.FC = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="py-2 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold text-center cursor-pointer inline-flex items-center justify-center gap-1.5">
-                  <Upload className="w-3.5 h-3.5 text-[#E43136]" />
-                  <span>Upload Avatar</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handleProfileImageUpload(e, 'avatar')}
-                    className="hidden"
-                  />
-                </label>
-                <label className="py-2 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold text-center cursor-pointer inline-flex items-center justify-center gap-1.5">
-                  <Upload className="w-3.5 h-3.5 text-[#E43136]" />
-                  <span>Upload Cover Banner</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handleProfileImageUpload(e, 'cover')}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2 border-t border-[#ECECF0] pt-4 dark:border-[#292932]">
                 <button
                   type="button"
                   onClick={() => setEditModalOpen(false)}
-                  className="py-2 px-4 rounded-lg text-xs font-medium text-[#777780] cursor-pointer"
+                  className="min-h-11 rounded-xl border border-[#E5E5EB] px-4 text-xs font-semibold text-[#777780] cursor-pointer dark:border-[#34343F]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="py-2 px-5 rounded-lg bg-[#E43136] text-white text-xs font-semibold cursor-pointer"
+                  className="min-h-11 rounded-xl bg-[#E43136] px-5 text-xs font-semibold text-white cursor-pointer shadow-lg shadow-[#E43136]/20"
                 >
                   Save Changes
                 </button>
+              </div>
               </div>
             </form>
           </div>
@@ -1188,8 +1204,10 @@ export const AuthPage: React.FC = () => {
   if (!authInitialized) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-live="polite">
-        <span className="h-7 w-7 animate-spin rounded-full border-[3px] border-[#E43136] border-t-transparent" />
-        <span className="sr-only">Verifying your account…</span>
+        <div className="flex min-w-[260px] flex-col items-center rounded-[2rem] border border-white/15 bg-white/[0.08] px-8 py-7 shadow-[0_24px_90px_rgba(0,0,0,0.45)] backdrop-blur-2xl">
+          <span className="mb-4 h-10 w-10 animate-spin rounded-full border-[3px] border-white/20 border-t-[#FF4B50]" />
+          <span className="font-semibold tracking-wide">Verifying your account...</span>
+        </div>
       </div>
     );
   }

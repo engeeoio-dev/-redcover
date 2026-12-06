@@ -16,6 +16,9 @@ import {
   TrendingUp,
   Sparkles,
   Eye,
+  EyeOff,
+  Pencil,
+  Ban,
 } from 'lucide-react';
 import { Book, PostComment, SocialPost, SocialPostType, UserProfile } from '../../models/types';
 import { useRedcover } from '../../contexts/RedcoverContext';
@@ -76,9 +79,11 @@ export const SocialFeedCard: React.FC<{
     postComments,
     toggleLikePost,
     deleteSocialPost,
+    updateSocialPost,
     toggleSaveBook,
     toggleFollowUser,
     submitReport,
+    blockUser,
     addToast,
     incrementPostView,
   } = useRedcover();
@@ -88,6 +93,16 @@ export const SocialFeedCard: React.FC<{
   const [showAllComments, setShowAllComments] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [likePop, setLikePop] = useState(false);
+  const [pendingLike, setPendingLike] = useState(false);
+  const [pendingSave, setPendingSave] = useState(false);
+  const [pendingFollow, setPendingFollow] = useState(false);
+  const [pendingShare, setPendingShare] = useState(false);
+  const [hiddenPost, setHiddenPost] = useState(() =>
+    localStorage.getItem(`rc_hidden_post_${item.id}`) === '1'
+  );
+  const [editingPost, setEditingPost] = useState(false);
+  const [editText, setEditText] = useState(item.text);
+  const [pendingEdit, setPendingEdit] = useState(false);
 
   const cleanPostKey = item.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
 
@@ -195,14 +210,18 @@ export const SocialFeedCard: React.FC<{
     : `/profile/${item.authorId}`;
 
   const handleToggleLike = () => {
+    if (pendingLike) return;
+    setPendingLike(true);
     setLikePop(true);
     setTimeout(() => setLikePop(false), 380);
-    toggleLikePost(item.id, item.backingPost, {
-      targetAuthorId: item.authorId,
-      targetTitle: bookDisplayData?.title || item.text.slice(0, 60),
-      bookForSync: item.activityType === 'story_publication' ? liveBookFromCatalog : null,
-      link: postTargetLink,
-    });
+    void Promise.resolve(
+      toggleLikePost(item.id, item.backingPost, {
+        targetAuthorId: item.authorId,
+        targetTitle: bookDisplayData?.title || item.text.slice(0, 60),
+        bookForSync: item.activityType === 'story_publication' ? liveBookFromCatalog : null,
+        link: postTargetLink,
+      })
+    ).finally(() => setPendingLike(false));
   };
 
   const handleDoubleTapLike = () => {
@@ -215,6 +234,8 @@ export const SocialFeedCard: React.FC<{
   };
 
   const handleShare = async () => {
+    if (pendingShare) return;
+    setPendingShare(true);
     const shareUrl = bookDisplayData
       ? `${window.location.origin}/book/${bookDisplayData.id}`
       : `${window.location.origin}/profile/${item.authorId}`;
@@ -239,6 +260,8 @@ export const SocialFeedCard: React.FC<{
       addToast('Link copied to clipboard!', 'success');
     } catch {
       addToast(`Share link: ${shareUrl}`, 'info');
+    } finally {
+      setPendingShare(false);
     }
   };
 
@@ -283,6 +306,8 @@ export const SocialFeedCard: React.FC<{
         };
     }
   })();
+
+  if (hiddenPost) return null;
 
   return (
     <article className="bg-white dark:bg-[#16161A] rounded-xl sm:rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-3 sm:p-6 space-y-2.5 sm:space-y-4 transition-all hover:border-[#E43136]/30">
@@ -353,7 +378,12 @@ export const SocialFeedCard: React.FC<{
           {!isSelf && (
             <button
               type="button"
-              onClick={() => toggleFollowUser(authorProfile)}
+              disabled={pendingFollow}
+              onClick={() => {
+                if (pendingFollow) return;
+                setPendingFollow(true);
+                void Promise.resolve(toggleFollowUser(authorProfile)).finally(() => setPendingFollow(false));
+              }}
               className={`py-1 px-2.5 sm:py-1.5 sm:px-3 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
                 isFollowingAuthor
                   ? 'bg-[#F1F1F4] dark:bg-[#1F1F26] text-[#202020] dark:text-[#F4F4F6] hover:bg-[#DDDDE3]'
@@ -396,7 +426,7 @@ export const SocialFeedCard: React.FC<{
                     }}
                     className="w-full text-left px-3.5 py-2 hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26] cursor-pointer"
                   >
-                    View Author Profile
+                    View Profile
                   </button>
                   {bookDisplayData && (
                     <button
@@ -421,21 +451,83 @@ export const SocialFeedCard: React.FC<{
                     Copy Share Link
                   </button>
                   {!isSelf && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void submitReport(
+                            'post',
+                            item.backingPost?.id || item.id,
+                            item.text.slice(0, 80),
+                            'Reported from community social feed'
+                          ).then(() => addToast('Post reported.', 'success')).catch(() => addToast('Could not report post.', 'error'));
+                        }}
+                        className="w-full text-left px-3.5 py-2 text-[#E6A02C] hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                        Report Post
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void submitReport(
+                            'user',
+                            item.authorId,
+                            item.authorName,
+                            'Reported author from community social feed'
+                          ).then(() => addToast('User reported.', 'success')).catch(() => addToast('Could not report user.', 'error'));
+                        }}
+                        className="w-full text-left px-3.5 py-2 text-[#E6A02C] hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                        Report User
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          localStorage.setItem(`rc_hidden_post_${item.id}`, '1');
+                          setHiddenPost(true);
+                          addToast('Post hidden.', 'success');
+                        }}
+                        className="w-full text-left px-3.5 py-2 hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                        Hide This Post
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setMenuOpen(false);
+                          if (!window.confirm(`Block ${item.authorName}? Their posts and profile interactions will be limited.`)) return;
+                          try {
+                            await blockUser(authorProfile);
+                            addToast(`${item.authorName} blocked.`, 'success');
+                          } catch {
+                            addToast('Could not block this user.', 'error');
+                          }
+                        }}
+                        className="w-full text-left px-3.5 py-2 text-[#D9363E] hover:bg-[#FFF3F4] dark:hover:bg-[#2D1619] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                        Block User
+                      </button>
+                    </>
+                  )}
+                  {isSelf && item.backingPost && (
                     <button
                       type="button"
                       onClick={() => {
                         setMenuOpen(false);
-                        submitReport(
-                          bookDisplayData ? 'book' : 'user',
-                          bookDisplayData ? bookDisplayData.id : item.authorId,
-                          bookDisplayData ? bookDisplayData.title : item.authorName,
-                          'Reported from community social feed'
-                        );
+                        setEditText(item.backingPost!.text);
+                        setEditingPost(true);
                       }}
-                      className="w-full text-left px-3.5 py-2 text-[#E6A02C] hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="w-full text-left px-3.5 py-2 hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26] inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Flag className="w-3.5 h-3.5" />
-                      Report Activity
+                      <Pencil className="w-3.5 h-3.5" />
+                      Edit Post
                     </button>
                   )}
                   {item.backingPost && (isSelf || isAdmin) && (
@@ -443,7 +535,8 @@ export const SocialFeedCard: React.FC<{
                       type="button"
                       onClick={() => {
                         setMenuOpen(false);
-                        deleteSocialPost(item.backingPost!.id);
+                        if (!window.confirm('Delete this post permanently?')) return;
+                        void deleteSocialPost(item.backingPost!.id).then(() => addToast('Post deleted.', 'success'));
                       }}
                       className="w-full text-left px-3.5 py-2 text-[#D9363E] hover:bg-[#FFF3F4] dark:hover:bg-[#2D1619] inline-flex items-center gap-1.5 cursor-pointer"
                     >
@@ -457,6 +550,41 @@ export const SocialFeedCard: React.FC<{
           </div>
         </div>
       </div>
+
+      {editingPost && (
+        <div className="rounded-xl border border-[#E43136]/30 bg-[#FFF8F8] p-3 dark:border-[#E43136]/40 dark:bg-[#241416]">
+          <label htmlFor={`edit-post-${item.id}`} className="mb-2 block text-xs font-semibold">Edit post</label>
+          <textarea
+            id={`edit-post-${item.id}`}
+            value={editText}
+            onChange={(event) => setEditText(event.target.value)}
+            maxLength={5000}
+            className="min-h-24 w-full resize-y rounded-xl border border-[#DDDDE3] bg-white px-3 py-2 text-sm outline-none focus:border-[#E43136] dark:border-[#34343F] dark:bg-[#111116]"
+          />
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" onClick={() => { setEditingPost(false); setEditText(item.text); }} className="min-h-10 rounded-lg px-3 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5">Cancel</button>
+            <button
+              type="button"
+              disabled={pendingEdit || !editText.trim()}
+              onClick={async () => {
+                if (!item.backingPost || pendingEdit) return;
+                setPendingEdit(true);
+                try {
+                  await updateSocialPost(item.backingPost.id, editText);
+                  setEditingPost(false);
+                } catch {
+                  addToast('Could not update post.', 'error');
+                } finally {
+                  setPendingEdit(false);
+                }
+              }}
+              className="min-h-10 rounded-lg bg-[#E43136] px-4 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              {pendingEdit ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ================================================================= */}
       {/* 2. DISTINCT VISUAL HIERARCHY BY POST TYPE                         */}
@@ -531,22 +659,6 @@ export const SocialFeedCard: React.FC<{
                   <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   <span>Read Now</span>
                 </Link>
-
-                {liveBookFromCatalog && (
-                  <button
-                    type="button"
-                    onClick={() => toggleSaveBook(liveBookFromCatalog)}
-                    className={`py-1.5 px-2.5 sm:py-2.5 sm:px-4 rounded-lg sm:rounded-xl border text-[11px] sm:text-sm font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                      isBookSaved
-                        ? 'bg-[#E43136]/10 border-[#E43136] text-[#E43136]'
-                        : 'bg-white dark:bg-[#16161A] border-[#DDDDE3] dark:border-[#2C2C35] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136]'
-                    }`}
-                  >
-                    <Bookmark className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isBookSaved ? 'fill-[#E43136]' : ''}`} />
-                    <span>{isBookSaved ? 'Saved' : 'Save'}</span>
-                  </button>
-                )}
-
                 <Link
                   to={`/book/${bookDisplayData.id}`}
                   className="hidden sm:inline-block py-2 px-3 text-xs font-semibold text-[#777780] hover:text-[#E43136] transition-colors"
@@ -629,20 +741,6 @@ export const SocialFeedCard: React.FC<{
                     <BookOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     <span>Read</span>
                   </Link>
-                  {liveBookFromCatalog && (
-                    <button
-                      type="button"
-                      onClick={() => toggleSaveBook(liveBookFromCatalog)}
-                      className={`py-1 px-2.5 sm:py-1.5 sm:px-3 rounded-lg border text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                        isBookSaved
-                          ? 'bg-[#FFF3F4] dark:bg-[#2D1619] border-[#E43136] text-[#E43136]'
-                          : 'bg-white dark:bg-[#16161A] border-[#DDDDE3] dark:border-[#2C2C35] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136]'
-                      }`}
-                    >
-                      <Bookmark className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${isBookSaved ? 'fill-[#E43136]' : ''}`} />
-                      <span>{isBookSaved ? 'Saved' : 'Save'}</span>
-                    </button>
-                  )}
                 </div>
               )}
             </div>
@@ -793,20 +891,6 @@ export const SocialFeedCard: React.FC<{
                   <span>Read</span>
                 </Link>
 
-                {liveBookFromCatalog && (
-                  <button
-                    type="button"
-                    onClick={() => toggleSaveBook(liveBookFromCatalog)}
-                    className={`py-1 px-2.5 sm:py-2 sm:px-3.5 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer ${
-                      isBookSaved
-                        ? 'bg-[#FFF3F4] dark:bg-[#2D1619] border-[#E43136] text-[#E43136]'
-                        : 'bg-white dark:bg-[#16161A] border-[#DDDDE3] dark:border-[#2C2C35] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136]'
-                    }`}
-                  >
-                    <Bookmark className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${isBookSaved ? 'fill-[#E43136]' : ''}`} />
-                    <span>{isBookSaved ? 'Saved' : 'Save'}</span>
-                  </button>
-                )}
               </div>
             </div>
           )}
@@ -821,6 +905,7 @@ export const SocialFeedCard: React.FC<{
           <button
             type="button"
             onClick={handleToggleLike}
+            disabled={pendingLike}
             className={`py-1 px-2.5 sm:py-1.5 sm:px-3 rounded-lg sm:rounded-xl inline-flex items-center gap-1 sm:gap-1.5 font-semibold transition-all cursor-pointer ${
               isLikedByMe
                 ? 'text-[#E43136] bg-[#FFF3F4] dark:bg-[#2D1619]'
@@ -859,6 +944,7 @@ export const SocialFeedCard: React.FC<{
           <button
             type="button"
             onClick={handleShare}
+            disabled={pendingShare}
             className="py-1 px-2.5 sm:py-1.5 sm:px-3 rounded-lg sm:rounded-xl inline-flex items-center gap-1 sm:gap-1.5 font-semibold hover:text-[#202020] dark:hover:text-white hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26] transition-colors cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -869,7 +955,12 @@ export const SocialFeedCard: React.FC<{
         {liveBookFromCatalog && (
           <button
             type="button"
-            onClick={() => toggleSaveBook(liveBookFromCatalog)}
+            disabled={pendingSave}
+            onClick={() => {
+              if (pendingSave) return;
+              setPendingSave(true);
+              void Promise.resolve(toggleSaveBook(liveBookFromCatalog)).finally(() => setPendingSave(false));
+            }}
             aria-label="Save book"
             className={`py-1 px-2 sm:py-1.5 sm:px-2.5 rounded-lg sm:rounded-xl inline-flex items-center gap-1 font-semibold transition-colors cursor-pointer ${
               isBookSaved

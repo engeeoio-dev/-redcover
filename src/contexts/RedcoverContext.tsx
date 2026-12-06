@@ -194,6 +194,7 @@ interface RedcoverContextValue {
     chapterNumber?: number;
   }) => Promise<void>;
   deleteSocialPost: (postId: string) => Promise<void>;
+  updateSocialPost: (postId: string, text: string) => Promise<void>;
   toggleLikePost: (
     postId: string,
     backingPost?: SocialPost | null,
@@ -268,7 +269,7 @@ interface RedcoverContextValue {
   markNotificationRead: (notificationId: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   deleteNotification: (notificationId: string) => Promise<void>;
-  submitReport: (targetType: 'book' | 'user' | 'comment', targetId: string, targetTitle: string, reason: string) => Promise<void>;
+  submitReport: (targetType: 'post' | 'book' | 'user' | 'comment', targetId: string, targetTitle: string, reason: string) => Promise<void>;
   resolveReportAdmin: (reportId: string, status: 'resolved' | 'dismissed') => Promise<void>;
   executeMasterWipe: (secretPassphrase: string) => Promise<boolean>;
 }
@@ -3758,7 +3759,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const submitReport = useCallback(
-    async (targetType: 'book' | 'user' | 'comment', targetId: string, targetTitle: string, reason: string) => {
+    async (targetType: 'post' | 'book' | 'user' | 'comment', targetId: string, targetTitle: string, reason: string) => {
       if (!firebaseUser) {
         addToast('Please sign in to submit a report.', 'info');
         return;
@@ -4056,6 +4057,28 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         addToast('Post removed from feed.', 'info');
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `posts/${postId}`);
+      }
+    },
+    [firebaseUser, addToast]
+  );
+
+  const updateSocialPost = useCallback(
+    async (postId: string, text: string) => {
+      if (!firebaseUser) return;
+      const cleanText = text.trim();
+      if (!cleanText) {
+        addToast('Post text cannot be empty.', 'error');
+        return;
+      }
+      try {
+        await updateDoc(doc(db, 'posts', postId), {
+          text: cleanText.slice(0, 5000),
+          updatedAt: serverTimestamp(),
+        });
+        addToast('Post updated.', 'success');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `posts/${postId}`);
+        throw error;
       }
     },
     [firebaseUser, addToast]
@@ -4495,6 +4518,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     submitReview,
     createSocialPost,
     deleteSocialPost,
+    updateSocialPost,
     toggleLikePost,
     toggleLikeComment,
     addPostComment,

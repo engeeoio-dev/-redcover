@@ -31,11 +31,21 @@ const KEY_COLLECTION = 'togetherServerKeys';
 const SERVER_COLLECTION = 'togetherServers';
 const INVITE_COLLECTION = 'togetherServerInvites';
 
-function randomKey(): string {
+function randomKey(seed = ''): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  const bytes = new Uint8Array(8);
+  const bytes = new Uint8Array(6);
   crypto.getRandomValues(bytes);
-  return `RC-${Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('')}`;
+  const suffix = Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join('');
+  const cleanSeed = seed
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '')
+    .slice(0, 18)
+    .toUpperCase();
+  if (cleanSeed.length >= 2) return `RC-${cleanSeed}-${suffix}`;
+  const fallbackBytes = new Uint8Array(8);
+  crypto.getRandomValues(fallbackBytes);
+  return `RC-${Array.from(fallbackBytes, (byte) => alphabet[byte % alphabet.length]).join('')}`;
 }
 
 function mapServer(id: string, value: Record<string, any>): TogetherServer {
@@ -175,7 +185,7 @@ export function subscribeTogetherServerMessages(
   });
 }
 
-export async function ensureTogetherServerProfile(uid: string): Promise<TogetherServerProfile> {
+export async function ensureTogetherServerProfile(uid: string, username = ''): Promise<TogetherServerProfile> {
   const profileRef = doc(db, PROFILE_COLLECTION, uid);
   return runTransaction(db, async (transaction) => {
     const profileSnapshot = await transaction.get(profileRef);
@@ -189,7 +199,7 @@ export async function ensureTogetherServerProfile(uid: string): Promise<Together
         if (keySnapshot.exists()) return profile;
       }
 
-      let inviteKey = randomKey();
+      let inviteKey = randomKey(username);
       let keyRef = doc(db, KEY_COLLECTION, inviteKey);
       let keySnapshot = await transaction.get(keyRef);
       while (keySnapshot.exists()) {
@@ -210,7 +220,7 @@ export async function ensureTogetherServerProfile(uid: string): Promise<Together
       return { ...profile, inviteKey, lastKeyRotatedAt: new Date().toISOString() };
     }
 
-    let inviteKey = randomKey();
+    let inviteKey = randomKey(username);
     let keyRef = doc(db, KEY_COLLECTION, inviteKey);
     let keySnapshot = await transaction.get(keyRef);
     while (keySnapshot.exists()) {
@@ -300,7 +310,7 @@ export async function setTogetherServerAddApproval(
   });
 }
 
-export async function rotateTogetherServerKey(uid: string): Promise<TogetherServerProfile> {
+export async function rotateTogetherServerKey(uid: string, username = ''): Promise<TogetherServerProfile> {
   const profileRef = doc(db, PROFILE_COLLECTION, uid);
   return runTransaction(db, async (transaction) => {
     const profileSnapshot = await transaction.get(profileRef);
@@ -314,7 +324,7 @@ export async function rotateTogetherServerKey(uid: string): Promise<TogetherServ
       throw new Error(`Your key can be changed again in ${daysLeft} day${daysLeft === 1 ? '' : 's'}.`);
     }
 
-    let inviteKey = randomKey();
+    let inviteKey = randomKey(username);
     let newKeyRef = doc(db, KEY_COLLECTION, inviteKey);
     let keySnapshot = await transaction.get(newKeyRef);
     while (keySnapshot.exists()) {
@@ -343,7 +353,7 @@ export async function addMemberByTogetherKey(
   actor: UserProfile,
   rawKey: string
 ): Promise<{ outcome: 'added' | 'requested'; userId: string }> {
-  const keyMatch = rawKey.match(/RC-[A-Z0-9]{8}/i);
+  const keyMatch = rawKey.match(/RC-[A-Z0-9][A-Z0-9_-]{1,23}-[A-Z0-9]{6}|RC-[A-Z0-9]{8}/i);
   if (!keyMatch) throw new Error('That does not look like a Together Server key.');
   const inviteKey = keyMatch[0].toUpperCase();
   const inviteRef = doc(db, INVITE_COLLECTION, `tsinv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);

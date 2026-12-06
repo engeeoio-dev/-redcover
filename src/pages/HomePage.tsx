@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 import {
   Flame,
   Users,
@@ -16,10 +16,10 @@ import {
   FeedFilterType,
   SocialPostType,
   UserProfile,
+  ReadingProgress,
 } from '../models/types';
 import { BookCover, UserAvatar } from '../components/common/UIPrimitives';
 import { SocialFeedCard, UnifiedFeedItem } from '../components/social/SocialFeedCard';
-import { PublicLandingPage } from './PublicLandingPage';
 
 function formatRelativeTimeShort(iso: string): string {
   const date = new Date(iso);
@@ -65,6 +65,19 @@ export const HomePage: React.FC = () => {
 
   const [feedFilter, setFeedFilter] = useState<FeedFilterType>('for_you');
   const [visibleFeedCount, setVisibleFeedCount] = useState<number>(25);
+  const [feedSwitching, setFeedSwitching] = useState(false);
+  const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   const blockedSet = useMemo(() => {
     const s = new Set<string>();
@@ -498,14 +511,17 @@ export const HomePage: React.FC = () => {
     return readingProgress
       .filter((progress) => progress.userId === firebaseUser.uid && progress.percentage > 0)
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-      .map((progress) => books.find((book) => book.id === progress.bookId))
-      .filter((book): book is Book => Boolean(book))
+      .map((progress) => ({
+        book: books.find((book) => book.id === progress.bookId),
+        progress,
+      }))
+      .filter((entry): entry is { book: Book; progress: ReadingProgress } => Boolean(entry.book))
       .slice(0, 5);
   }, [books, firebaseUser?.uid, readingProgress]);
 
-  // If visitor is logged out, render the professional Redcover Public Landing Page
+  // The root route redirects signed-out visitors to the dedicated auth screen.
   if (!firebaseUser) {
-    return <PublicLandingPage />;
+    return <Navigate to="/auth" replace state={{ signInRequired: true }} />;
   }
 
   return (
@@ -514,13 +530,13 @@ export const HomePage: React.FC = () => {
       {/* INSTAGRAM-STYLE MAIN BOOKS & SOCIAL FEED COLUMN                   */}
       {/* ================================================================= */}
       <div className="lg:col-span-8 space-y-3 sm:space-y-4 min-w-0">
-        {firebaseUser && (
+        {firebaseUser && myRecentReadBooks.length > 0 && (
           <>
             <section
               aria-label="Recently read books"
-              className="rounded-xl border border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#16161A] sm:rounded-2xl sm:p-4"
+              className="rounded-xl border border-[#DDDDE3] bg-white p-2.5 dark:border-[#2C2C35] dark:bg-[#16161A] sm:rounded-2xl sm:p-3"
             >
-              <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="mb-2 flex items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">Recently Read</h2>
                 <Link to="/hub/history" className="shrink-0 text-xs font-semibold text-[#E43136] hover:underline">
                   More
@@ -528,28 +544,28 @@ export const HomePage: React.FC = () => {
               </div>
               {myRecentReadBooks.length > 0 ? (
                 <div className="flex snap-x gap-3 overflow-x-auto pb-1 no-scrollbar">
-                  {myRecentReadBooks.map((book) => (
+                  {myRecentReadBooks.map(({ book, progress }) => (
                     <Link
                       key={book.id}
                       to={`/read/${book.id}`}
-                      className="w-28 shrink-0 snap-start sm:w-32"
+                      className="flex w-[210px] shrink-0 snap-start items-center gap-2.5 rounded-xl border border-[#EEEEF2] p-2 dark:border-[#262630] sm:w-[230px]"
                     >
-                      <div className="mb-2 aspect-[3/4] overflow-hidden rounded-lg">
-                        <BookCover book={book} size="sm" className="h-full w-full" />
+                      <div className="h-16 w-12 shrink-0 overflow-hidden rounded-lg">
+                        <BookCover book={book} size="xs" className="h-full w-full" />
                       </div>
-                      <p className="truncate text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">
-                        {book.title}
-                      </p>
-                      <p className="truncate text-[11px] text-[#777780] dark:text-[#9E9EA9]">
-                        {book.authorName}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">{book.title}</p>
+                        <p className="mt-0.5 truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">{book.authorName}</p>
+                        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[#EAEAEF] dark:bg-[#262630]">
+                          <div className="h-full rounded-full bg-[#E43136]" style={{ width: `${Math.min(100, progress.percentage)}%` }} />
+                        </div>
+                        <span className="mt-1 block text-[10px] font-semibold text-[#E43136]">Continue · {progress.percentage}%</span>
+                      </div>
                     </Link>
                   ))}
                 </div>
               ) : (
-                <p className="py-4 text-center text-xs text-[#777780] dark:text-[#9E9EA9]">
-                  Books you start reading will appear here.
-                </p>
+                null
               )}
             </section>
 
@@ -566,8 +582,11 @@ export const HomePage: React.FC = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => {
+                    if (feedFilter === tab.id) return;
                     setFeedFilter(tab.id);
                     setVisibleFeedCount(25);
+                    setFeedSwitching(true);
+                    window.setTimeout(() => setFeedSwitching(false), 320);
                   }}
                   className={`py-1.5 px-3 sm:py-2 sm:px-4 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
@@ -582,12 +601,22 @@ export const HomePage: React.FC = () => {
           </div>
 
           <span className="px-2.5 sm:px-3 text-[10px] sm:text-[11px] font-medium text-[#777780] dark:text-[#9E9EA9] whitespace-nowrap">
-            {filteredFeedItems.length} {filteredFeedItems.length === 1 ? 'post' : 'posts'}
+            {feedSwitching ? (
+              <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" /> Loading feed...</span>
+            ) : (
+              `${filteredFeedItems.length} ${filteredFeedItems.length === 1 ? 'post' : 'posts'}`
+            )}
           </span>
         </div>
 
         {/* Continuous Instagram-Style Books & Activity Feed */}
-          {booksLoading ? (
+          {isOffline ? (
+            <div role="alert" className="rounded-2xl border border-[#E43136]/25 bg-white p-8 text-center dark:border-[#E43136]/30 dark:bg-[#16161A]">
+              <h3 className="font-display text-base font-bold">No internet connection</h3>
+              <p className="mt-1 text-xs text-[#777780] dark:text-[#9E9EA9]">Check your connection, then retry the feed.</p>
+              <button type="button" onClick={() => setIsOffline(!navigator.onLine)} className="mt-4 min-h-11 rounded-xl bg-[#E43136] px-5 text-xs font-semibold text-white">Retry</button>
+            </div>
+          ) : booksLoading || feedSwitching ? (
             <div className="space-y-3 sm:space-y-4">
               {Array.from({ length: 3 }).map((_, idx) => (
                 <div
@@ -640,17 +669,42 @@ export const HomePage: React.FC = () => {
                   : 'Books, reviews, and reading updates will appear here in real time.'}
               </p>
               {feedFilter === 'following' && (
-                <button
-                  type="button"
-                  onClick={() => setFeedFilter('for_you')}
+                <Link
+                  to="/explore"
                   className="py-2 px-4 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  Switch to "For You" Feed
-                </button>
+                  Explore Readers and Authors
+                </Link>
               )}
             </div>
           )}
         </div>
+
+        {/* Compact mobile community section — keep the sidebar out of the middle of feed cards */}
+        <aside aria-label="Community highlights" className="grid grid-cols-1 gap-3 lg:hidden">
+          {suggestedUsers.length > 0 && (
+            <section className="rounded-xl border border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#16161A]">
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="text-xs font-bold">Suggested readers</h2>
+                <Link to="/explore" className="text-[11px] font-semibold text-[#E43136]">Explore</Link>
+              </div>
+              <div className="flex snap-x gap-2 overflow-x-auto no-scrollbar">
+                {suggestedUsers.slice(0, 5).map((person) => (
+                  <div key={person.uid} className="flex w-44 shrink-0 snap-start items-center gap-2 rounded-xl border border-[#EEEEF2] p-2 dark:border-[#262630]">
+                    <Link to={`/profile/${person.uid}`} className="shrink-0"><UserAvatar user={person} size="sm" /></Link>
+                    <Link to={`/profile/${person.uid}`} className="min-w-0 flex-1">
+                      <span className="block truncate text-[11px] font-bold">{person.displayName}</span>
+                      <span className="block truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">@{person.username}</span>
+                    </Link>
+                    <button type="button" onClick={() => void toggleFollowUser(person)} className="min-h-10 shrink-0 rounded-lg bg-[#FFF3F4] px-2 text-[10px] font-bold text-[#E43136] dark:bg-[#2D1619]">
+                      {followingIds.has(person.uid) ? 'Following' : 'Follow'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </aside>
 
         {/* ================================================================= */}
         {/* SECONDARY COMMUNITY SIDEBAR (Desktop Only — Pinned with independent hover-scroll)   */}

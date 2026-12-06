@@ -277,9 +277,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
       }
 
       try {
-        let resolvedUrl = fileURL.startsWith('blob:')
-          ? fileURL
-          : await getBookPdfAccessUrl(bookId);
+        let resolvedUrl = fileURL.startsWith('blob:') ? fileURL : fileURL;
 
         const tryLoad = async (urlToLoad: string) => {
           activeTask = pdfjsLib.getDocument({
@@ -298,11 +296,16 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
         try {
           loadedDoc = await tryLoad(resolvedUrl);
         } catch (firstErr) {
-          // Signed URLs expire. Ask the server to re-check book access and mint
-          // a fresh URL once, instead of falling back to a persistent token URL.
-          resolvedUrl = await getBookPdfAccessUrl(bookId);
-          if (!resolvedUrl) throw firstErr;
-          loadedDoc = await tryLoad(resolvedUrl);
+          // Use the secure, short-lived server URL as fallback. This also
+          // handles private Firebase Storage objects that the browser cannot
+          // read directly.
+          try {
+            resolvedUrl = await getBookPdfAccessUrl(bookId);
+            if (!resolvedUrl) throw firstErr;
+            loadedDoc = await tryLoad(resolvedUrl);
+          } catch (fallbackErr) {
+            throw fallbackErr;
+          }
         }
 
         if (cancelled) return;
