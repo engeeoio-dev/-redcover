@@ -29,6 +29,7 @@ import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/
 import { ChatComposer } from '../chat/ChatComposer';
 import { ForwardModal } from '../chat/ForwardModal';
 import { ReportModal } from '../chat/ReportModal';
+import { MessageReactions } from '../chat/MessageReactions';
 
 const GROUP_QUICK_REACTIONS = ['❤️', '🔥', '😂', '👏', '🤯', '💯'];
 
@@ -350,29 +351,9 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
                       </div>
 
                       {/* Reaction Pills below Bubble */}
-                      {msg.reactions && Object.keys(msg.reactions).length > 0 && (
-                        <div className={`flex flex-wrap gap-1 mt-1 ${isOwn ? 'justify-end' : 'justify-start'}`}>
-                          {Object.entries(msg.reactions).map(([emoji, uids]) => {
-                            if (!Array.isArray(uids) || uids.length === 0) return null;
-                            const hasReacted = uids.includes(currentUserId);
-                            return (
-                              <button
-                                key={emoji}
-                                type="button"
-                                onClick={() => onReactToMessage?.(group.id, msg.id, emoji)}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs transition-transform hover:scale-105 active:scale-95 cursor-pointer shadow-xs ${
-                                  hasReacted
-                                    ? 'bg-[#E43136]/15 border border-[#E43136]/40 text-[#E43136] font-bold'
-                                    : 'bg-white dark:bg-[#1E1E28] border border-[#E5E5EB] dark:border-[#2A2A36] text-[#202020] dark:text-[#F4F4F6]'
-                                }`}
-                              >
-                                <span>{emoji}</span>
-                                <span className="text-[10px] font-semibold">{uids.length}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <div className={`mt-1 max-w-[88%] sm:max-w-md ${isOwn ? 'ml-auto' : 'mr-auto'}`}>
+                        <MessageReactions reactions={msg.reactions} currentUserId={currentUserId} allUsers={allUsers} align={isOwn ? 'right' : 'left'} onReact={async (emoji) => { if (onReactToMessage) await onReactToMessage(group.id, msg.id, emoji); }} />
+                      </div>
                     </div>
                   </div>
                 );

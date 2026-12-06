@@ -4,7 +4,6 @@ import {
   get,
   update,
   onValue,
-  runTransaction,
   serverTimestamp as rtdbServerTimestamp,
 } from 'firebase/database';
 import { rtdb } from './firebaseConfig';
@@ -444,29 +443,15 @@ export async function unsendRtdbChatMessage(
   });
 }
 
-/**
- * Reacts to a message with an emoji in RTDB.
- */
-export async function reactToRtdbChatMessage(
+/** Mirrors the authoritative Firestore reaction set into legacy RTDB messages. */
+export async function syncRtdbChatMessageReactions(
   chatId: string,
   messageId: string,
-  userId: string,
-  emoji: string
+  reactions: Record<string, string[]>
 ): Promise<void> {
-  if (!rtdb) return;
+  if (!rtdb || !chatId || !messageId) return;
   const msgRef = ref(rtdb, `messages/${chatId}/${messageId}`);
-  await runTransaction(msgRef, (message) => {
-    if (!message) return;
-    const currentReactions: Record<string, string[]> = message.reactions || {};
-    const currentList = Array.isArray(currentReactions[emoji]) ? currentReactions[emoji] : [];
-    const nextList = currentList.includes(userId)
-      ? currentList.filter((uid) => uid !== userId)
-      : [...currentList, userId];
-    const nextReactions = { ...currentReactions };
-    if (nextList.length > 0) nextReactions[emoji] = nextList;
-    else delete nextReactions[emoji];
-    return { ...message, reactions: nextReactions };
-  });
+  await update(msgRef, { reactions });
 }
 
 /**

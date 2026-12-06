@@ -26,6 +26,7 @@ import { ChatBubbleColors, ChatMessage, ChatMessageReply, UserProfile, Book } fr
 import { RedCodeCard } from '../books/RedCodeCard';
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 import { EmojiPickerTray } from './EmojiPickerTray';
+import { MessageReactions } from './MessageReactions';
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -33,6 +34,7 @@ interface MessageBubbleProps {
   currentUserId: string;
   senderProfile?: UserProfile;
   otherUser?: UserProfile;
+  allUsers?: UserProfile[];
   allBooks: Book[];
   textScale?: number;
   density?: 'compact' | 'normal' | 'comfortable';
@@ -191,6 +193,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   currentUserId,
   senderProfile,
   otherUser,
+  allUsers = [],
   allBooks,
   textScale = 12,
   density = 'compact',
@@ -213,7 +216,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const [editText, setEditText] = useState(message.text);
   const [showFullEmojiPicker, setShowFullEmojiPicker] = useState(false);
   const [showActionDropdown, setShowActionDropdown] = useState(false);
-  const [showReactionDetails, setShowReactionDetails] = useState(false);
   const [swipeOffset, setSwipeOffset] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
@@ -888,110 +890,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       </div>
 
       {/* Emoji Reactions Bar */}
-      {message.reactions && Object.keys(message.reactions).length > 0 && (
-        <div className="relative flex flex-wrap gap-1 mt-0.5 sm:mt-1 max-w-[78%] sm:max-w-md">
-          {Object.entries(message.reactions).map(([emoji, uids]) => {
-            if (!uids || uids.length === 0) return null;
-            const hasReacted = uids.includes(currentUserId);
-            return (
-              <div
-                key={emoji}
-                style={{ fontSize: `${Math.max(10, textScale - 2)}px` }}
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border shadow-2xs transition-transform hover:scale-105 ${
-                  hasReacted
-                    ? 'bg-[#FFF3F4] dark:bg-[#E43136]/20 border-[#E43136]/40 text-[#E43136]'
-                    : 'bg-white dark:bg-[#1A1A22] border-[#E5E5EB] dark:border-[#2C2C38] text-[#444] dark:text-[#AAA]'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => onReact(message.id, emoji)}
-                  aria-label={hasReacted ? `Remove ${emoji} reaction` : `React with ${emoji}`}
-                  title={hasReacted ? 'Tap to remove your reaction' : 'Tap to react'}
-                  className="min-w-7 min-h-7 inline-flex items-center justify-center rounded-full active:scale-90 cursor-pointer"
-                >
-                  {emoji}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowReactionDetails(!showReactionDetails)}
-                  aria-label={`View ${uids.length} ${emoji} reactions`}
-                  className="min-w-5 min-h-7 inline-flex items-center justify-center font-semibold text-[9px] sm:text-[10px] cursor-pointer"
-                >
-                  {uids.length}
-                </button>
-              </div>
-            );
-          })}
-
-          {/* Reaction Details Toggle Popover */}
-          {showReactionDetails && (
-            <>
-              <div
-                className="fixed inset-0 z-30"
-                onClick={() => setShowReactionDetails(false)}
-              />
-              <div
-                className={`absolute bottom-full mb-1 z-40 w-64 max-w-[90vw] rounded-2xl bg-white dark:bg-[#1C1C24] border border-[#DDDDE3] dark:border-[#2C2C38] shadow-2xl p-2.5 text-xs animate-in fade-in duration-150 ${
-                  isOwn ? 'right-0' : 'left-0'
-                }`}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#F0F0F3] dark:border-[#2C2C38]">
-                  <span className="font-semibold text-[#202020] dark:text-white text-xs">
-                    Reactions
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowReactionDetails(false)}
-                    className="p-1 rounded-md text-[#8E8E98] hover:text-[#202020] dark:hover:text-white cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="space-y-1.5 max-h-48 overflow-y-auto no-scrollbar">
-                  {Object.entries(message.reactions || {}).flatMap(([emoji, uids]) =>
-                    (uids || []).map((uid) => {
-                      const isMe = uid === currentUserId;
-                      const userName = isMe ? 'You' : otherUser?.displayName || 'Reader';
-
-                      return (
-                        <div
-                          key={`${emoji}_${uid}`}
-                          className="flex items-center justify-between gap-2 p-1.5 rounded-lg hover:bg-[#FAFAFB] dark:hover:bg-[#252530]"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-base shrink-0">{emoji}</span>
-                            <span className="font-medium text-[#202020] dark:text-[#E8E8EE] truncate">
-                              {userName}
-                            </span>
-                          </div>
-
-                          {isMe ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onReact(message.id, emoji);
-                                setShowReactionDetails(false);
-                              }}
-                              className="text-[11px] font-semibold text-red-500 hover:text-red-600 hover:underline shrink-0 cursor-pointer"
-                            >
-                              Remove
-                            </button>
-                          ) : (
-                            <span className="text-[10px] text-[#8E8E98] shrink-0">Reacted</span>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      )}
+      <div className={`mt-1 max-w-[88%] sm:max-w-md ${isOwn ? 'ml-auto' : 'mr-auto'}`}>
+        <MessageReactions reactions={message.reactions} currentUserId={currentUserId} allUsers={allUsers} onReact={(emoji) => onReact(message.id, emoji)} align={isOwn ? 'right' : 'left'} />
+      </div>
 
       {/* Lightbox Modal for Photo */}
       {lightboxOpen && attachment.url && (

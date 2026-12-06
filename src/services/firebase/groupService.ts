@@ -342,13 +342,13 @@ export async function reactToGroupMessage(
     const snap = await transaction.get(msgRef);
     if (!snap.exists()) return;
     const currentReactions: Record<string, string[]> = snap.data().reactions || {};
-    const currentList = Array.isArray(currentReactions[emoji]) ? currentReactions[emoji] : [];
-    const nextList = currentList.includes(userId)
-      ? currentList.filter((uid) => uid !== userId)
-      : [...currentList, userId];
-    const nextReactions = { ...currentReactions };
-    if (nextList.length) nextReactions[emoji] = nextList;
-    else delete nextReactions[emoji];
+    const alreadySelected = Array.isArray(currentReactions[emoji]) && currentReactions[emoji].includes(userId);
+    const nextReactions: Record<string, string[]> = {};
+    Object.entries(currentReactions).forEach(([key, ids]) => {
+      const nextIds = (Array.isArray(ids) ? ids : []).filter((uid) => uid !== userId);
+      if (nextIds.length) nextReactions[key] = nextIds;
+    });
+    if (!alreadySelected) nextReactions[emoji] = [...(nextReactions[emoji] || []), userId];
     transaction.update(msgRef, { reactions: nextReactions });
   });
 }

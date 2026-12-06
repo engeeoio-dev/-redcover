@@ -34,7 +34,7 @@ import {
   subscribeRtdbUserChats,
   editRtdbChatMessage,
   unsendRtdbChatMessage,
-  reactToRtdbChatMessage,
+  syncRtdbChatMessageReactions,
   deleteRtdbMessageForMe,
 } from '../services/firebase/rtdbChatService';
 import { handleFirestoreError, OperationType } from '../services/firebase/errorHandler';
@@ -3463,24 +3463,23 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!firebaseUser) return;
       const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
       try {
-        await Promise.all([
-          runTransaction(db, async (transaction) => {
-            const snap = await transaction.get(msgRef);
-            if (!snap.exists()) return;
-            const reactions: Record<string, string[]> = snap.data().reactions || {};
-            const currentReacters = reactions[emoji] || [];
-            const updatedReactions = { ...reactions };
-            const nextReacters = currentReacters.includes(firebaseUser.uid)
-              ? currentReacters.filter((uid) => uid !== firebaseUser.uid)
-              : [...currentReacters, firebaseUser.uid];
-            if (nextReacters.length > 0) updatedReactions[emoji] = nextReacters;
-            else delete updatedReactions[emoji];
-            transaction.update(msgRef, { reactions: updatedReactions });
-          }),
-          reactToRtdbChatMessage(chatId, messageId, firebaseUser.uid, emoji).catch((error) => {
-            console.warn('RTDB reaction sync notice:', error);
-          }),
-        ]);
+        const reactions = await runTransaction(db, async (transaction) => {
+          const snap = await transaction.get(msgRef);
+          if (!snap.exists()) return null;
+          const current: Record<string, string[]> = snap.data().reactions || {};
+          const alreadySelected = Array.isArray(current[emoji]) && current[emoji].includes(firebaseUser.uid);
+          const updated: Record<string, string[]> = {};
+          Object.entries(current).forEach(([key, ids]) => {
+            const nextIds = (Array.isArray(ids) ? ids : []).filter((uid) => uid !== firebaseUser.uid);
+            if (nextIds.length) updated[key] = nextIds;
+          });
+          if (!alreadySelected) updated[emoji] = [...(updated[emoji] || []), firebaseUser.uid];
+          transaction.update(msgRef, { reactions: updated });
+          return updated;
+        });
+        if (reactions) await syncRtdbChatMessageReactions(chatId, messageId, reactions).catch((error) => {
+          console.warn('Legacy RTDB reaction mirror failed; Firestore remains authoritative:', error);
+        });
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `chats/${chatId}/messages/${messageId}`);
       }
@@ -3609,9 +3608,10 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await reactService(groupId, messageId, firebaseUser.uid, emoji);
       } catch (err) {
         console.warn('Group reaction notice:', err);
+        addToast('Reaction could not be saved. Check your connection and try again.', 'error');
       }
     },
-    [firebaseUser]
+    [firebaseUser, addToast]
   );
 
   const assignUniqueRedCodeToBook = useCallback(

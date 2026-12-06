@@ -456,6 +456,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   currentUserId={currentUserId}
                   senderProfile={msg.senderId === currentUserId ? undefined : otherUser}
                   otherUser={otherUser}
+                  allUsers={allUsers}
                   allBooks={allBooks}
                   textScale={chatTextScale}
                   density={bubbleDensity}
