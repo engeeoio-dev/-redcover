@@ -5,7 +5,7 @@
 
 import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { RedcoverProvider } from './contexts/RedcoverContext';
+import { RedcoverProvider, useRedcover } from './contexts/RedcoverContext';
 import { AppLayout } from './components/layout/AppLayout';
 
 const HomePage = React.lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
@@ -29,6 +29,12 @@ const TermsPage = React.lazy(() => import('./pages/TermsPage').then((m) => ({ de
 const CommunityGuidelinesPage = React.lazy(() => import('./pages/CommunityGuidelinesPage').then((m) => ({ default: m.CommunityGuidelinesPage })));
 const CopyrightPolicyPage = React.lazy(() => import('./pages/CopyrightPolicyPage').then((m) => ({ default: m.CopyrightPolicyPage })));
 
+const InitialHomeRoute: React.FC = () => {
+  const { authInitialized, firebaseUser } = useRedcover();
+  if (!authInitialized) return null;
+  return firebaseUser ? <HomePage /> : <Navigate to="/auth" replace state={{ signInRequired: true }} />;
+};
+
 export default function App() {
   return (
     <RedcoverProvider>
@@ -36,7 +42,7 @@ export default function App() {
         <AppLayout>
           <Suspense fallback={<div className="min-h-[40vh] flex items-center justify-center text-sm text-[#6E6E77]">Loading Redcover…</div>}>
           <Routes>
-            <Route path="/" element={<HomePage />} />
+            <Route path="/" element={<InitialHomeRoute />} />
             <Route path="/explore" element={<ExplorePage />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/about" element={<AboutPage />} />

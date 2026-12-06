@@ -22,6 +22,7 @@ import {
   AlertTriangle,
   Trash2,
   ChevronRight,
+  User,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { FIREBASE_PROJECT_INFO } from '../services/firebase/firebaseConfig';
@@ -1179,22 +1180,18 @@ export const AdminPage: React.FC = () => {
 };
 
 export const AuthPage: React.FC = () => {
-  const { firebaseUser, authInitialized, loginWithGoogle, loginWithEmail, registerWithEmail, sendResetPassword, addToast } =
-    useRedcover();
+  const { firebaseUser, authInitialized, loginWithGoogle } = useRedcover();
   const navigate = useNavigate();
-
-  const [authMode, setAuthMode] = useState<'login' | 'register' | 'reset'>('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [username, setUsername] = useState('');
-  const [acceptTerms, setAcceptTerms] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   if (!authInitialized) {
-    return <div className="flex min-h-[50vh] items-center justify-center" role="status" aria-live="polite"><span className="h-6 w-6 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" /><span className="sr-only">Restoring your sign-in…</span></div>;
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-live="polite">
+        <span className="h-7 w-7 animate-spin rounded-full border-[3px] border-[#E43136] border-t-transparent" />
+        <span className="sr-only">Verifying your account…</span>
+      </div>
+    );
   }
   if (firebaseUser) return <Navigate to="/" replace />;
 
@@ -1203,355 +1200,59 @@ export const AuthPage: React.FC = () => {
     setSubmitting(true);
     try {
       await loginWithGoogle();
-      navigate('/');
-    } catch {
-      // Handled by toast
+      navigate('/', { replace: true });
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Could not sign in with Google. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
-
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setFormError('Please enter your email address.');
-      return;
-    }
-
-    if (authMode === 'register') {
-      if (!displayName.trim()) {
-        setFormError('Please enter your full name.');
-        return;
-      }
-      if (password.length < 6) {
-        setFormError('Password must be at least 6 characters.');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setFormError('Passwords do not match. Please re-enter.');
-        return;
-      }
-      if (!acceptTerms) {
-        setFormError('Please agree to the Terms & Conditions and Privacy Policy.');
-        return;
-      }
-
-      setSubmitting(true);
-      try {
-        const cleanUser =
-          username.trim() ||
-          cleanEmail.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') ||
-          `reader${Math.floor(Math.random() * 1000)}`;
-        await registerWithEmail(cleanEmail, password, displayName.trim(), cleanUser);
-        navigate('/');
-      } catch (err: any) {
-        setFormError(err?.message || 'Could not complete registration.');
-      } finally {
-        setSubmitting(false);
-      }
-    } else if (authMode === 'login') {
-      if (!password) {
-        setFormError('Please enter your password.');
-        return;
-      }
-      setSubmitting(true);
-      try {
-        await loginWithEmail(cleanEmail, password);
-        navigate('/');
-      } catch (err: any) {
-        setFormError(err?.message || 'Invalid email or password.');
-      } finally {
-        setSubmitting(false);
-      }
-    } else {
-      setSubmitting(true);
-      try {
-        await sendResetPassword(cleanEmail);
-        addToast('Password reset link sent to your email.', 'success');
-        setAuthMode('login');
-      } catch (err: any) {
-        setFormError(err?.message || 'Could not send reset link.');
-      } finally {
-        setSubmitting(false);
-      }
-    }
-  };
-
   return (
-    <div className="max-w-4xl mx-auto my-6 sm:my-10 bg-white dark:bg-[#16161A] rounded-3xl border border-[#DDDDE3] dark:border-[#2C2C35] overflow-hidden shadow-xl grid grid-cols-1 md:grid-cols-12 min-h-[560px]">
-      {/* Left Column: Atmospheric Brand Visual */}
-      <div className="hidden md:flex md:col-span-5 relative bg-black flex-col justify-between p-8 text-white">
-        <img
-          src="/assets/hero-banner.jpg"
-          alt="Redcover"
-          className="absolute inset-0 w-full h-full object-cover opacity-50"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-transparent" />
+    <div className="relative -mx-3 -my-4 flex min-h-[calc(100dvh-3.5rem)] items-center justify-center overflow-hidden bg-[#09090D] text-white sm:-mx-6 sm:-my-6 lg:-mx-8">
+      <img src="/assets/redcover-signin-worlds.png" alt="Readers exploring stories and sharing books on Redcover" className="absolute inset-0 h-full w-full object-cover object-center" fetchPriority="high" />
+      <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/35" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30" />
 
-        <div className="relative z-10 space-y-2">
-          <div className="inline-flex items-center gap-2">
-            <img
-              src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
-              alt="Redcover"
-              className="w-7 h-7 rounded-lg object-cover"
-            />
-            <span className="font-display text-xl font-bold text-[#E43136]">Redcover</span>
+      <main className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-8 px-5 py-10 sm:px-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14 lg:px-12">
+        <section className="max-w-2xl space-y-6">
+          <div className="inline-flex items-center gap-3 rounded-full border border-white/20 bg-black/25 px-3 py-2 backdrop-blur-xl">
+            <img src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg" alt="" className="h-9 w-9 rounded-xl object-cover" />
+            <span className="font-display text-xl font-bold text-[#FF4B50]">Redcover</span>
           </div>
-          <p className="text-xs text-gray-300">Read • Write • Publish • Connect • Co-Read</p>
-        </div>
-
-        <div className="relative z-10 space-y-3">
-          <div className="space-y-2 text-xs text-gray-200">
-            <div className="flex items-center gap-2">
-              <span className="text-[#E43136]">✔</span>
-              <span>Discover original books &amp; stories</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[#E43136]">✔</span>
-              <span>Publish your own work with full ownership</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[#E43136]">✔</span>
-              <span>Co-Read in real time with friends</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[#E43136]">✔</span>
-              <span>100% free with safe ad support</span>
-            </div>
+          <div className="space-y-4">
+            <p className="text-xs font-bold uppercase tracking-[0.28em] text-[#FF777B]">Read · Write · Connect</p>
+            <h1 className="max-w-xl font-display text-4xl font-bold leading-tight sm:text-5xl lg:text-6xl">Your next story is better together.</h1>
+            <p className="max-w-lg text-sm leading-relaxed text-white/75 sm:text-base">Discover books, meet readers, share what you love, and read together in real time.</p>
           </div>
-          <div className="pt-4 border-t border-white/20 text-[11px] text-gray-400">
-            Official platform • <span className="text-white">https://redcover.app</span>
+        </section>
+
+        <section className="mx-auto w-full max-w-md rounded-[2rem] border border-white/20 bg-[#111116]/75 p-6 shadow-[0_24px_100px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:p-8">
+          <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E43136]/15 text-[#FF5B60]">
+            <User className="h-6 w-6" />
           </div>
-        </div>
-      </div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#FF777B]">Welcome to Redcover</p>
+          <h2 className="mt-2 font-display text-3xl font-bold">Sign in required</h2>
+          <p className="mt-2 text-sm leading-relaxed text-white/65">Sign in with your Google account to open your home, books, and chats.</p>
 
-      {/* Right Column: Interactive Form */}
-      <div className="md:col-span-7 p-6 sm:p-10 flex flex-col justify-center space-y-5">
-        <div className="space-y-1">
-          <h1 className="font-display text-2xl font-bold text-[#202020] dark:text-[#F4F4F6]">
-            {authMode === 'login'
-              ? 'Sign In to Your Account'
-              : authMode === 'register'
-              ? 'Create Your Free Account'
-              : 'Reset Your Password'}
-          </h1>
-          <p className="text-xs text-[#777780] dark:text-[#9E9EA8]">
-            {authMode === 'login'
-              ? 'Welcome back! Enter your credentials to access your library and chats.'
-              : authMode === 'register'
-              ? 'Join our growing community of passionate readers and independent authors.'
-              : 'Enter your registered email to receive a secure password reset link.'}
-          </p>
-        </div>
+          {formError && <div role="alert" className="mt-5 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2.5 text-xs text-red-200">{formError}</div>}
 
-        {formError && (
-          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs">
-            {formError}
-          </div>
-        )}
-
-        {/* Google OAuth Button */}
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={handleGoogle}
-          className="w-full py-2.5 px-4 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] hover:bg-[#FAFAFB] dark:hover:bg-[#1E1E26] text-xs font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
-        >
-          <svg className="w-4 h-4" viewBox="0 0 24 24">
-            <path
-              fill="#4285F4"
-              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-            />
-          </svg>
-          <span>Continue with Google</span>
-        </button>
-
-        <div className="relative flex items-center justify-center">
-          <div className="border-t border-[#DDDDE3] dark:border-[#2C2C35] w-full" />
-          <span className="bg-white dark:bg-[#16161A] px-3 text-[10px] text-[#777780] dark:text-[#9E9EA8] uppercase tracking-wider">
-            or with email
-          </span>
-          <div className="border-t border-[#DDDDE3] dark:border-[#2C2C35] w-full" />
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          {authMode === 'register' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="e.g. Rahul Sharma"
-                  className="w-full py-2 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-transparent text-xs sm:text-sm focus:outline-none focus:border-[#E43136]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Username</label>
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. rahulreads"
-                  className="w-full py-2 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-transparent text-xs sm:text-sm focus:outline-none focus:border-[#E43136]"
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold mb-1">Email Address *</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="w-full py-2 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-transparent text-xs sm:text-sm focus:outline-none focus:border-[#E43136]"
-            />
-          </div>
-
-          {authMode !== 'reset' && (
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold">Password *</label>
-                {authMode === 'login' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFormError(null);
-                      setAuthMode('reset');
-                    }}
-                    className="text-[11px] text-[#E43136] hover:underline cursor-pointer"
-                  >
-                    Forgot password?
-                  </button>
-                )}
-              </div>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full py-2 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-transparent text-xs sm:text-sm focus:outline-none focus:border-[#E43136]"
-              />
-            </div>
-          )}
-
-          {authMode === 'register' && (
-            <div>
-              <label className="block text-xs font-semibold mb-1">Confirm Password *</label>
-              <input
-                type="password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full py-2 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-transparent text-xs sm:text-sm focus:outline-none focus:border-[#E43136]"
-              />
-            </div>
-          )}
-
-          {authMode === 'register' && (
-            <label className="flex items-start gap-2 text-xs text-[#6E6E77] dark:text-[#9E9EA8] cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={acceptTerms}
-                onChange={(e) => setAcceptTerms(e.target.checked)}
-                className="mt-0.5 rounded text-[#E43136] focus:ring-[#E43136]"
-              />
-              <span>
-                I agree to the{' '}
-                <Link to="/terms" className="text-[#E43136] underline" target="_blank">
-                  Terms &amp; Conditions
-                </Link>{' '}
-                and{' '}
-                <Link to="/privacy" className="text-[#E43136] underline" target="_blank">
-                  Privacy Policy
-                </Link>
-                .
-              </span>
-            </label>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-2.5 px-4 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer shadow-md disabled:opacity-50"
-          >
-            {submitting
-              ? 'Authenticating...'
-              : authMode === 'login'
-              ? 'Sign In with Email'
-              : authMode === 'register'
-              ? 'Create Free Account'
-              : 'Send Password Reset Link'}
+          <button type="button" onClick={() => void handleGoogle()} disabled={submitting} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#202026] shadow-lg transition hover:bg-[#F1F1F4] active:scale-[0.99] disabled:cursor-wait disabled:opacity-60">
+            {submitting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" /> : (
+              <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.94l2.85-2.22z" />
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84C6.71 7.3 9.14 5.38 12 5.38z" />
+              </svg>
+            )}
+            <span>{submitting ? 'Verifying with Google…' : 'Continue with Google'}</span>
           </button>
-        </form>
 
-        <div className="flex items-center justify-between text-xs text-[#6E6E77] dark:text-[#9E9EA8] pt-2 border-t border-[#F1F1F4] dark:border-[#2C2C35]">
-          {authMode === 'login' ? (
-            <div className="w-full text-center">
-              <span>New to Redcover? </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setFormError(null);
-                  setAuthMode('register');
-                }}
-                className="text-[#E43136] font-bold hover:underline cursor-pointer"
-              >
-                Create a Free Account
-              </button>
-            </div>
-          ) : authMode === 'register' ? (
-            <div className="w-full text-center">
-              <span>Already registered? </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setFormError(null);
-                  setAuthMode('login');
-                }}
-                className="text-[#E43136] font-bold hover:underline cursor-pointer"
-              >
-                Sign In to Account
-              </button>
-            </div>
-          ) : (
-            <div className="w-full text-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setFormError(null);
-                  setAuthMode('login');
-                }}
-                className="text-[#6E6E77] hover:text-[#202020] dark:hover:text-white cursor-pointer"
-              >
-                ← Back to Sign In
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+          <p className="mt-4 text-center text-[11px] leading-relaxed text-white/50">New to Redcover? Your Google sign-in creates your account automatically.</p>
+          <p className="mt-6 border-t border-white/10 pt-4 text-center text-[10px] leading-relaxed text-white/45">By continuing, you agree to our <Link to="/terms" className="text-white/75 underline underline-offset-2">Terms</Link> and <Link to="/privacy" className="text-white/75 underline underline-offset-2">Privacy Policy</Link>.</p>
+        </section>
+      </main>
     </div>
   );
 };

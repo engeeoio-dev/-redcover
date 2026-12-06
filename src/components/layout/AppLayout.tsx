@@ -130,6 +130,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const isChatOpenOnMobile =
     location.pathname.startsWith('/hub') &&
     (location.search.includes('chatId=') || location.search.includes('sessionId='));
+  const isAuthPage = location.pathname === '/auth';
 
   const isDark = theme === 'dark';
 
@@ -149,7 +150,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   return (
     <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-[#FAFAFB] dark:bg-black text-[#202020] dark:text-[#F5F5F7] transition-colors duration-150">
       {/* Fixed Global Top Navigation (h-14) - hidden on mobile when viewing an active chat thread */}
-      <header className={`${isChatOpenOnMobile ? 'hidden md:block' : 'block'} h-14 shrink-0 z-40 bg-white dark:bg-[#0A0A0D] border-b border-[#DDDDE3] dark:border-[#22222A] transition-colors duration-150`}>
+      <header className={`${isChatOpenOnMobile ? 'hidden md:block' : 'block'} h-14 shrink-0 z-40 bg-white/75 dark:bg-[#0A0A0D]/75 border-b border-[#DDDDE3]/70 dark:border-[#22222A]/70 backdrop-blur-xl transition-colors duration-150`}>
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-full flex items-center justify-between gap-4">
           {/* Brand Logo */}
           <Link
@@ -165,7 +166,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           </Link>
 
           {/* Desktop Navigation Links (Strictly Home, Explore, Hub, Create) */}
-          <nav className="hidden md:flex items-center gap-1 text-sm font-medium text-[#6E6E77] dark:text-[#9E9EA8]">
+          <nav aria-label="Primary navigation" className={`${isAuthPage ? 'hidden' : 'hidden md:flex'} items-center gap-1 rounded-full border border-white/35 bg-white/55 px-1.5 py-1 text-sm font-medium text-[#6E6E77] shadow-sm shadow-black/5 backdrop-blur-xl dark:border-white/10 dark:bg-white/5 dark:text-[#9E9EA8]`}>
             {[
               { to: '/', label: 'Home', end: true },
               { to: '/explore', label: 'Explore', end: false },
@@ -179,8 +180,8 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                 className={({ isActive }) =>
                   `relative px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0 text-xs sm:text-sm flex items-center gap-1.5 ${
                     isActive
-                      ? 'text-[#E43136] font-semibold bg-[#FFF3F4] dark:bg-[#E43136]/15'
-                      : 'hover:text-[#202020] dark:hover:text-white hover:bg-[#FAFAFB] dark:hover:bg-[#121217]'
+                      ? 'text-[#E43136] font-semibold bg-white/85 shadow-sm dark:bg-white/10'
+                      : 'hover:text-[#202020] dark:hover:text-white hover:bg-white/55 dark:hover:bg-white/5'
                   }`
                 }
               >
@@ -196,7 +197,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           </nav>
 
           {/* Right Action Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className={`${isAuthPage ? 'hidden' : 'flex'} items-center gap-1.5 sm:gap-2 shrink-0`}>
             <button
               type="button"
               onClick={() => navigate('/search')}
@@ -391,7 +392,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                           type="button"
                           onClick={() => {
                             setDropdownOpen(false);
-                            logout();
+                            void logout().then(() => navigate('/auth', { replace: true }));
                           }}
                           className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#D9363E] hover:bg-[#FFF3F4] dark:hover:bg-[#121217] cursor-pointer"
                         >
@@ -439,7 +440,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           <div className="flex-1 max-w-[1360px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
             {children}
           </div>
-          <PublicFooter />
+          {!firebaseUser && !isAuthPage && <PublicFooter />}
         </main>
       )}
 
@@ -447,15 +448,15 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       <nav
         aria-label="Mobile bottom navigation"
         className={`${
-          isChatOpenOnMobile ? 'hidden' : 'md:hidden'
-        } h-13 shrink-0 z-40 bg-white dark:bg-[#0A0A0D] border-t border-[#DDDDE3] dark:border-[#22222A] px-2 flex items-center justify-around`}
+          isChatOpenOnMobile || isAuthPage ? 'hidden' : 'md:hidden'
+        } h-13 shrink-0 z-40 border-t border-white/30 bg-white/65 px-2 shadow-[0_-8px_30px_rgba(20,20,35,0.10)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#0A0A0D]/65 dark:shadow-[0_-8px_30px_rgba(0,0,0,0.3)] flex items-center justify-around`}
       >
         <NavLink
           to="/"
           end
           className={({ isActive }) =>
-            `flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium px-2 py-1 ${
-              isActive ? 'text-[#E43136]' : 'text-[#6E6E77] dark:text-[#9E9EA8]'
+            `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-medium transition-colors ${
+              isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
@@ -465,8 +466,8 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         <NavLink
           to="/explore"
           className={({ isActive }) =>
-            `flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium px-2 py-1 ${
-              isActive ? 'text-[#E43136]' : 'text-[#6E6E77] dark:text-[#9E9EA8]'
+            `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-medium transition-colors ${
+              isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
@@ -476,8 +477,8 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         <NavLink
           to="/create"
           className={({ isActive }) =>
-            `flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold px-2 py-1 ${
-              isActive ? 'text-[#E43136]' : 'text-[#6E6E77] dark:text-[#9E9EA8]'
+            `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-semibold transition-colors ${
+              isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
@@ -487,8 +488,8 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         <NavLink
           to="/hub"
           className={({ isActive }) =>
-            `flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium px-2 py-1 ${
-              isActive ? 'text-[#E43136]' : 'text-[#6E6E77] dark:text-[#9E9EA8]'
+            `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-medium transition-colors ${
+              isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
@@ -506,8 +507,8 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         <NavLink
           to={currentUser ? `/profile/${currentUser.uid}` : '/auth'}
           className={({ isActive }) =>
-            `flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium px-2 py-1 ${
-              isActive ? 'text-[#E43136]' : 'text-[#6E6E77] dark:text-[#9E9EA8]'
+            `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-medium transition-colors ${
+              isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
@@ -564,6 +565,15 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         </div>
       )}
 
+      {!authInitialized && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#08080B]/55 p-4 backdrop-blur-md" role="status" aria-live="polite">
+          <div className="flex w-full max-w-xs flex-col items-center rounded-3xl border border-white/15 bg-[#17171D]/90 px-7 py-8 text-center text-white shadow-2xl backdrop-blur-2xl">
+            <span className="mb-4 h-8 w-8 animate-spin rounded-full border-[3px] border-[#E43136] border-t-transparent" aria-hidden="true" />
+            <p className="text-sm font-semibold">Verifying your account…</p>
+            <p className="mt-1 text-xs text-white/60">Checking your saved sign-in</p>
+          </div>
+        </div>
+      )}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
