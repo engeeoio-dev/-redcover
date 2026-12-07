@@ -491,7 +491,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
               </select>
               <button
                 type="submit"
-                disabled={!profile || !serverName.trim() || servers.filter((item) => item.ownerId === currentUser.uid).length >= 3 || busyAction === 'create'}
+                disabled={!serverName.trim() || servers.filter((item) => item.ownerId === currentUser.uid).length >= 3 || busyAction === 'create'}
                 className="inline-flex items-center gap-1 rounded-lg bg-[#E43136] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
               >
                 {busyAction === 'create' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
