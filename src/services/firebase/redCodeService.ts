@@ -96,10 +96,10 @@ export function detectRedCodeInText(text: string): string | null {
   }
 
   // Look for exact 6 uppercase letters (A-Z format)
-  const letterRegex = /(?<![A-Za-z0-9])([A-Z]{6})(?![A-Za-z0-9])/g;
+  const letterRegex = /(?<![A-Za-z0-9])([A-Z]{6})(?![A-Za-z0-9])/gi;
   const letterMatches = [...clean.matchAll(letterRegex)];
   if (letterMatches.length === 1) {
-    return letterMatches[0][1];
+    return letterMatches[0][1].toUpperCase();
   }
 
   // Fallback support for numeric 6-digit codes
@@ -118,5 +118,6 @@ export function detectRedCodeInText(text: string): string | null {
  */
 export function findBookByRedCode(code: string, books: Book[]): Book | undefined {
   if (!code || code.length !== 6) return undefined;
-  return books.find((b) => b.redCode === code);
+  const normalizedCode = code.toUpperCase();
+  return books.find((book) => book.redCode?.toUpperCase() === normalizedCode);
 }

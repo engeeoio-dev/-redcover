@@ -170,12 +170,6 @@ service cloud.firestore {
         'id', 'name', 'ownerId', 'memberIds', 'pendingInviteeIds', 'coAdminIds',
         'capacity', 'currentChapter', 'currentPage', 'remotePolicy', 'activeReaderIds',
         'createdAt', 'updatedAt'
-      ]) && data.keys().hasOnly([
-        'id', 'name', 'ownerId', 'memberIds', 'pendingInviteeIds', 'coAdminIds',
-        'capacity', 'lastMessage', 'lastMessageAt', 'currentBookId', 'currentBookCode',
-        'currentBookTitle', 'currentChapter', 'currentPage', 'remotePolicy',
-        'remoteHolderId', 'activeReaderIds', 'lastMembershipInviteId',
-        'createdAt', 'updatedAt'
       ])
         && isValidId(data.id)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
@@ -196,6 +190,16 @@ service cloud.firestore {
         && (!('currentBookCode' in data) || (data.currentBookCode is string && data.currentBookCode.size() <= 20))
         && (!('currentBookTitle' in data) || (data.currentBookTitle is string && data.currentBookTitle.size() <= 200))
         && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    function hasOnlyTogetherServerFields(data) {
+      return data.keys().hasOnly([
+        'id', 'name', 'ownerId', 'memberIds', 'pendingInviteeIds', 'coAdminIds',
+        'capacity', 'lastMessage', 'lastMessageAt', 'currentBookId', 'currentBookCode',
+        'currentBookTitle', 'currentChapter', 'currentPage', 'remotePolicy',
+        'remoteHolderId', 'activeReaderIds', 'lastMembershipInviteId',
+        'createdAt', 'updatedAt'
+      ]);
     }
 
     function isValidTogetherServerInvite(data) {
@@ -1226,6 +1230,7 @@ service cloud.firestore {
       allow create: if isVerified()
         && isValidId(serverId)
         && isValidTogetherServer(incoming())
+        && hasOnlyTogetherServerFields(incoming())
         && incoming().id == serverId
         && incoming().ownerId == request.auth.uid
         && incoming().memberIds == [request.auth.uid]

@@ -52,6 +52,7 @@ import {
   subscribeTogetherServerMessages,
   subscribeTogetherServerProfile,
   subscribeTogetherServers,
+  resolveTogetherServerKey,
   updateTogetherServerReadingPosition,
   updateTogetherServerSettings,
 } from '../../services/firebase/togetherServerService';
@@ -83,6 +84,13 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
     useState<TogetherServer['remotePolicy']>('admins');
   const [settingsRemoteHolder, setSettingsRemoteHolder] = useState('');
   const [messageText, setMessageText] = useState('');
+  const [keyPreview, setKeyPreview] = useState<{
+    key: string;
+    userId?: string;
+    requiresApprovalForAdds?: boolean;
+    loading: boolean;
+    error?: string;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [busyAction, setBusyAction] = useState('');
   const [copied, setCopied] = useState(false);
@@ -132,6 +140,49 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
   const lastKeyRotation = Date.parse(profile?.lastKeyRotatedAt || '');
   const nextKeyRotationAt = lastKeyRotation + 14 * 24 * 60 * 60 * 1000;
   const canRotateKey = !Number.isFinite(lastKeyRotation) || Date.now() >= nextKeyRotationAt;
+  const keyMatch = messageText.match(KEY_PATTERN)?.[0]?.toUpperCase() || '';
+  const keyPreviewUser = keyPreview?.userId
+    ? users.find((user) => user.uid === keyPreview.userId)
+    : undefined;
+  const redCode = keyMatch ? null : detectRedCodeInText(messageText);
+  const bookPreview = redCode ? findBookByRedCode(redCode, books) : undefined;
+  const mentionMatch = messageText.match(/(?:^|\s)@([a-zA-Z0-9_.-]*)$/);
+  const mentionQuery = mentionMatch?.[1] ?? null;
+  const mentionSuggestions = mentionQuery === null
+    ? []
+    : members
+        .filter((member) => member.uid !== currentUser.uid && member.username)
+        .filter((member) => member.username.toLowerCase().includes(mentionQuery.toLowerCase())
+          || member.displayName.toLowerCase().includes(mentionQuery.toLowerCase()))
+        .slice(0, 6);
+
+  useEffect(() => {
+    if (!keyMatch) {
+      setKeyPreview(null);
+      return;
+    }
+    let cancelled = false;
+    setKeyPreview({ key: keyMatch, loading: true });
+    const timeout = window.setTimeout(() => {
+      void resolveTogetherServerKey(keyMatch)
+        .then(({ userId, requiresApprovalForAdds }) => {
+          if (!cancelled) setKeyPreview({ key: keyMatch, userId, requiresApprovalForAdds, loading: false });
+        })
+        .catch((error) => {
+          if (!cancelled) {
+            setKeyPreview({
+              key: keyMatch,
+              loading: false,
+              error: error instanceof Error ? error.message : 'Could not look up this key.',
+            });
+          }
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [keyMatch]);
 
   useEffect(() => {
     const unsubscribe = subscribeTogetherServers(currentUser.uid, (nextServers) => {
@@ -273,33 +324,24 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
     event.preventDefault();
     if (!server || !messageText.trim() || busyAction) return;
     const outgoingText = messageText.trim();
-    const keyMatch = outgoingText.match(KEY_PATTERN);
+    if (keyMatch) {
+      addToast('Review the matched user above and tap Invite to add them.', 'info');
+      return;
+    }
+    if (bookPreview) {
+      addToast('Review the book above and tap Open for this server.', 'info');
+      return;
+    }
     setBusyAction('send');
     try {
-      if (keyMatch && outgoingText.length <= 180) {
-        const result = await addMemberByTogetherKey(server.id, currentUser, keyMatch[0]);
-        addToast(
-          result.outcome === 'added' ? 'Reader added to this server.' : 'Add request sent for approval.',
-          'success'
-        );
-      } else {
-        const code = detectRedCodeInText(outgoingText);
-        const book = code ? findBookByRedCode(code, books) : undefined;
-        const mentionIds = members
-          .filter((member) => member.uid !== currentUser.uid && member.username)
-          .filter((member) => outgoingText.toLowerCase().includes(`@${member.username.toLowerCase()}`))
-          .map((member) => member.uid);
-        await sendTogetherServerMessage(server.id, currentUser, outgoingText, mentionIds);
-        if (book && canControlRemote) {
-          try {
-            await setTogetherServerBook(server.id, { id: book.id, redCode: code!, title: book.title }, currentUser.uid);
-            setShowReader(true);
-          } catch (error) {
-            console.error('Could not open the shared book:', error);
-            addToast(error instanceof Error ? error.message : 'Could not open this book for the server.', 'error');
-          }
-        }
-      }
+      const mentionedUsernames = new Set(
+        Array.from(outgoingText.matchAll(/(?:^|\s)@([a-zA-Z0-9_.-]+)/g), (match) => match[1].toLowerCase())
+      );
+      const mentionIds = members
+        .filter((member) => member.uid !== currentUser.uid && member.username)
+        .filter((member) => mentionedUsernames.has(member.username.toLowerCase()))
+        .map((member) => member.uid);
+      await sendTogetherServerMessage(server.id, currentUser, outgoingText, mentionIds);
       setMessageText('');
     } catch (error) {
       console.error('Together Server message failed:', error);
@@ -310,9 +352,53 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
     }
   };
 
+  const handleInviteKeyPreview = async () => {
+    if (!server || !keyPreview?.userId || !canManage || busyAction) return;
+    setBusyAction('invite');
+    try {
+      const result = await addMemberByTogetherKey(server.id, currentUser, keyPreview.key);
+      addToast(
+        result.outcome === 'added' ? 'Reader added to this server.' : 'Add request sent for approval.',
+        'success'
+      );
+      setMessageText('');
+    } catch (error) {
+      console.error('Together Server invite failed:', error);
+      addToast(error instanceof Error ? error.message : 'Could not invite this user.', 'error');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleOpenBookPreview = async () => {
+    if (!server || !bookPreview || !canControlRemote || busyAction) return;
+    setBusyAction('open-book');
+    try {
+      await setTogetherServerBook(
+        server.id,
+        { id: bookPreview.id, redCode: bookPreview.redCode || redCode || '', title: bookPreview.title },
+        currentUser.uid
+      );
+      setShowReader(true);
+      setMessageText('');
+      addToast(`Opened "${bookPreview.title}" for this server.`, 'success');
+    } catch (error) {
+      console.error('Could not open the shared book:', error);
+      addToast(error instanceof Error ? error.message : 'Could not open this book for the server.', 'error');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
   const handleMention = (member: UserProfile) => {
-    setMessageText((text) => `${text}${text && !text.endsWith(' ') ? ' ' : ''}@${member.username} `);
-    setMembersOpen(false);
+    setMessageText((text) => {
+      const match = text.match(/(^|\s)@[a-zA-Z0-9_.-]*$/);
+      if (!match || match.index === undefined) {
+        return `${text}${text && !text.endsWith(' ') ? ' ' : ''}@${member.username} `;
+      }
+      const replacementStart = match.index + match[1].length;
+      return `${text.slice(0, replacementStart)}@${member.username} `;
+    });
     messageInputRef.current?.focus();
   };
 
@@ -698,7 +784,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
                     <div className="mx-auto max-w-xs py-10 text-center">
                       <MessageSquare className="mx-auto h-7 w-7 text-[#E43136]" />
                       <p className="mt-2 text-xs font-semibold text-[#202020] dark:text-white">Server chat</p>
-                      <p className="mt-1 text-[11px] text-[#777782]">Paste a member’s personal RC key to add them. Tap a member above to tag them.</p>
+                      <p className="mt-1 text-[11px] text-[#777782]">Type a message, paste a personal key to find a reader, enter a book code, or type @ to tag a server member.</p>
                     </div>
                   ) : messages.map((message) => {
                     const isMine = message.senderId === currentUser.uid;
@@ -716,6 +802,86 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
                   })}
                   <div ref={messageEndRef} />
                 </div>
+                {keyPreview && (
+                  <div className="mx-2 mb-2 flex items-center gap-2 rounded-xl border border-[#E5E5EB] bg-white p-2.5 shadow-sm dark:border-[#33333E] dark:bg-[#1C1C24]">
+                    {keyPreview.loading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin text-[#E43136]" />
+                        <p className="min-w-0 flex-1 text-xs text-[#777782]">Looking up this personal key…</p>
+                      </>
+                    ) : keyPreview.error ? (
+                      <>
+                        <span className="min-w-0 flex-1 text-xs text-red-600">{keyPreview.error}</span>
+                        <button type="button" onClick={() => setMessageText('')} className="rounded-lg p-1 text-[#777782]" aria-label="Clear key"><X className="h-4 w-4" /></button>
+                      </>
+                    ) : (
+                      <>
+                        {keyPreviewUser && <UserAvatar user={keyPreviewUser} size="sm" />}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-[#202020] dark:text-white">
+                            {keyPreviewUser?.displayName || 'Redcover user'}
+                            {keyPreviewUser?.username && <span className="ml-1 font-normal text-[#777782]">@{keyPreviewUser.username}</span>}
+                          </p>
+                          <p className="text-[10px] text-[#777782]">
+                            {server.memberIds.includes(keyPreview.userId || '')
+                              ? 'Already a member'
+                              : server.pendingInviteeIds.includes(keyPreview.userId || '')
+                                ? 'Invite already pending'
+                                : keyPreview.requiresApprovalForAdds
+                                  ? 'They will need to approve your request.'
+                                  : 'They allow direct server additions.'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleInviteKeyPreview()}
+                          disabled={!canManage || !keyPreview.userId || server.memberIds.includes(keyPreview.userId) || server.pendingInviteeIds.includes(keyPreview.userId) || busyAction === 'invite'}
+                          className="shrink-0 rounded-lg bg-[#E43136] px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"
+                        >
+                          {busyAction === 'invite' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : keyPreview.requiresApprovalForAdds ? 'Send request' : 'Add to server'}
+                        </button>
+                        <button type="button" onClick={() => setMessageText('')} className="rounded-lg p-1 text-[#777782]" aria-label="Clear key"><X className="h-4 w-4" /></button>
+                      </>
+                    )}
+                  </div>
+                )}
+                {bookPreview && (
+                  <div className="mx-2 mb-2 flex items-center gap-2 rounded-xl border border-[#E5E5EB] bg-white p-2.5 shadow-sm dark:border-[#33333E] dark:bg-[#1C1C24]">
+                    <img src={bookPreview.coverURL} alt="" className="h-12 w-9 shrink-0 rounded object-cover" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-[#202020] dark:text-white">{bookPreview.title}</p>
+                      <p className="truncate text-[10px] text-[#777782]">{bookPreview.authorName} · {bookPreview.redCode || redCode}</p>
+                      {!canControlRemote && <p className="text-[10px] text-amber-600">You don’t have the reading remote.</p>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenBookPreview()}
+                      disabled={!canControlRemote || busyAction === 'open-book'}
+                      className="shrink-0 rounded-lg bg-[#E43136] px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"
+                    >
+                      {busyAction === 'open-book' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Open for server'}
+                    </button>
+                    <button type="button" onClick={() => setMessageText('')} className="rounded-lg p-1 text-[#777782]" aria-label="Clear book code"><X className="h-4 w-4" /></button>
+                  </div>
+                )}
+                {mentionQuery !== null && (
+                  <div className="mx-2 mb-2 max-h-52 overflow-y-auto rounded-xl border border-[#E5E5EB] bg-white p-1.5 shadow-lg dark:border-[#33333E] dark:bg-[#1C1C24]">
+                    {mentionSuggestions.length ? mentionSuggestions.map((member) => (
+                      <button
+                        key={member.uid}
+                        type="button"
+                        onClick={() => handleMention(member)}
+                        className="flex w-full items-center gap-2 rounded-lg p-2 text-left hover:bg-[#F7F7F9] dark:hover:bg-[#262630]"
+                      >
+                        <UserAvatar user={member} size="sm" />
+                        <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#202020] dark:text-white">{member.displayName}</span>
+                        <span className="truncate text-[10px] text-[#777782]">@{member.username}</span>
+                      </button>
+                    )) : (
+                      <p className="px-2 py-3 text-center text-[11px] text-[#777782]">No matching server members.</p>
+                    )}
+                  </div>
+                )}
                 <form onSubmit={(event) => void handleSend(event)} className="shrink-0 border-t border-[#E5E5EB] dark:border-[#2C2C35] p-2 flex items-end gap-2">
                     <textarea
                       ref={messageInputRef}
@@ -723,7 +889,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
                       onChange={(event) => setMessageText(event.target.value)}
                       maxLength={2000}
                       rows={1}
-                      placeholder="Message, @tag, 6-digit book code, or paste RC key…"
+                      placeholder="Message, @mention, book code, or personal key…"
                       className="max-h-24 min-w-0 flex-1 resize-none rounded-xl border border-[#DDDDE3] bg-[#F7F7F9] px-3 py-2 text-xs outline-none focus:border-[#E43136] dark:border-[#33333E] dark:bg-[#1C1C24]"
                     />
                     <button

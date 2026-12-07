@@ -31,6 +31,16 @@ const KEY_COLLECTION = 'togetherServerKeys';
 const SERVER_COLLECTION = 'togetherServers';
 const INVITE_COLLECTION = 'togetherServerInvites';
 
+export async function resolveTogetherServerKey(rawKey: string): Promise<{ userId: string; requiresApprovalForAdds: boolean }> {
+  const keyMatch = rawKey.match(/RC-[A-Z0-9][A-Z0-9_-]{1,23}-[A-Z0-9]{6}|RC-[A-Z0-9]{8}/i);
+  if (!keyMatch) throw new Error('Enter a complete personal server key.');
+  const snapshot = await getDoc(doc(db, KEY_COLLECTION, keyMatch[0].toUpperCase()));
+  if (!snapshot.exists()) throw new Error('No user was found for this server key.');
+  const userId = String(snapshot.data().userId || '');
+  if (!userId) throw new Error('This server key is not linked to a user.');
+  return { userId, requiresApprovalForAdds: snapshot.data().requireApprovalForAdds === true };
+}
+
 function randomKey(seed = ''): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   const bytes = new Uint8Array(6);
