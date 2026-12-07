@@ -1217,7 +1217,12 @@ service cloud.firestore {
     }
 
     match /togetherServers/{serverId} {
-      allow get, list: if isTogetherServerMember(serverId);
+      allow get: if isTogetherServerMember(serverId);
+      // Keep list queries provable: the client queries memberIds array-contains
+      // request.auth.uid, so authorize from the candidate document itself.
+      allow list: if isVerified()
+        && resource.data.memberIds is list
+        && resource.data.memberIds.hasAny([request.auth.uid]);
       allow create: if isVerified()
         && isValidId(serverId)
         && isValidTogetherServer(incoming())

@@ -103,13 +103,68 @@ export function subscribeTogetherServers(
   uid: string,
   onUpdate: (servers: TogetherServer[]) => void
 ): () => void {
-  const q = query(collection(db, SERVER_COLLECTION), where('memberIds', 'array-contains', uid));
-  return onSnapshot(q, (snapshot) => {
-    onUpdate(snapshot.docs.map((serverDoc) => mapServer(serverDoc.id, serverDoc.data())));
-  }, (error) => {
-    console.error('Together Servers subscription failed:', error);
-    onUpdate([]);
+  let memberServers: TogetherServer[] = [];
+  const ownedServers = new Map<string, TogetherServer>();
+  const ownedServerUnsubscribers = new Map<string, () => void>();
+
+  const emitMergedServers = () => {
+    const merged = new Map<string, TogetherServer>();
+    memberServers.forEach((server) => merged.set(server.id, server));
+    ownedServers.forEach((server, id) => merged.set(id, server));
+    onUpdate(Array.from(merged.values()));
+  };
+
+  // Keep owned servers visible even if Firestore rejects the collection list
+  // query. Owners can read their own profile and member server documents by ID.
+  const unsubscribeProfile = subscribeTogetherServerProfile(uid, (profile) => {
+    const ownedIds = new Set(profile?.ownedServerIds || []);
+    ownedServerUnsubscribers.forEach((unsubscribe, id) => {
+      if (ownedIds.has(id)) return;
+      unsubscribe();
+      ownedServerUnsubscribers.delete(id);
+      ownedServers.delete(id);
+    });
+
+    ownedIds.forEach((serverId) => {
+      if (ownedServerUnsubscribers.has(serverId)) return;
+      const unsubscribe = onSnapshot(
+        doc(db, SERVER_COLLECTION, serverId),
+        (snapshot) => {
+          if (snapshot.exists() && snapshot.data().memberIds?.includes(uid)) {
+            ownedServers.set(serverId, mapServer(serverId, snapshot.data()));
+          } else {
+            ownedServers.delete(serverId);
+          }
+          emitMergedServers();
+        },
+        (error) => {
+          console.warn(`Could not read owned Together Server ${serverId}:`, error);
+          ownedServers.delete(serverId);
+          emitMergedServers();
+        }
+      );
+      ownedServerUnsubscribers.set(serverId, unsubscribe);
+    });
+    emitMergedServers();
   });
+
+  const q = query(collection(db, SERVER_COLLECTION), where('memberIds', 'array-contains', uid));
+  const unsubscribeMemberQuery = onSnapshot(q, (snapshot) => {
+    memberServers = snapshot.docs.map((serverDoc) => mapServer(serverDoc.id, serverDoc.data()));
+    emitMergedServers();
+  }, (error) => {
+    // Don't erase owned servers when the broader membership query is denied.
+    console.error('Together Servers membership query failed; retaining owned servers:', error);
+    memberServers = [];
+    emitMergedServers();
+  });
+
+  return () => {
+    unsubscribeMemberQuery();
+    unsubscribeProfile();
+    ownedServerUnsubscribers.forEach((unsubscribe) => unsubscribe());
+    ownedServerUnsubscribers.clear();
+  };
 }
 
 export function subscribeTogetherServerProfile(
