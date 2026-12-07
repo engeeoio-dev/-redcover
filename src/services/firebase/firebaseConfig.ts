@@ -4,41 +4,9 @@ import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getDatabase } from 'firebase/database';
 import { getFunctions } from 'firebase/functions';
-import { CustomProvider, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import firebaseConfig from '../../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-
-if (import.meta.env.DEV) {
-  (globalThis as typeof globalThis & { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
-}
-
-// Register reCAPTCHA Enterprise in Firebase App Check and set this public site
-// key in the hosting environment. Enforcement is enabled on Firebase services
-// after the production domain has been registered in the Firebase Console.
-const appCheckSiteKey = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY?.trim();
-const appCheckProvider = import.meta.env.DEV
-  ? new CustomProvider({
-      getToken: async () => {
-        throw new Error('Local Firebase App Check debug mode was not initialized.');
-      },
-    })
-  : appCheckSiteKey
-    ? new ReCaptchaEnterpriseProvider(appCheckSiteKey)
-    : null;
-export const appCheck = appCheckProvider
-  ? initializeAppCheck(app, {
-      provider: appCheckProvider,
-      isTokenAutoRefreshEnabled: true,
-    })
-  : null;
-
-if (!appCheckSiteKey && import.meta.env.PROD) {
-  console.error('Firebase App Check is not configured. Set VITE_RECAPTCHA_ENTERPRISE_SITE_KEY before production deployment.');
-}
-if (import.meta.env.DEV) {
-  console.info('Firebase App Check debug mode is enabled. Register the debug token shown here in Firebase Console > App Check.');
-}
 
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const defaultDb = getFirestore(app);

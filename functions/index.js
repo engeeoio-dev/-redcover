@@ -10,7 +10,7 @@ const { beforeUserCreated } = require('firebase-functions/v2/identity');
 const { setGlobalOptions } = require('firebase-functions/v2');
 
 initializeApp();
-setGlobalOptions({ region: 'us-central1', maxInstances: 10, enforceAppCheck: true });
+setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || 'red-cover';
 const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'ai-studio-redcover-ec164fd1-8554-4ddc-a224-0e1a0561d823';
@@ -322,7 +322,7 @@ exports.hqGetOverview = onCall({ region: 'us-central1' }, async (request) => {
   checked.storage = storageHealth;
   checked.realtimeDatabase = rtdbHealth;
   checked.functions = serviceHealth('healthy', 'This authenticated health-check function responded.');
-  checked.appCheck = serviceHealth('healthy', 'This callable request passed App Check verification. Firestore, Storage and Realtime Database enforcement still depends on Firebase Console settings.');
+  checked.appCheck = serviceHealth('unknown', 'App Check enforcement is disabled for Cloud Functions. Authentication and function-level permissions remain enforced.');
   const scheduled = await db.collection('hqHealthChecks').doc('current').get().catch(() => null);
   checked.scheduledChecks = scheduled?.exists
     ? serviceHealth('healthy', `Last scheduled probes completed at ${scheduled.get('checkedAt')?.toDate?.().toISOString() || 'unknown time'}.`)
