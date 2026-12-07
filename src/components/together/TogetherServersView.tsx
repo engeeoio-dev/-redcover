@@ -59,7 +59,19 @@ import {
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 
 const CAPACITIES: TogetherServerCapacity[] = [2, 4, 10];
-const KEY_PATTERN = /RC-[A-Z0-9][A-Z0-9_-]{1,23}-[A-Z0-9]{6}|RC-[A-Z0-9]{8}/i;
+const KEY_CANDIDATE_PATTERN = /^RC-[A-Z0-9_-]*$/i;
+
+function getActionErrorMessage(error: unknown, fallback: string): string {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'permission-denied'
+  ) {
+    return `Firebase permission denied this request. Check your verified account and Together Server permissions.`;
+  }
+  return error instanceof Error ? error.message : fallback;
+}
 
 interface TogetherServersViewProps {
   currentUser: UserProfile;
@@ -87,6 +99,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
   const [keyPreview, setKeyPreview] = useState<{
     key: string;
     userId?: string;
+    user?: Pick<UserProfile, 'uid' | 'username' | 'displayName' | 'photoURL'>;
     requiresApprovalForAdds?: boolean;
     loading: boolean;
     error?: string;
@@ -140,12 +153,16 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
   const lastKeyRotation = Date.parse(profile?.lastKeyRotatedAt || '');
   const nextKeyRotationAt = lastKeyRotation + 14 * 24 * 60 * 60 * 1000;
   const canRotateKey = !Number.isFinite(lastKeyRotation) || Date.now() >= nextKeyRotationAt;
-  const keyMatch = messageText.match(KEY_PATTERN)?.[0]?.toUpperCase() || '';
+  const keyInput = messageText.trim();
+  const keyMatch = KEY_CANDIDATE_PATTERN.test(keyInput) ? keyInput.toUpperCase() : '';
   const keyPreviewUser = keyPreview?.userId
-    ? users.find((user) => user.uid === keyPreview.userId)
+    ? keyPreview.user || users.find((user) => user.uid === keyPreview.userId)
     : undefined;
-  const redCode = keyMatch ? null : detectRedCodeInText(messageText);
+  const redCode = !keyMatch && /^(?:[a-z]{6}|\d{6})$/i.test(keyInput)
+    ? detectRedCodeInText(keyInput)
+    : null;
   const bookPreview = redCode ? findBookByRedCode(redCode, books) : undefined;
+  const serverFull = Boolean(server && server.memberIds.length >= server.capacity);
   const mentionMatch = messageText.match(/(?:^|\s)@([a-zA-Z0-9_.-]*)$/);
   const mentionQuery = mentionMatch?.[1] ?? null;
   const mentionSuggestions = mentionQuery === null
@@ -165,15 +182,15 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
     setKeyPreview({ key: keyMatch, loading: true });
     const timeout = window.setTimeout(() => {
       void resolveTogetherServerKey(keyMatch)
-        .then(({ userId, requiresApprovalForAdds }) => {
-          if (!cancelled) setKeyPreview({ key: keyMatch, userId, requiresApprovalForAdds, loading: false });
+        .then(({ userId, requiresApprovalForAdds, user }) => {
+          if (!cancelled) setKeyPreview({ key: keyMatch, userId, user, requiresApprovalForAdds, loading: false });
         })
         .catch((error) => {
           if (!cancelled) {
             setKeyPreview({
               key: keyMatch,
               loading: false,
-              error: error instanceof Error ? error.message : 'Could not look up this key.',
+              error: getActionErrorMessage(error, 'Could not look up this key.'),
             });
           }
         });
@@ -325,7 +342,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
     if (!server || !messageText.trim() || busyAction) return;
     const outgoingText = messageText.trim();
     if (keyMatch) {
-      addToast('Review the matched user above and tap Invite to add them.', 'info');
+      addToast('Review the personal key above and use its action button.', 'info');
       return;
     }
     if (bookPreview) {
@@ -343,9 +360,10 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
         .map((member) => member.uid);
       await sendTogetherServerMessage(server.id, currentUser, outgoingText, mentionIds);
       setMessageText('');
+      addToast('Message sent.', 'success');
     } catch (error) {
       console.error('Together Server message failed:', error);
-      addToast(error instanceof Error ? error.message : 'Could not send this message.', 'error');
+      addToast(getActionErrorMessage(error, 'Could not send this message.'), 'error');
       setMessageText(outgoingText);
     } finally {
       setBusyAction('');
@@ -364,7 +382,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
       setMessageText('');
     } catch (error) {
       console.error('Together Server invite failed:', error);
-      addToast(error instanceof Error ? error.message : 'Could not invite this user.', 'error');
+      addToast(getActionErrorMessage(error, 'Could not invite this user.'), 'error');
     } finally {
       setBusyAction('');
     }
@@ -384,7 +402,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
       addToast(`Opened "${bookPreview.title}" for this server.`, 'success');
     } catch (error) {
       console.error('Could not open the shared book:', error);
-      addToast(error instanceof Error ? error.message : 'Could not open this book for the server.', 'error');
+      addToast(getActionErrorMessage(error, 'Could not open this book for the server.'), 'error');
     } finally {
       setBusyAction('');
     }
@@ -827,6 +845,8 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
                               ? 'Already a member'
                               : server.pendingInviteeIds.includes(keyPreview.userId || '')
                                 ? 'Invite already pending'
+                                : serverFull
+                                  ? 'This server is full.'
                                 : keyPreview.requiresApprovalForAdds
                                   ? 'They will need to approve your request.'
                                   : 'They allow direct server additions.'}
@@ -835,7 +855,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
                         <button
                           type="button"
                           onClick={() => void handleInviteKeyPreview()}
-                          disabled={!canManage || !keyPreview.userId || server.memberIds.includes(keyPreview.userId) || server.pendingInviteeIds.includes(keyPreview.userId) || busyAction === 'invite'}
+                          disabled={!canManage || !keyPreview.userId || serverFull || server.memberIds.includes(keyPreview.userId) || server.pendingInviteeIds.includes(keyPreview.userId) || busyAction === 'invite'}
                           className="shrink-0 rounded-lg bg-[#E43136] px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"
                         >
                           {busyAction === 'invite' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : keyPreview.requiresApprovalForAdds ? 'Send request' : 'Add to server'}

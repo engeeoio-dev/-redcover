@@ -202,6 +202,55 @@ service cloud.firestore {
       ]);
     }
 
+    function isValidTogetherServerUpdate(data) {
+      let changed = data.diff(existing()).affectedKeys();
+      let capacity = ('capacity' in data) ? data.capacity : 2;
+      return data.keys().hasAll(['id', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.id == existing().id && isValidId(data.id)
+        && data.ownerId == existing().ownerId && isValidId(data.ownerId)
+        && data.createdAt == existing().createdAt
+        && data.updatedAt == request.time
+        && (!changed.hasAny(['name'])
+          || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60))
+        && (!changed.hasAny(['capacity'])
+          || (data.capacity in [2, 4, 10] && data.memberIds.size() <= data.capacity))
+        && (!changed.hasAny(['memberIds'])
+          || (data.memberIds is list && data.memberIds.size() >= 1
+            && data.memberIds.size() <= capacity && data.memberIds.hasAny([data.ownerId])))
+        && (!changed.hasAny(['pendingInviteeIds']) || data.pendingInviteeIds is list)
+        && (!changed.hasAny(['coAdminIds'])
+          || (data.coAdminIds is list && data.memberIds is list
+            && data.coAdminIds.hasOnly(data.memberIds) && !data.coAdminIds.hasAny([data.ownerId])))
+        && (!changed.hasAny(['remotePolicy'])
+          || data.remotePolicy in ['all', 'admins', 'assigned'])
+        && (!changed.hasAny(['remoteHolderId'])
+          || (data.remoteHolderId is string
+            && (data.remoteHolderId == ''
+              || (data.memberIds is list && data.memberIds.hasAny([data.remoteHolderId])))))
+        && (!changed.hasAny(['currentChapter'])
+          || (data.currentChapter is int && data.currentChapter >= 1))
+        && (!changed.hasAny(['currentPage'])
+          || (data.currentPage is int && data.currentPage >= 1))
+        && (!changed.hasAny(['activeReaderIds'])
+          || (data.activeReaderIds is list && data.memberIds is list
+            && data.activeReaderIds.hasOnly(data.memberIds)))
+        && (!changed.hasAny(['currentBookId'])
+          || !('currentBookId' in data) || isValidId(data.currentBookId))
+        && (!changed.hasAny(['currentBookCode'])
+          || !('currentBookCode' in data)
+          || (data.currentBookCode is string && data.currentBookCode.size() <= 20))
+        && (!changed.hasAny(['currentBookTitle'])
+          || !('currentBookTitle' in data)
+          || (data.currentBookTitle is string && data.currentBookTitle.size() <= 200))
+        && (!changed.hasAny(['lastMembershipInviteId'])
+          || !('lastMembershipInviteId' in data) || isValidId(data.lastMembershipInviteId))
+        && (!changed.hasAny(['lastMessage'])
+          || !('lastMessage' in data)
+          || (data.lastMessage is string && data.lastMessage.size() <= 120))
+        && (!changed.hasAny(['lastMessageAt'])
+          || !('lastMessageAt' in data) || data.lastMessageAt is timestamp);
+    }
+
     function isValidTogetherServerInvite(data) {
       return data.keys().hasAll([
         'id', 'serverId', 'serverName', 'inviterId', 'inviterName',
@@ -1241,11 +1290,7 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid)).data.ownedServerIds.hasAny([serverId])
         && getAfter(/databases/$(database)/documents/togetherServerProfiles/$(request.auth.uid)).data.ownedServerIds.size() <= 3;
       allow update: if isVerified()
-        && isValidTogetherServer(incoming())
-        && incoming().id == existing().id
-        && incoming().ownerId == existing().ownerId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
+        && isValidTogetherServerUpdate(incoming())
         && (
           (
             isTogetherServerAdmin(serverId)

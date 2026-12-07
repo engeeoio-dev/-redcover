@@ -30,15 +30,34 @@ const PROFILE_COLLECTION = 'togetherServerProfiles';
 const KEY_COLLECTION = 'togetherServerKeys';
 const SERVER_COLLECTION = 'togetherServers';
 const INVITE_COLLECTION = 'togetherServerInvites';
+const PERSONAL_KEY_PATTERN = /^RC-(?:[A-Z0-9][A-Z0-9_-]{1,23}-[A-Z0-9]{6}|[A-Z0-9]{8})$/i;
 
-export async function resolveTogetherServerKey(rawKey: string): Promise<{ userId: string; requiresApprovalForAdds: boolean }> {
-  const keyMatch = rawKey.match(/RC-[A-Z0-9][A-Z0-9_-]{1,23}-[A-Z0-9]{6}|RC-[A-Z0-9]{8}/i);
+export async function resolveTogetherServerKey(
+  rawKey: string
+): Promise<{
+  userId: string;
+  requiresApprovalForAdds: boolean;
+  user: Pick<UserProfile, 'uid' | 'username' | 'displayName' | 'photoURL'>;
+}> {
+  const keyMatch = rawKey.trim().match(PERSONAL_KEY_PATTERN);
   if (!keyMatch) throw new Error('Enter a complete personal server key.');
   const snapshot = await getDoc(doc(db, KEY_COLLECTION, keyMatch[0].toUpperCase()));
   if (!snapshot.exists()) throw new Error('No user was found for this server key.');
   const userId = String(snapshot.data().userId || '');
   if (!userId) throw new Error('This server key is not linked to a user.');
-  return { userId, requiresApprovalForAdds: snapshot.data().requireApprovalForAdds === true };
+  const userSnapshot = await getDoc(doc(db, 'users', userId));
+  if (!userSnapshot.exists()) throw new Error('The user profile for this server key could not be found.');
+  const userData = userSnapshot.data();
+  return {
+    userId,
+    requiresApprovalForAdds: snapshot.data().requireApprovalForAdds === true,
+    user: {
+      uid: userId,
+      username: String(userData.username || ''),
+      displayName: String(userData.displayName || 'Redcover user'),
+      photoURL: String(userData.photoURL || ''),
+    },
+  };
 }
 
 function randomKey(seed = ''): string {
@@ -418,7 +437,7 @@ export async function addMemberByTogetherKey(
   actor: UserProfile,
   rawKey: string
 ): Promise<{ outcome: 'added' | 'requested'; userId: string }> {
-  const keyMatch = rawKey.match(/RC-[A-Z0-9][A-Z0-9_-]{1,23}-[A-Z0-9]{6}|RC-[A-Z0-9]{8}/i);
+  const keyMatch = rawKey.trim().match(PERSONAL_KEY_PATTERN);
   if (!keyMatch) throw new Error('That does not look like a Together Server key.');
   const inviteKey = keyMatch[0].toUpperCase();
   const inviteRef = doc(db, INVITE_COLLECTION, `tsinv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
