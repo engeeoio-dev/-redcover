@@ -4,7 +4,7 @@ import { BookOpen, ChevronRight, Users, X } from 'lucide-react';
 import { Book, UserProfile } from '../../models/types';
 import { UserAvatar } from './UIPrimitives';
 
-export type ProfileConnectionKind = 'followers' | 'following' | 'friends' | 'books';
+export type ProfileConnectionKind = 'followers' | 'following' | 'friends' | 'mutual' | 'books';
 
 interface ProfileConnectionsModalProps {
   kind: ProfileConnectionKind;
@@ -18,6 +18,7 @@ const TITLES: Record<ProfileConnectionKind, string> = {
   followers: 'Followers',
   following: 'Following',
   friends: 'Friends',
+  mutual: 'Followed by your friends',
   books: 'Published books',
 };
 

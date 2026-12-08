@@ -19,10 +19,12 @@ import {
   EyeOff,
   Pencil,
   Ban,
+  X,
 } from 'lucide-react';
 import { Book, PostComment, SocialPost, SocialPostType, UserProfile } from '../../models/types';
 import { useRedcover } from '../../contexts/RedcoverContext';
 import { BookCover, UserAvatar } from '../common/UIPrimitives';
+import { MutualFollowersPreview } from '../common/MutualFollowersPreview';
 import { CommentThread, LikedByBar } from './CommentThread';
 
 export interface UnifiedFeedItem {
@@ -73,6 +75,7 @@ export const SocialFeedCard: React.FC<{
     users,
     books,
     follows,
+    friendships,
     savedBooks,
     likedBooks,
     postLikes,
@@ -112,6 +115,20 @@ export const SocialFeedCard: React.FC<{
       incrementPostView(cleanPostKey);
     }
   }, [cleanPostKey, incrementPostView]);
+
+  useEffect(() => {
+    if (!showAllComments) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowAllComments(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showAllComments]);
 
   // Always resolve the freshest book record from `books` so coverURL & fileURL are up to date
   const liveBookFromCatalog: Book | null =
@@ -175,6 +192,23 @@ export const SocialFeedCard: React.FC<{
         (f) => f.followerId === firebaseUser.uid && f.followingId === item.authorId
       )
   );
+  const viewerFriendIds = new Set(
+    friendships
+      .filter(
+        (friendship) =>
+          friendship.status === 'accepted' &&
+          (friendship.requesterId === firebaseUser?.uid || friendship.receiverId === firebaseUser?.uid)
+      )
+      .map((friendship) =>
+        friendship.requesterId === firebaseUser?.uid ? friendship.receiverId : friendship.requesterId
+      )
+  );
+  const authorFollowerIds = new Set(
+    follows.filter((follow) => follow.followingId === item.authorId).map((follow) => follow.followerId)
+  );
+  const mutualFollowers = firebaseUser && firebaseUser.uid !== item.authorId
+    ? users.filter((user) => viewerFriendIds.has(user.uid) && authorFollowerIds.has(user.uid))
+    : [];
 
   const bookDisplayData = liveBookFromCatalog
     ? {
@@ -370,6 +404,7 @@ export const SocialFeedCard: React.FC<{
                 </span>
               )}
             </div>
+            <MutualFollowersPreview targetName={item.authorName} people={mutualFollowers} />
           </div>
         </div>
 
@@ -926,9 +961,9 @@ export const SocialFeedCard: React.FC<{
 
           <button
             type="button"
-            onClick={() => setShowAllComments((prev) => !prev)}
+            onClick={() => setShowAllComments(true)}
             className={`py-1 px-2.5 sm:py-1.5 sm:px-3 rounded-lg sm:rounded-xl inline-flex items-center gap-1 sm:gap-1.5 font-semibold transition-colors cursor-pointer ${
-              showAllComments || effectiveCommentsCount > 0
+              effectiveCommentsCount > 0
                 ? 'text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136] hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26]'
                 : 'hover:text-[#202020] dark:hover:text-white hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26]'
             }`}
@@ -983,16 +1018,55 @@ export const SocialFeedCard: React.FC<{
         bookForSync={item.activityType === 'story_publication' ? liveBookFromCatalog : null}
       />
 
-      <CommentThread
-        postId={item.id}
-        postAuthorId={item.authorId}
-        postAuthorName={item.authorName}
-        backingPost={item.backingPost}
-        targetTitle={bookDisplayData?.title || item.text.slice(0, 60)}
-        postLink={postTargetLink}
-        expanded={showAllComments}
-        onToggleExpand={setShowAllComments}
-      />
+      {showAllComments && (
+        <div
+          className="fixed inset-0 z-[90] flex items-end justify-center bg-black/65 backdrop-blur-sm sm:items-center sm:p-5"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowAllComments(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`post-comments-title-${cleanPostKey}`}
+            className="flex h-[min(88dvh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#DDDDE3] bg-white shadow-2xl dark:border-[#30303A] dark:bg-[#16161A] sm:h-[min(82dvh,780px)] sm:rounded-3xl"
+          >
+            <header className="flex shrink-0 items-center gap-3 border-b border-[#ECECF0] px-4 py-3.5 dark:border-[#2C2C35] sm:px-5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E43136]/10 text-[#E43136]">
+                <MessageCircle className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 id={`post-comments-title-${cleanPostKey}`} className="text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">Comments</h2>
+                <p className="truncate text-[11px] text-[#777780] dark:text-[#A4A4AE]">
+                  {effectiveCommentsCount.toLocaleString()} {effectiveCommentsCount === 1 ? 'comment' : 'comments'} · {item.authorName}&apos;s post
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAllComments(false)}
+                aria-label="Close comments"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#777780] transition hover:bg-[#F1F1F4] hover:text-[#E43136] dark:hover:bg-[#25252D]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5">
+              <CommentThread
+                postId={item.id}
+                postAuthorId={item.authorId}
+                postAuthorName={item.authorName}
+                backingPost={item.backingPost}
+                targetTitle={bookDisplayData?.title || item.text.slice(0, 60)}
+                postLink={postTargetLink}
+                expanded
+                onToggleExpand={(expanded) => {
+                  if (!expanded) setShowAllComments(false);
+                }}
+              />
+            </div>
+          </section>
+        </div>
+      )}
     </article>
   );
 };

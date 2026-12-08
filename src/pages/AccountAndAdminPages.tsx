@@ -30,6 +30,7 @@ import { uploadFileToRedcoverStorage } from '../services/firebase/storageService
 import { ImageCropModal } from '../components/common/ImageCropModal';
 import { BookCard, BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
 import { ProfileConnectionKind, ProfileConnectionsModal } from '../components/common/ProfileConnectionsModal';
+import { MutualFollowersPreview } from '../components/common/MutualFollowersPreview';
 import { formatPresenceStatus, subscribeUserPresence, UserPresenceState } from '../services/firebase/presenceService';
 
 export const ProfilePage: React.FC = () => {
@@ -153,6 +154,23 @@ export const ProfilePage: React.FC = () => {
       return users.find((user) => user.uid === friendId);
     })
     .filter((user): user is NonNullable<typeof user> => Boolean(user));
+  const currentViewerFriendIds = new Set(
+    friendships
+      .filter(
+        (friendship) =>
+          friendship.status === 'accepted' &&
+          (friendship.requesterId === currentUser?.uid || friendship.receiverId === currentUser?.uid)
+      )
+      .map((friendship) =>
+        friendship.requesterId === currentUser?.uid ? friendship.receiverId : friendship.requesterId
+      )
+  );
+  const targetFollowerIds = new Set(
+    follows.filter((follow) => follow.followingId === profileUser.uid).map((follow) => follow.followerId)
+  );
+  const mutualFollowers = !isSelf && currentUser
+    ? users.filter((user) => currentViewerFriendIds.has(user.uid) && targetFollowerIds.has(user.uid))
+    : [];
   const profileLikedBooks = likedBooks
     .filter((like) => like.userId === profileUser.uid)
     .map((like) => books.find((book) => book.id === like.bookId))
@@ -360,6 +378,7 @@ export const ProfilePage: React.FC = () => {
 
         <div className="px-4 sm:px-8 pb-5 sm:pb-6 space-y-5">
           <p className="text-sm text-[#202020] dark:text-[#F4F4F6] max-w-2xl">{profileUser.bio}</p>
+          <MutualFollowersPreview targetName={profileUser.displayName} people={mutualFollowers} />
 
           {/* 12.2 Profile Statistics */}
           <div className="grid grid-cols-2 gap-2 border-t border-[#F1F1F4] pt-4 tabular-nums dark:border-[#2C2C35] sm:grid-cols-3 lg:grid-cols-5">
