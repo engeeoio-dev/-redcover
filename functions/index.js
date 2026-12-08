@@ -6,6 +6,7 @@ const { getStorage } = require('firebase-admin/storage');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const logger = require('firebase-functions/logger');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { beforeUserCreated } = require('firebase-functions/v2/identity');
 const { setGlobalOptions } = require('firebase-functions/v2');
 
@@ -63,6 +64,107 @@ function safeText(value, max = MAX_EVENT_MESSAGE) {
 function safeId(value) {
   return safeText(value, 128).replace(/[^a-zA-Z0-9_\-]/g, '');
 }
+
+async function writeSystemNotification(recipientUid, notificationId, title, body, link = '/') {
+  const recipientId = safeId(recipientUid);
+  const id = safeId(notificationId);
+  if (!recipientId || !id) return;
+  try {
+    await db.collection('notifications').doc(id).create({
+      id,
+      recipientId,
+      actorId: 'redcover-system',
+      actorName: 'Redcover System',
+      category: 'system',
+      type: 'system_announcement',
+      title: safeText(title, 200),
+      body: safeText(body, 600),
+      link: safeText(link, 300),
+      read: false,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  } catch (error) {
+    if (error.code !== 6 && error.code !== 'already-exists') {
+      logger.error('Could not create a system notification.', { notificationId: id, code: error.code || 'unknown' });
+    }
+  }
+}
+
+exports.notifyBookViewMilestones = onDocumentUpdated({ document: 'books/{bookId}', database: DATABASE_ID }, async (event) => {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  if (!before || !after || after.status !== 'published') return;
+  const previousViews = Math.max(0, Number(before.views) || 0);
+  const currentViews = Math.max(0, Number(after.views) || 0);
+  const authorId = safeId(after.authorId || after.ownerId);
+  if (!authorId || currentViews <= previousViews) return;
+
+  const title = safeText(after.title || 'your book', 140);
+  for (const milestone of [100, 250, 500, 1000, 5000, 10000]) {
+    if (previousViews < milestone && currentViews >= milestone) {
+      await writeSystemNotification(
+        authorId,
+        `system_book_views_${event.params.bookId}_${milestone}`,
+        'Reading milestone reached 🎉',
+        `Congratulations! “${title}” has reached ${milestone.toLocaleString()} views.`,
+        `/book/${safeId(event.params.bookId)}`
+      );
+    }
+  }
+});
+
+exports.notifyReportLifecycle = onDocumentCreated({ document: 'reports/{reportId}', database: DATABASE_ID }, async (event) => {
+  const report = event.data?.data();
+  if (!report?.reporterId) return;
+  const tasks = [writeSystemNotification(
+    report.reporterId,
+    `system_report_${event.params.reportId}_received`,
+    'Report received',
+    'Redcover Trust & Safety received your report. We will review it.',
+    '/settings'
+  )];
+  const recipients = new Set();
+  try {
+    const admins = await db.collection('users').where('role', '==', 'admin').limit(20).get();
+    admins.docs.forEach((doc) => recipients.add(doc.id));
+  } catch (error) {
+    logger.error('Could not find moderation notification recipients.', { code: error.code || 'unknown' });
+  }
+  try {
+    const owner = await auth.getUserByEmail(OWNER_EMAIL);
+    recipients.add(owner.uid);
+  } catch (error) {
+    logger.error('Could not resolve the owner for a report notification.', { code: error.code || 'unknown' });
+  }
+  for (const recipientUid of recipients) {
+    if (recipientUid === report.reporterId) continue;
+    tasks.push(writeSystemNotification(
+      recipientUid,
+      `system_report_${event.params.reportId}_moderation_${recipientUid}`,
+      'New report to review',
+      `A reader submitted a ${safeText(report.targetType || 'content', 40)} report. Open Headquarters to review it.`,
+      '/admin'
+    ));
+  }
+  await Promise.all(tasks);
+});
+
+exports.notifyReportResolution = onDocumentUpdated({ document: 'reports/{reportId}', database: DATABASE_ID }, async (event) => {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  if (!before || !after || before.status === after.status || !['resolved', 'dismissed'].includes(after.status)) return;
+  if (!after.reporterId) return;
+  await writeSystemNotification(
+    after.reporterId,
+    `system_report_${event.params.reportId}_${after.status}`,
+    'Report reviewed',
+    after.status === 'resolved'
+      ? 'The Redcover Trust & Safety team reviewed your report and completed its review.'
+      : 'The Redcover Trust & Safety team reviewed your report and closed it.',
+    '/settings'
+  );
+});
 
 function storageObjectPathFromRecord(value, allowedFolders) {
   if (typeof value !== 'string' || !value.trim() || value.length > 6000) return '';
@@ -637,6 +739,18 @@ exports.hqSetModerationContentStatus = onCall({ region: 'us-central1' }, async (
   const previous = kind === 'comments' ? (old.get('moderationHidden') === true ? 'hidden' : 'public') : (old.get('visibility') || 'public');
   await ref.update(kind === 'comments' ? { moderationHidden: status === 'hidden' } : { visibility: status, updatedAt: FieldValue.serverTimestamp() });
   await writeAudit(actor, 'content.moderation_status_changed', kind, id, { status: previous }, { status });
+  if (status === 'hidden' && previous !== 'hidden') {
+    const contentOwnerId = old.get('authorId') || old.get('userId') || old.get('ownerId');
+    if (contentOwnerId) {
+      await writeSystemNotification(
+        contentOwnerId,
+        `system_moderation_${kind}_${id}_hidden`,
+        'Content visibility warning',
+        `A ${kind.slice(0, -1)} you shared was hidden after a moderation review. Please review the Community Guidelines.`,
+        '/community-guidelines'
+      );
+    }
+  }
   return { ok: true, status };
 });
 

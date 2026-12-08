@@ -1182,20 +1182,40 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const unsubNotifs = onSnapshot(
       qNotifs,
       (snap) => {
-        const list = snap.docs
-          .map((d) => ({
-            id: d.id,
-            recipientId: String(d.data().recipientId),
-            actorId: String(d.data().actorId),
-            actorName: String(d.data().actorName || 'Redcover'),
-            category: d.data().category as NotificationItem['category'],
-            title: String(d.data().title || ''),
-            body: String(d.data().body || ''),
-            link: String(d.data().link || '/'),
-            read: Boolean(d.data().read),
-            createdAt: toIsoString(d.data().createdAt),
-            updatedAt: toIsoString(d.data().updatedAt),
-          }))
+      const list = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const title = String(data.title || '');
+            const actorId = String(data.actorId || '');
+            const normalizedTitle = title.trim().toLowerCase();
+            const legacyType = normalizedTitle === 'friend request'
+              ? 'friend_request'
+              : normalizedTitle.includes('reply to your comment')
+              ? 'comment_reply'
+              : normalizedTitle === 'new comment'
+              ? 'book_comment'
+              : undefined;
+            const type = (data.type || legacyType) as NotificationItem['type'];
+            return {
+              id: d.id,
+              recipientId: String(data.recipientId),
+              actorId,
+              actorName: String(data.actorName || 'Redcover'),
+              actorAvatar: String(data.actorAvatar || ''),
+              category: data.category as NotificationItem['category'],
+              type,
+              title,
+              body: String(data.body || ''),
+              link: String(data.link || '/'),
+              read: Boolean(data.read),
+              targetId: typeof data.targetId === 'string'
+                ? data.targetId
+                : type === 'friend_request' ? `${actorId}_${uid}` : undefined,
+              actionState: data.actionState as NotificationItem['actionState'],
+              createdAt: toIsoString(data.createdAt),
+              updatedAt: toIsoString(data.updatedAt),
+            };
+          })
           .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setNotifications(list);
         bumpSync();
@@ -2800,6 +2820,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             actorId: firebaseUser.uid,
             actorName: (currentUser.displayName || 'Reader').slice(0, 100),
             category: 'social',
+            type: 'follow',
             title: 'New Follower',
             body: `${currentUser.displayName} started following your work on Redcover.`,
             link: `/profile/${firebaseUser.uid}`,
@@ -2830,10 +2851,27 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (targetUser.uid === firebaseUser.uid) return;
       const safeTargetUid = sanitizeId(targetUser.uid, 'user');
       const friendshipId = sanitizeId(`${firebaseUser.uid}_${safeTargetUid}`, 'friend');
+      const previousFriendship = friendships.find(
+        (friendship) =>
+          (friendship.requesterId === firebaseUser.uid && friendship.receiverId === safeTargetUid) ||
+          (friendship.requesterId === safeTargetUid && friendship.receiverId === firebaseUser.uid)
+      );
+      if (previousFriendship?.status === 'accepted') {
+        addToast('You are already friends.', 'info');
+        return;
+      }
+      if (previousFriendship?.status === 'blocked') {
+        addToast('This friendship is blocked and cannot receive a request.', 'info');
+        return;
+      }
+      if (previousFriendship?.status === 'pending') {
+        addToast(previousFriendship.requesterId === firebaseUser.uid ? 'Your friend request is already pending.' : 'This person has already requested you.', 'info');
+        return;
+      }
       try {
         await ensureUserProfile(firebaseUser);
         await ensureTargetUserInFirestore(targetUser);
-        await setDoc(doc(db, 'friendships', friendshipId), {
+        const friendshipPayload = {
           id: friendshipId,
           requesterId: firebaseUser.uid,
           receiverId: safeTargetUid,
@@ -2842,9 +2880,22 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           requesterAvatar: currentUser.photoURL && currentUser.photoURL.length <= 5000 ? currentUser.photoURL : '',
           receiverAvatar: targetUser.photoURL && targetUser.photoURL.length <= 5000 ? targetUser.photoURL : '',
           status: 'pending',
-          createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (previousFriendship?.status === 'rejected' && previousFriendship.requesterId === firebaseUser.uid) {
+          await updateDoc(doc(db, 'friendships', previousFriendship.id), {
+            status: 'pending',
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          if (previousFriendship?.status === 'rejected') {
+            await deleteDoc(doc(db, 'friendships', previousFriendship.id));
+          }
+          await setDoc(doc(db, 'friendships', friendshipId), {
+            ...friendshipPayload,
+            createdAt: serverTimestamp(),
+          });
+        }
 
         const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         await setDoc(doc(db, 'notifications', notifId), {
@@ -2853,10 +2904,13 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           actorId: firebaseUser.uid,
           actorName: (currentUser.displayName || 'Reader').slice(0, 100),
           category: 'social',
+          type: 'friend_request',
           title: 'Friend Request',
           body: `${currentUser.displayName} sent you a friend request.`,
           link: '/hub/social',
           read: false,
+          targetId: friendshipId,
+          actionState: 'pending',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         }).catch(() => {});
@@ -2866,25 +2920,45 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         handleFirestoreError(error, OperationType.CREATE, `friendships/${friendshipId}`);
       }
     },
-    [firebaseUser, currentUser, ensureUserProfile, ensureTargetUserInFirestore, sanitizeId, addToast]
+    [firebaseUser, currentUser, friendships, ensureUserProfile, ensureTargetUserInFirestore, sanitizeId, addToast]
   );
 
   const updateFriendshipStatus = useCallback(
     async (friendshipId: string, status: FriendshipStatus) => {
       if (!firebaseUser || !currentUser) return;
       try {
+        const friendshipSnap = await getDoc(doc(db, 'friendships', friendshipId));
+        if (!friendshipSnap.exists()) {
+          addToast('This friend request is no longer available.', 'info');
+          return;
+        }
+        const friendshipData = friendshipSnap.data();
+        if (
+          (status === 'accepted' || status === 'rejected') &&
+          (friendshipData.receiverId !== firebaseUser.uid || friendshipData.status !== 'pending')
+        ) {
+          addToast('Only the recipient can respond to a pending friend request.', 'error');
+          return;
+        }
         await updateDoc(doc(db, 'friendships', friendshipId), {
           status,
           updatedAt: serverTimestamp(),
         });
+        if (status === 'accepted' || status === 'rejected') {
+          const requestNotifications = await getDocs(query(
+            collection(db, 'notifications'),
+            where('recipientId', '==', firebaseUser.uid),
+            where('targetId', '==', friendshipId),
+            where('type', '==', 'friend_request')
+          )).catch(() => null);
+          if (requestNotifications) {
+            await Promise.all(requestNotifications.docs.map((notification) => deleteDoc(notification.ref).catch(() => {})));
+          }
+        }
         addToast(`Friendship status updated to ${status}.`, 'success');
 
         if (status === 'accepted') {
-          const friendship = friendships.find((f) => f.id === friendshipId);
-          const targetRecipient =
-            friendship && friendship.requesterId !== firebaseUser.uid
-              ? friendship.requesterId
-              : friendship?.receiverId;
+          const targetRecipient = friendshipData.requesterId;
           if (targetRecipient) {
             const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
             await setDoc(doc(db, 'notifications', notifId), {
@@ -2893,10 +2967,12 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               actorId: firebaseUser.uid,
               actorName: currentUser.displayName.slice(0, 100),
               category: 'social',
+            type: 'friend_accept',
               title: 'Friend Request Accepted',
               body: `${currentUser.displayName} accepted your friend request. You can now chat!`,
               link: '/hub/chats',
               read: false,
+            targetId: friendshipId,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             }).catch(() => {});
@@ -2906,7 +2982,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         handleFirestoreError(error, OperationType.UPDATE, `friendships/${friendshipId}`);
       }
     },
-    [firebaseUser, currentUser, friendships, addToast]
+    [firebaseUser, currentUser, addToast]
   );
 
   const cancelFriendRequest = useCallback(
@@ -4348,7 +4424,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         // Send real-time notification to post/comment author
         const recipientUid = options?.targetAuthorId || backingPost?.authorId;
-        if (recipientUid && recipientUid !== firebaseUser.uid) {
+        if (firebaseUser && recipientUid && recipientUid !== firebaseUser.uid) {
           const safeRecip = sanitizeId(recipientUid, 'user');
           const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
           const isReply = Boolean(options?.parentId);
@@ -4357,11 +4433,14 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             recipientId: safeRecip,
             actorId: firebaseUser.uid,
             actorName: resolvedName.slice(0, 100),
+            actorAvatar: resolvedAvatar,
             category: 'social',
+            type: isReply ? 'comment_reply' : 'book_comment',
             title: isReply ? 'New Reply to Your Comment' : 'New Comment',
             body: `${resolvedName} ${isReply ? 'replied' : 'commented'}: "${rawBody.slice(0, 90)}"`,
             link: (options?.link || '/').slice(0, 300),
             read: false,
+            targetId: commentId,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           }).catch(() => {});

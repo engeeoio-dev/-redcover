@@ -47,6 +47,7 @@ export const ProfilePage: React.FC = () => {
     likedBooks,
     toggleFollowUser,
     sendFriendRequest,
+    updateFriendshipStatus,
     blockUser,
     startOrGetChat,
     updateUserProfile,
@@ -75,6 +76,7 @@ export const ProfilePage: React.FC = () => {
   const [photoURLInput, setPhotoURLInput] = useState('');
   const [coverURLInput, setCoverURLInput] = useState('');
   const [cropTarget, setCropTarget] = useState<{ file: File; field: 'avatar' | 'cover' } | null>(null);
+  const [relationshipBusy, setRelationshipBusy] = useState<'follow' | 'friend' | ''>('');
   const [nameColorInput, setNameColorInput] = useState('');
   const [connectionsModal, setConnectionsModal] = useState<ProfileConnectionKind | null>(null);
   const [livePresence, setLivePresence] = useState<UserPresenceState | null>(null);
@@ -115,6 +117,22 @@ export const ProfilePage: React.FC = () => {
   const isFollowing = follows.some(
     (f) => f.followerId === currentUser?.uid && f.followingId === profileUser.uid
   );
+  const profileFriendship = friendships.find(
+    (friendship) =>
+      (friendship.requesterId === currentUser?.uid && friendship.receiverId === profileUser.uid) ||
+      (friendship.requesterId === profileUser.uid && friendship.receiverId === currentUser?.uid)
+  );
+  const friendActionLabel = !profileFriendship
+    ? 'Add Friend'
+    : profileFriendship.status === 'accepted'
+    ? 'Friends'
+    : profileFriendship.status === 'blocked'
+    ? 'Blocked'
+    : profileFriendship.status === 'rejected'
+    ? 'Add Friend'
+    : profileFriendship.requesterId === currentUser?.uid
+    ? 'Request sent'
+    : 'Accept request';
   const followerUsers = follows
     .filter((follow) => follow.followingId === profileUser.uid)
     .map((follow) => users.find((user) => user.uid === follow.followerId))
@@ -267,22 +285,50 @@ export const ProfilePage: React.FC = () => {
               <>
                 <button
                   type="button"
-                  onClick={() => toggleFollowUser(profileUser)}
-                  className={`py-2 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  disabled={relationshipBusy !== ''}
+                  onClick={async () => {
+                    if (relationshipBusy) return;
+                    setRelationshipBusy('follow');
+                    try {
+                      await toggleFollowUser(profileUser);
+                    } finally {
+                      setRelationshipBusy('');
+                    }
+                  }}
+                  className={`py-2 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
                     isFollowing
                       ? 'bg-[#F1F1F4] dark:bg-[#1F1F26] text-[#202020] dark:text-[#F4F4F6]'
                       : 'bg-[#E43136] text-white hover:bg-[#B9272D]'
                   }`}
                 >
-                  {isFollowing ? <UserCheck className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
-                  {isFollowing ? 'Following' : 'Follow'}
+                  {relationshipBusy === 'follow' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : isFollowing ? <UserCheck className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
+                  {relationshipBusy === 'follow' ? 'Updating…' : isFollowing ? 'Following' : 'Follow'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => sendFriendRequest(profileUser)}
-                  className="py-2 px-4 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] text-xs font-semibold cursor-pointer"
+                  disabled={relationshipBusy !== '' || ['accepted', 'blocked'].includes(profileFriendship?.status || '') || (profileFriendship?.status === 'pending' && profileFriendship.requesterId === currentUser?.uid)}
+                  onClick={async () => {
+                    if (!currentUser) {
+                      navigate('/auth');
+                      return;
+                    }
+                    if (relationshipBusy) return;
+                    setRelationshipBusy('friend');
+                    try {
+                      if (!profileFriendship || profileFriendship.status === 'rejected') {
+                        await sendFriendRequest(profileUser);
+                      } else if (profileFriendship.status !== 'pending' || profileFriendship.requesterId === currentUser.uid) {
+                        return;
+                      } else {
+                        await updateFriendshipStatus(profileFriendship.id, 'accepted');
+                      }
+                    } finally {
+                      setRelationshipBusy('');
+                    }
+                  }}
+                  className="py-2 px-4 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] text-xs font-semibold cursor-pointer disabled:cursor-default disabled:opacity-60"
                 >
-                  Add Friend
+                  {relationshipBusy === 'friend' ? 'Updating…' : friendActionLabel}
                 </button>
                 <button
                   type="button"

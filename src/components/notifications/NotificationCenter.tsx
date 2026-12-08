@@ -15,8 +15,7 @@ import {
   Trash2,
   ExternalLink,
 } from 'lucide-react';
-import { NotificationItem, UserProfile } from '../../models/types';
-import { UserAvatar } from '../common/UIPrimitives';
+import { NotificationItem } from '../../models/types';
 
 interface NotificationCenterProps {
   notifications: NotificationItem[];
@@ -29,7 +28,9 @@ interface NotificationCenterProps {
   onDeclineFriendRequest?: (friendshipId: string) => Promise<void>;
   onAcceptGroupInvite?: (invitationId: string, groupId: string) => Promise<void>;
   onDeclineGroupInvite?: (invitationId: string, groupId: string) => Promise<void>;
-  onJoinReadingSession?: (sessionId: string) => void;
+  onAcceptReadingInvite?: (notification: NotificationItem) => Promise<void>;
+  onDeclineReadingInvite?: (notification: NotificationItem) => Promise<void>;
+  onActionError?: (message: string) => void;
 }
 
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({
@@ -43,15 +44,48 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   onDeclineFriendRequest,
   onAcceptGroupInvite,
   onDeclineGroupInvite,
-  onJoinReadingSession,
+  onAcceptReadingInvite,
+  onDeclineReadingInvite,
+  onActionError,
 }) => {
   const navigate = useNavigate();
-  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [section, setSection] = useState<'all' | 'requests' | 'comments' | 'system'>('all');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [busyNotificationId, setBusyNotificationId] = useState('');
 
   if (!isOpen) return null;
 
-  const filtered = notifications.filter((n) => (filter === 'unread' ? !n.read : true));
+  const getSection = (n: NotificationItem) => {
+    if (n.category === 'system' || n.type === 'system_announcement') return 'system';
+    if (n.type === 'book_comment' || n.type === 'comment_reply') return 'comments';
+    if (
+      n.type === 'friend_request' || n.type === 'group_invite' ||
+      n.type === 'reading_invite' || n.type === 'together_server_invite' ||
+      n.actionState === 'pending'
+    ) return 'requests';
+    return 'all';
+  };
+  const sectionNotifications = section === 'all'
+    ? notifications
+    : notifications.filter((n) => getSection(n) === section);
+  const filtered = unreadOnly ? sectionNotifications.filter((n) => !n.read) : sectionNotifications;
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const sectionUnreadCount = (key: typeof section) => key === 'all'
+    ? unreadCount
+    : notifications.filter((n) => getSection(n) === key && !n.read).length;
+
+  const runNotificationAction = async (id: string, action: () => Promise<void>) => {
+    if (busyNotificationId) return;
+    setBusyNotificationId(id);
+    try {
+      await action();
+    } catch (error) {
+      console.error('Notification action failed:', error);
+      onActionError?.(error instanceof Error ? error.message : 'Could not complete this notification action.');
+    } finally {
+      setBusyNotificationId('');
+    }
+  };
 
   const getNotificationIcon = (category: string, type?: string) => {
     switch (type || category) {
@@ -139,26 +173,35 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
         </div>
 
         {/* Filter Tabs */}
-        <div className="px-4 py-2 bg-[#FAFAFB] dark:bg-[#0E0E12] border-b border-[#E5E5EB] dark:border-[#22222A] flex gap-2">
+        <div className="px-3 py-2 bg-[#FAFAFB] dark:bg-[#0E0E12] border-b border-[#E5E5EB] dark:border-[#22222A] flex items-center gap-1.5 overflow-x-auto">
+          {([
+            ['all', 'All'],
+            ['requests', 'Requests'],
+            ['comments', 'Comments'],
+            ['system', 'System'],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setSection(key)}
+              className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                section === key
+                  ? 'bg-[#E43136] text-white'
+                  : 'text-[#6E6E77] hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
+            >
+              {label}{sectionUnreadCount(key) > 0 ? ` · ${sectionUnreadCount(key)}` : ''}
+            </button>
+          ))}
           <button
-            onClick={() => setFilter('all')}
-            className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-              filter === 'all'
-                ? 'bg-[#E43136] text-white'
-                : 'text-[#6E6E77] hover:bg-black/5 dark:hover:bg-white/5'
+            type="button"
+            aria-pressed={unreadOnly}
+            onClick={() => setUnreadOnly((value) => !value)}
+            className={`ml-auto shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+              unreadOnly ? 'bg-[#202027] text-white dark:bg-white dark:text-[#15151A]' : 'text-[#6E6E77] hover:bg-black/5 dark:hover:bg-white/5'
             }`}
           >
-            All
-          </button>
-          <button
-            onClick={() => setFilter('unread')}
-            className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-              filter === 'unread'
-                ? 'bg-[#E43136] text-white'
-                : 'text-[#6E6E77] hover:bg-black/5 dark:hover:bg-white/5'
-            }`}
-          >
-            Unread ({unreadCount})
+            Unread
           </button>
         </div>
 
@@ -174,7 +217,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
               <div
                 key={notif.id}
                 onClick={() => handleNotificationClick(notif)}
-                className={`p-3.5 flex gap-3 cursor-pointer transition-colors ${
+                className={`group p-3.5 flex gap-3 cursor-pointer transition-colors ${
                   !notif.read
                     ? 'bg-[#FFF9F9] dark:bg-[#E43136]/5 hover:bg-[#FFF2F2] dark:hover:bg-[#E43136]/10'
                     : 'hover:bg-[#FAFAFB] dark:hover:bg-[#181820]'
@@ -201,26 +244,28 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                   </p>
 
                   {/* Inline Action Buttons for Interactive Invitations */}
-                  {notif.type === 'friend_request' && onAcceptFriendRequest && onDeclineFriendRequest && (
+                  {notif.type === 'friend_request' && notif.actionState !== 'accepted' && notif.actionState !== 'declined' && onAcceptFriendRequest && onDeclineFriendRequest && (
                     <div
                       className="mt-2.5 flex items-center gap-2"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
-                        onClick={async () => {
+                        type="button"
+                        disabled={busyNotificationId === notif.id}
+                        onClick={() => runNotificationAction(notif.id, async () => {
                           if (notif.targetId) await onAcceptFriendRequest(notif.targetId);
-                          await onMarkRead(notif.id);
-                        }}
+                        })}
                         className="px-3 py-1 rounded-lg text-xs font-semibold text-white bg-[#E43136] hover:bg-[#D92D32] transition-colors cursor-pointer inline-flex items-center gap-1 shadow-2xs"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Accept</span>
                       </button>
                       <button
-                        onClick={async () => {
+                        type="button"
+                        disabled={busyNotificationId === notif.id}
+                        onClick={() => runNotificationAction(notif.id, async () => {
                           if (notif.targetId) await onDeclineFriendRequest(notif.targetId);
-                          await onDeleteNotification(notif.id);
-                        }}
+                        })}
                         className="px-2.5 py-1 rounded-lg text-xs font-medium text-[#6E6E77] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                       >
                         Decline
@@ -234,26 +279,38 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
-                        onClick={async () => {
+                        type="button"
+                        disabled={busyNotificationId === notif.id}
+                        onClick={() => runNotificationAction(notif.id, async () => {
                           if (notif.targetId) {
-                            const [_, groupId] = notif.targetId.split('_');
+                            let groupId = '';
+                            try {
+                              groupId = new URL(notif.link, window.location.origin).searchParams.get('groupId') || '';
+                            } catch {}
                             await onAcceptGroupInvite(notif.targetId, groupId || notif.targetId);
                           }
-                          await onMarkRead(notif.id);
-                        }}
+                          await onDeleteNotification(notif.id);
+                          if (notif.link) navigate(notif.link);
+                          onClose();
+                        })}
                         className="px-3 py-1 rounded-lg text-xs font-semibold text-white bg-[#E43136] hover:bg-[#D92D32] transition-colors cursor-pointer inline-flex items-center gap-1 shadow-2xs"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Join Group</span>
                       </button>
                       <button
-                        onClick={async () => {
+                        type="button"
+                        disabled={busyNotificationId === notif.id}
+                        onClick={() => runNotificationAction(notif.id, async () => {
                           if (notif.targetId) {
-                            const [_, groupId] = notif.targetId.split('_');
+                            let groupId = '';
+                            try {
+                              groupId = new URL(notif.link, window.location.origin).searchParams.get('groupId') || '';
+                            } catch {}
                             await onDeclineGroupInvite(notif.targetId, groupId || notif.targetId);
                           }
                           await onDeleteNotification(notif.id);
-                        }}
+                        })}
                         className="px-2.5 py-1 rounded-lg text-xs font-medium text-[#6E6E77] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                       >
                         Decline
@@ -261,20 +318,34 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     </div>
                   )}
 
-                  {notif.type === 'reading_invite' && (
+                  {notif.type === 'reading_invite' && onAcceptReadingInvite && onDeclineReadingInvite && (
                     <div
                       className="mt-2.5 flex items-center gap-2"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
-                        onClick={() => {
-                          if (notif.link) navigate(notif.link);
+                        type="button"
+                        disabled={busyNotificationId === notif.id}
+                        onClick={() => runNotificationAction(notif.id, async () => {
+                          await onAcceptReadingInvite(notif);
+                          await onDeleteNotification(notif.id);
                           onClose();
-                        }}
+                        })}
                         className="px-3 py-1 rounded-lg text-xs font-semibold text-white bg-[#E43136] hover:bg-[#D92D32] transition-colors cursor-pointer inline-flex items-center gap-1 shadow-2xs"
                       >
                         <BookOpen className="w-3.5 h-3.5" />
                         <span>Join Reading</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyNotificationId === notif.id}
+                        onClick={() => runNotificationAction(notif.id, async () => {
+                          await onDeclineReadingInvite(notif);
+                          await onDeleteNotification(notif.id);
+                        })}
+                        className="px-2.5 py-1 rounded-lg text-xs font-medium text-[#6E6E77] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                      >
+                        Decline
                       </button>
                     </div>
                   )}

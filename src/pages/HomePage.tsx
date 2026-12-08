@@ -67,6 +67,17 @@ export const HomePage: React.FC = () => {
   const [visibleFeedCount, setVisibleFeedCount] = useState<number>(25);
   const [feedSwitching, setFeedSwitching] = useState(false);
   const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
+  const [followBusyUid, setFollowBusyUid] = useState('');
+
+  const handleFollowToggle = async (person: UserProfile) => {
+    if (followBusyUid) return;
+    setFollowBusyUid(person.uid);
+    try {
+      await toggleFollowUser(person);
+    } finally {
+      setFollowBusyUid('');
+    }
+  };
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -696,8 +707,8 @@ export const HomePage: React.FC = () => {
                       <span className="block truncate text-[11px] font-bold">{person.displayName}</span>
                       <span className="block truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">@{person.username}</span>
                     </Link>
-                    <button type="button" onClick={() => void toggleFollowUser(person)} className="min-h-10 shrink-0 rounded-lg bg-[#FFF3F4] px-2 text-[10px] font-bold text-[#E43136] dark:bg-[#2D1619]">
-                      {followingIds.has(person.uid) ? 'Following' : 'Follow'}
+                    <button type="button" disabled={Boolean(followBusyUid)} onClick={() => void handleFollowToggle(person)} className="min-h-10 shrink-0 rounded-lg bg-[#FFF3F4] px-2 text-[10px] font-bold text-[#E43136] dark:bg-[#2D1619] disabled:opacity-60">
+                      {followBusyUid === person.uid ? 'Updating…' : followingIds.has(person.uid) ? 'Following' : 'Follow'}
                     </button>
                   </div>
                 ))}
@@ -762,14 +773,15 @@ export const HomePage: React.FC = () => {
 
                       <button
                         type="button"
-                        onClick={() => toggleFollowUser(person)}
-                        className={`py-1.5 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors shrink-0 cursor-pointer ${
+                        disabled={Boolean(followBusyUid)}
+                        onClick={() => void handleFollowToggle(person)}
+                        className={`py-1.5 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors shrink-0 cursor-pointer disabled:opacity-60 ${
                           isFollowing
                             ? 'bg-[#F1F1F4] dark:bg-[#1F1F26] text-[#202020] dark:text-[#F4F4F6]'
                             : 'bg-[#E43136] text-white hover:bg-[#B9272D]'
                         }`}
                       >
-                        {isFollowing ? (
+                        {followBusyUid === person.uid ? <span>Updating…</span> : isFollowing ? (
                           <>
                             <UserCheck className="w-3.5 h-3.5" />
                             <span>Following</span>

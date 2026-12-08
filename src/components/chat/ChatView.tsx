@@ -687,16 +687,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
               Accept Friend Request
             </button>
           ) : friendship?.status === 'pending' && friendship.requesterId === currentUserId ? (
-            <div className="flex flex-col items-center gap-2">
+            <div className="flex flex-col items-center gap-2" role="status" aria-live="polite">
               <span className="text-xs font-medium text-[#6E6E77] dark:text-[#9E9EA8]">
                 Friend request sent. Waiting for {otherName} to accept.
               </span>
-              <button
-                onClick={() => onAcceptFriendRequest(friendship.id)}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-[#198754] hover:bg-[#157347] transition-colors shadow-xs cursor-pointer"
-              >
-                Accept & Connect (Instant)
-              </button>
             </div>
           ) : otherUser ? (
             <button

@@ -1179,6 +1179,15 @@ service cloud.firestore {
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && (
+              (existing().receiverId == request.auth.uid
+                && existing().status == 'pending'
+                && incoming().status in ['accepted', 'rejected'])
+              || (existing().requesterId == request.auth.uid
+                && existing().status == 'rejected'
+                && incoming().status == 'pending')
+              || incoming().status == 'blocked'
+            )
           )
         )
       );

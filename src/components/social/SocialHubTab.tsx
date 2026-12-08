@@ -12,6 +12,7 @@ import {
   X,
   Sparkles,
   BookOpen,
+  RefreshCw,
 } from 'lucide-react';
 import { UserProfile, Friendship, Book } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
@@ -55,6 +56,7 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
   const [subTab, setSubTab] = useState<'friends' | 'requests' | 'suggestions' | 'search' | 'blocked'>('friends');
   const [searchQuery, setSearchQuery] = useState('');
   const [unblockingId, setUnblockingId] = useState<string | null>(null);
+  const [busyFriendshipId, setBusyFriendshipId] = useState<string | null>(null);
   const [busyGroupInviteId, setBusyGroupInviteId] = useState<string | null>(null);
 
   const userMap = useMemo(() => {
@@ -293,15 +295,27 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
-                          onClick={() => onAcceptFriendRequest(friendship.id)}
-                          className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-[#E43136] hover:bg-[#D92D32] transition-colors cursor-pointer inline-flex items-center gap-1 shadow-2xs"
+                          type="button"
+                          disabled={Boolean(busyFriendshipId)}
+                          onClick={async () => {
+                            setBusyFriendshipId(friendship.id);
+                            try { await onAcceptFriendRequest(friendship.id); }
+                            finally { setBusyFriendshipId(null); }
+                          }}
+                          className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-[#E43136] hover:bg-[#D92D32] transition-colors cursor-pointer inline-flex items-center gap-1 shadow-2xs disabled:opacity-60"
                         >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Accept</span>
+                          {busyFriendshipId === friendship.id ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                          <span>{busyFriendshipId === friendship.id ? 'Updating…' : 'Accept'}</span>
                         </button>
                         <button
-                          onClick={() => onDeclineFriendRequest(friendship.id)}
-                          className="p-2 rounded-xl text-[#8E8E98] hover:text-[#202020] dark:hover:text-white hover:bg-[#F4F4F6] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer"
+                          type="button"
+                          disabled={Boolean(busyFriendshipId)}
+                          onClick={async () => {
+                            setBusyFriendshipId(friendship.id);
+                            try { await onDeclineFriendRequest(friendship.id); }
+                            finally { setBusyFriendshipId(null); }
+                          }}
+                          className="p-2 rounded-xl text-[#8E8E98] hover:text-[#202020] dark:hover:text-white hover:bg-[#F4F4F6] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer disabled:opacity-50"
                           title="Decline Request"
                         >
                           <X className="w-3.5 h-3.5" />

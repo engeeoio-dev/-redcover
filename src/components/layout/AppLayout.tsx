@@ -47,6 +47,8 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     updateFriendshipStatus,
     acceptGroupInvitation,
     declineGroupInvitation,
+    acceptReadingInvitation,
+    declineReadingInvitation,
     toasts,
     addToast,
     dismissToast,
@@ -280,9 +282,18 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                 onDeclineGroupInvite={async (invId, grpId) => {
                   await declineGroupInvitation(invId, grpId);
                 }}
-                onJoinReadingSession={(sId) => {
-                  navigate(`/hub/reading?sessionId=${sId}`);
+                onAcceptReadingInvite={async (notification) => {
+                  const invite = readingInvitations.find((item) => item.id === notification.targetId);
+                  if (!invite) throw new Error('This reading invitation is no longer available.');
+                  await acceptReadingInvitation(invite.id, invite.sessionId);
+                  navigate(`/hub/reading?sessionId=${encodeURIComponent(invite.sessionId)}`);
                 }}
+                onDeclineReadingInvite={async (notification) => {
+                  const invite = readingInvitations.find((item) => item.id === notification.targetId);
+                  if (!invite) throw new Error('This reading invitation is no longer available.');
+                  await declineReadingInvitation(invite.id);
+                }}
+                onActionError={(message) => addToast(message, 'error')}
               />
             </div>
 

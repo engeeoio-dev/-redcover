@@ -537,6 +537,17 @@ export const BookDetailsPage: React.FC = () => {
   const [reportReason, setReportReason] = useState('');
   const [showShareModal, setShowShareModal] = useState(false);
   const [likePop, setLikePop] = useState(false);
+  const [followAuthorBusy, setFollowAuthorBusy] = useState(false);
+
+  const handleFollowAuthor = async () => {
+    if (!authorProfile || followAuthorBusy) return;
+    setFollowAuthorBusy(true);
+    try {
+      await toggleFollowUser(authorProfile);
+    } finally {
+      setFollowAuthorBusy(false);
+    }
+  };
   const [discussionTab, setDiscussionTab] = useState<'book' | 'chapters' | 'paragraphs'>('book');
   const [selectedDiscussionChapter, setSelectedDiscussionChapter] = useState<number>(1);
   const discussionSectionRef = useRef<HTMLElement | null>(null);
@@ -737,14 +748,15 @@ export const BookDetailsPage: React.FC = () => {
                   {currentUser?.uid !== authorProfile.uid && (
                     <button
                       type="button"
-                      onClick={() => toggleFollowUser(authorProfile)}
-                      className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold transition-colors cursor-pointer ${
+                      disabled={followAuthorBusy}
+                      onClick={() => void handleFollowAuthor()}
+                      className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
                         isFollowingAuthor
                           ? 'bg-black/5 dark:bg-white/10 text-[#6E6E77] dark:text-[#9E9EA8]'
                           : 'bg-[#E43136]/10 text-[#E43136] hover:bg-[#E43136] hover:text-white'
                       }`}
                     >
-                      {isFollowingAuthor ? 'Following' : '+ Follow'}
+                      {followAuthorBusy ? 'Updating…' : isFollowingAuthor ? 'Following' : '+ Follow'}
                     </button>
                   )}
                 </div>
@@ -966,14 +978,15 @@ export const BookDetailsPage: React.FC = () => {
                         <>
                           <button
                             type="button"
-                            onClick={() => toggleFollowUser(authorProfile)}
-                            className={`py-2 px-4 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer shadow-xs ${
+                            disabled={followAuthorBusy}
+                            onClick={() => void handleFollowAuthor()}
+                            className={`py-2 px-4 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer shadow-xs disabled:opacity-60 ${
                               isFollowingAuthor
                                 ? 'bg-[#E5E5EB] dark:bg-[#22222C] text-[#202020] dark:text-[#F4F4F6] hover:bg-black/10'
                                 : 'bg-[#E43136] text-white hover:bg-[#B9272D]'
                             }`}
                           >
-                            {isFollowingAuthor ? 'Following' : 'Follow Author'}
+                            {followAuthorBusy ? 'Updating…' : isFollowingAuthor ? 'Following' : 'Follow Author'}
                           </button>
 
                           <button
