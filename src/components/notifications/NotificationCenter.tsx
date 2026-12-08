@@ -15,10 +15,11 @@ import {
   Trash2,
   ExternalLink,
 } from 'lucide-react';
-import { NotificationItem } from '../../models/types';
+import { Friendship, NotificationItem } from '../../models/types';
 
 interface NotificationCenterProps {
   notifications: NotificationItem[];
+  friendships: Friendship[];
   isOpen: boolean;
   onClose: () => void;
   onMarkRead: (notificationId: string) => Promise<void>;
@@ -35,6 +36,7 @@ interface NotificationCenterProps {
 
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   notifications,
+  friendships,
   isOpen,
   onClose,
   onMarkRead,
@@ -73,6 +75,17 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const sectionUnreadCount = (key: typeof section) => key === 'all'
     ? unreadCount
     : notifications.filter((n) => getSection(n) === key && !n.read).length;
+
+  const getFriendRequest = (notification: NotificationItem) => friendships.find(
+    (friendship) =>
+      friendship.id === notification.targetId &&
+      friendship.requesterId === notification.actorId &&
+      friendship.receiverId === notification.recipientId
+  ) || friendships.find(
+    (friendship) =>
+      friendship.requesterId === notification.actorId &&
+      friendship.receiverId === notification.recipientId
+  );
 
   const runNotificationAction = async (id: string, action: () => Promise<void>) => {
     if (busyNotificationId) return;
@@ -244,7 +257,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                   </p>
 
                   {/* Inline Action Buttons for Interactive Invitations */}
-                  {notif.type === 'friend_request' && notif.actionState !== 'accepted' && notif.actionState !== 'declined' && onAcceptFriendRequest && onDeclineFriendRequest && (
+                  {notif.type === 'friend_request' && getFriendRequest(notif)?.status === 'pending' && getFriendRequest(notif)?.receiverId === notif.recipientId && onAcceptFriendRequest && onDeclineFriendRequest && (
                     <div
                       className="mt-2.5 flex items-center gap-2"
                       onClick={(e) => e.stopPropagation()}
@@ -253,7 +266,8 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                         type="button"
                         disabled={busyNotificationId === notif.id}
                         onClick={() => runNotificationAction(notif.id, async () => {
-                          if (notif.targetId) await onAcceptFriendRequest(notif.targetId);
+                          const request = getFriendRequest(notif);
+                          if (request) await onAcceptFriendRequest(request.id);
                         })}
                         className="px-3 py-1 rounded-lg text-xs font-semibold text-white bg-[#E43136] hover:bg-[#D92D32] transition-colors cursor-pointer inline-flex items-center gap-1 shadow-2xs"
                       >
@@ -264,13 +278,20 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                         type="button"
                         disabled={busyNotificationId === notif.id}
                         onClick={() => runNotificationAction(notif.id, async () => {
-                          if (notif.targetId) await onDeclineFriendRequest(notif.targetId);
+                          const request = getFriendRequest(notif);
+                          if (request) await onDeclineFriendRequest(request.id);
                         })}
                         className="px-2.5 py-1 rounded-lg text-xs font-medium text-[#6E6E77] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                       >
                         Decline
                       </button>
                     </div>
+                  )}
+
+                  {notif.type === 'friend_request' && getFriendRequest(notif)?.status !== 'pending' && (
+                    <span className="mt-2 inline-flex rounded-md bg-black/5 px-2 py-1 text-[10px] font-medium text-[#777780] dark:bg-white/5 dark:text-[#AAA]">
+                      {getFriendRequest(notif)?.status === 'accepted' ? 'Already friends' : getFriendRequest(notif)?.status === 'rejected' ? 'Request declined' : getFriendRequest(notif)?.status === 'blocked' ? 'Blocked' : 'Request no longer available'}
+                    </span>
                   )}
 
                   {notif.type === 'group_invite' && onAcceptGroupInvite && onDeclineGroupInvite && (

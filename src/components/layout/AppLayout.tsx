@@ -37,6 +37,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     firebaseUser,
     authInitialized,
     notifications,
+    friendships,
     chats,
     readingInvitations,
     isAdmin,
@@ -265,6 +266,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
               <NotificationCenter
                 notifications={notifications}
+                friendships={friendships}
                 isOpen={notifOpen}
                 onClose={() => setNotifOpen(false)}
                 onMarkRead={markNotificationRead}
