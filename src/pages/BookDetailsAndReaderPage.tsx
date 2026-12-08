@@ -41,7 +41,6 @@ import {
   MessageCircle,
   MessageSquare,
   KeyRound,
-  Users,
   Sparkles,
   Edit2,
   Reply,
@@ -61,7 +60,6 @@ import { CommentThread, LikedByBar } from '../components/social/CommentThread';
 import { PdfCanvasReader } from '../components/reader/PdfCanvasReader';
 import { resolveFirebaseCoverUrl } from '../services/firebase/storageService';
 import { ShareBookModal } from '../components/books/ShareBookModal';
-import { InviteToReadModal } from '../components/reading/InviteToReadModal';
 import { convertPdfTextToNarrative } from '../services/ai/aiPdfService';
 
 export const BOOK_DISCUSSION_REACTIONS = [
@@ -426,7 +424,6 @@ export const BookDetailsPage: React.FC = () => {
     firebaseUser,
     acceptedFriends,
     shareBookToFriends,
-    inviteToReadTogether,
     toggleSaveBook,
     toggleLikeBook,
     toggleFollowUser,
@@ -539,7 +536,6 @@ export const BookDetailsPage: React.FC = () => {
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
   const [showShareModal, setShowShareModal] = useState(false);
-  const [showReadTogetherModal, setShowReadTogetherModal] = useState(false);
   const [likePop, setLikePop] = useState(false);
   const [discussionTab, setDiscussionTab] = useState<'book' | 'chapters' | 'paragraphs'>('book');
   const [selectedDiscussionChapter, setSelectedDiscussionChapter] = useState<number>(1);
@@ -838,14 +834,6 @@ export const BookDetailsPage: React.FC = () => {
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setShowReadTogetherModal(true)}
-                  className="py-2.5 px-4 sm:py-3 sm:px-5 rounded-xl bg-linear-to-r from-[#E43136]/10 to-rose-500/10 hover:from-[#E43136]/20 hover:to-rose-500/20 border border-[#E43136]/30 text-[#E43136] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer active:scale-98"
-                >
-                  <Users className="w-4 h-4" />
-                  <span>Read Together</span>
-                </button>
               </div>
 
               {/* Row 2: Secondary Utility Toolbar (Like, Save, Share, Discuss, Report) */}
@@ -1422,19 +1410,6 @@ export const BookDetailsPage: React.FC = () => {
         }}
       />
 
-      {/* Invite Friends to Read Together Modal */}
-      <InviteToReadModal
-        book={book}
-        isOpen={showReadTogetherModal}
-        onClose={() => setShowReadTogetherModal(false)}
-        friends={acceptedFriends}
-        allUsers={users}
-        onInviteToRead={async (targetUser, personalMessage) => {
-          const { sessionId } = await inviteToReadTogether(book, targetUser, personalMessage);
-          addToast(`Invited ${targetUser.displayName} to read together!`, 'success');
-          navigate(`/hub/reading?sessionId=${sessionId}`);
-        }}
-      />
     </div>
   );
 };
