@@ -29,6 +29,7 @@ import { NotificationCenter } from '../notifications/NotificationCenter';
 import { PublicFooter } from './PublicFooter';
 import { subscribeTogetherServers } from '../../services/firebase/togetherServerService';
 import { subscribeUserPresence, UserPresenceState } from '../../services/firebase/presenceService';
+import { TOGETHER_SERVERS_ENABLED } from '../../config/featureFlags';
 
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
@@ -69,7 +70,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   );
 
   useEffect(() => {
-    if (!currentUser) {
+    if (!TOGETHER_SERVERS_ENABLED || !currentUser) {
       setTogetherServers([]);
       setServerPresence({});
       return;
@@ -79,6 +80,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   }, [currentUser?.uid]);
 
   useEffect(() => {
+    if (!TOGETHER_SERVERS_ENABLED) return;
     const subscriptions = activeServerReaderIds.map((uid) =>
       subscribeUserPresence(uid, (presence: UserPresenceState) => {
         setServerPresence((previous) => ({
@@ -434,7 +436,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         </div>
       </header>
 
-      {location.pathname === '/' && liveTogetherServer && (
+      {TOGETHER_SERVERS_ENABLED && location.pathname === '/' && liveTogetherServer && (
         <Link
           to={`/hub/servers?serverId=${liveTogetherServer.id}`}
           className="h-7 shrink-0 flex items-center justify-center gap-2 border-b border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"

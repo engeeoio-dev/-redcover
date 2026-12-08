@@ -62,6 +62,7 @@ import { GroupChatView } from '../components/groups/GroupChatView';
 import { CreateGroupModal } from '../components/groups/CreateGroupModal';
 import { SharedReadingSessionView } from '../components/reading/SharedReadingSessionView';
 import { TogetherServersView } from '../components/together/TogetherServersView';
+import { TOGETHER_SERVERS_ENABLED } from '../config/featureFlags';
 
 interface ParsedAttachment {
   type: 'image' | 'file' | 'book';
@@ -360,7 +361,7 @@ const AuthenticatedHubPage: React.FC<{
   }, [activeReadingSession?.bookId]);
 
   const activeHubSection = useMemo(() => {
-    if (location.pathname.includes('/hub/servers')) return 'servers';
+    if (TOGETHER_SERVERS_ENABLED && location.pathname.includes('/hub/servers')) return 'servers';
     if (location.pathname.includes('/hub/groups')) return 'groups';
     if (location.pathname.includes('/hub/reading')) return 'reading';
     if (location.pathname.includes('/hub/books')) return 'books';
@@ -1173,13 +1174,15 @@ const AuthenticatedHubPage: React.FC<{
               icon: Users,
               badge: groupInvitations.filter((g) => g.status === 'pending').length || null,
             },
-            {
-              id: 'servers',
-              to: '/hub/servers',
-              label: 'Together Servers',
-              icon: BookOpen,
-              badge: null,
-            },
+            ...(TOGETHER_SERVERS_ENABLED
+              ? [{
+                  id: 'servers',
+                  to: '/hub/servers',
+                  label: 'Together Servers',
+                  icon: BookOpen,
+                  badge: null,
+                }]
+              : []),
             {
               id: 'social',
               to: '/hub/social',
@@ -1276,7 +1279,7 @@ const AuthenticatedHubPage: React.FC<{
           B. FIXED WORKSPACE CONTENT AREA (flex-1 min-h-0 overflow-hidden)
       ===================================================================== */}
 
-      {activeHubSection === 'servers' && currentUser && (
+      {TOGETHER_SERVERS_ENABLED && activeHubSection === 'servers' && currentUser && (
         <TogetherServersView currentUser={currentUser} />
       )}
 

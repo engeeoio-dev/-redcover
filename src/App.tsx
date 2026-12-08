@@ -7,6 +7,7 @@ import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { RedcoverProvider, useRedcover } from './contexts/RedcoverContext';
 import { AppLayout } from './components/layout/AppLayout';
+import { TOGETHER_SERVERS_ENABLED } from './config/featureFlags';
 
 const HomePage = React.lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
 const ExplorePage = React.lazy(() => import('./pages/ExploreAndSearchPage').then((m) => ({ default: m.ExplorePage })));
@@ -55,6 +56,10 @@ export default function App() {
             <Route path="/read/:bookId" element={<ReaderPage />} />
             <Route path="/graphic-novel/:bookId" element={<GraphicNovelReaderPage />} />
             <Route path="/hub" element={<Navigate to="/hub/chats" replace />} />
+            <Route
+              path="/hub/servers/*"
+              element={TOGETHER_SERVERS_ENABLED ? <HubPage /> : <Navigate to="/hub/chats" replace />}
+            />
             <Route path="/hub/*" element={<HubPage />} />
             <Route path="/create" element={<CreateBookPage />} />
             <Route path="/profile/:userId" element={<ProfilePage />} />
