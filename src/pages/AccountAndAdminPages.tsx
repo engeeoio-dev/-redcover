@@ -189,11 +189,16 @@ export const ProfilePage: React.FC = () => {
 
   const handleSaveCroppedImage = async (file: File) => {
     if (!cropTarget) return;
+    const field = cropTarget.field;
     try {
       const url = await uploadFileToRedcoverStorage('profile_media', profileUser.uid, file);
-      if (cropTarget.field === 'avatar') setPhotoURLInput(url);
-      else setCoverURLInput(url);
-      addToast('Profile image uploaded to Firebase Storage!', 'success');
+      if (field === 'avatar') {
+        setPhotoURLInput(url);
+        await updateUserProfile({ photoURL: url });
+      } else {
+        setCoverURLInput(url);
+        await updateUserProfile({ coverURL: url });
+      }
       setCropTarget(null);
     } catch {
       addToast('Could not upload image.', 'error');
