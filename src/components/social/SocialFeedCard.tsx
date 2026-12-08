@@ -26,6 +26,7 @@ import { useRedcover } from '../../contexts/RedcoverContext';
 import { BookCover, UserAvatar } from '../common/UIPrimitives';
 import { MutualFollowersPreview } from '../common/MutualFollowersPreview';
 import { CommentThread, LikedByBar } from './CommentThread';
+import { getGraphicNovelSeriesKey } from '../../utils/graphicNovelSeries';
 
 export interface UnifiedFeedItem {
   id: string;
@@ -234,6 +235,9 @@ export const SocialFeedCard: React.FC<{
         format: 'story' as const,
       }
     : null;
+  const graphicNovelPartCount = bookDisplayData?.contentType === 'graphic_novel'
+    ? books.filter((candidate) => candidate.status === 'published' && candidate.contentType === 'graphic_novel' && getGraphicNovelSeriesKey(candidate) === getGraphicNovelSeriesKey(bookDisplayData)).length
+    : 0;
 
   const isBookSaved = Boolean(
     bookDisplayData && savedBooks.some((s) => s.bookId === bookDisplayData.id)
@@ -630,7 +634,7 @@ export const SocialFeedCard: React.FC<{
         <div
           onDoubleClick={handleDoubleTapLike}
           title="Double-tap to like"
-          className="relative rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#FFF3F4] via-[#FAFAFB] to-white dark:from-[#231316] dark:via-[#16161A] dark:to-[#0F0F12] border border-[#E43136]/20 p-3 sm:p-5 select-none"
+          className={`relative rounded-xl sm:rounded-2xl border p-3 sm:p-5 select-none ${bookDisplayData.contentType === 'graphic_novel' ? 'bg-gradient-to-br from-[#271014] via-[#171116] to-[#0D0C11] border-[#E43136]/40' : 'bg-gradient-to-br from-[#FFF3F4] via-[#FAFAFB] to-white dark:from-[#231316] dark:via-[#16161A] dark:to-[#0F0F12] border-[#E43136]/20'}`}
         >
           {likePop && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
@@ -648,8 +652,11 @@ export const SocialFeedCard: React.FC<{
             <div className="flex-1 min-w-0 space-y-1.5 sm:space-y-2.5 text-left">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-[#777780] dark:text-[#9E9EA9]">
                 <span className="px-2 py-0.5 rounded bg-white dark:bg-[#16161A] border border-[#E43136]/25 font-semibold text-[#E43136]">
-                  {bookDisplayData.category}
+                  {bookDisplayData.contentType === 'graphic_novel' ? 'GRAPHIC NOVEL SERIES' : bookDisplayData.category}
                 </span>
+                {bookDisplayData.contentType === 'graphic_novel' && (
+                  <span className="rounded bg-black/25 px-2 py-0.5 text-[10px] font-semibold text-white/80">{graphicNovelPartCount} {graphicNovelPartCount === 1 ? 'part' : 'parts'}</span>
+                )}
                 <span className="inline-flex items-center gap-0.5 font-semibold text-[#202020] dark:text-[#F4F4F6] tabular-nums">
                   <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-[#E6A02C] text-[#E6A02C]" />
                   {bookDisplayData.rating.toFixed(1)}
@@ -688,11 +695,11 @@ export const SocialFeedCard: React.FC<{
 
               <div className="pt-1 sm:pt-2 flex flex-wrap items-center gap-2">
                 <Link
-                  to={`/read/${bookDisplayData.id}`}
+                  to={bookDisplayData.contentType === 'graphic_novel' ? `/graphic-novel/${bookDisplayData.id}` : `/read/${bookDisplayData.id}`}
                   className="py-1.5 px-3 sm:py-2.5 sm:px-5 rounded-lg sm:rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-[11px] sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors shadow-2xs"
                 >
                   <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>Read Now</span>
+                  <span>{bookDisplayData.contentType === 'graphic_novel' ? 'Read series' : 'Read Now'}</span>
                 </Link>
                 <Link
                   to={`/book/${bookDisplayData.id}`}

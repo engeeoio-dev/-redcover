@@ -61,6 +61,7 @@ import { PdfCanvasReader } from '../components/reader/PdfCanvasReader';
 import { resolveFirebaseCoverUrl } from '../services/firebase/storageService';
 import { ShareBookModal } from '../components/books/ShareBookModal';
 import { convertPdfTextToNarrative } from '../services/ai/aiPdfService';
+import { getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
 export const BOOK_DISCUSSION_REACTIONS = [
   '❤️ Loved this book!',
@@ -435,6 +436,12 @@ export const BookDetailsPage: React.FC = () => {
   } = useRedcover();
 
   const book = useMemo(() => books.find((b) => b.id === bookId), [books, bookId]);
+  const graphicNovelParts = useMemo(() => {
+    if (!book || book.contentType !== 'graphic_novel') return [];
+    return books
+      .filter((candidate) => candidate.contentType === 'graphic_novel' && candidate.status === 'published' && getGraphicNovelSeriesKey(candidate) === getGraphicNovelSeriesKey(book))
+      .sort((a, b) => (a.episodeNumber || 0) - (b.episodeNumber || 0));
+  }, [books, book]);
 
   const authorProfile = useMemo(() => {
     if (!book) return null;
@@ -691,9 +698,11 @@ export const BookDetailsPage: React.FC = () => {
               <span>{book.language}</span>
               <span aria-hidden="true">·</span>
               <span>
-                {book.format === 'pdf'
-                  ? `PDF Edition · Text, Original PDF & Audio (${totalChapterCount} Sections)`
-                  : `${totalChapterCount} Chapters`}
+                {book.contentType === 'graphic_novel'
+                  ? `${graphicNovelParts.length} ${graphicNovelParts.length === 1 ? 'episode' : 'episodes'} · Graphic novel series`
+                  : book.format === 'pdf'
+                    ? `PDF Edition · Text, Original PDF & Audio (${totalChapterCount} Sections)`
+                    : `${totalChapterCount} Chapters`}
               </span>
               <span aria-hidden="true">·</span>
               <span>Published {new Date(book.createdAt).toLocaleDateString()}</span>
@@ -702,7 +711,7 @@ export const BookDetailsPage: React.FC = () => {
             {/* Title & RedCode Badge */}
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-[#202020] dark:text-[#F4F4F6]">
-                {book.title}
+                {book.contentType === 'graphic_novel' ? book.seriesTitle || book.title : book.title}
               </h1>
               {book.redCode && (
                 <div
@@ -726,6 +735,11 @@ export const BookDetailsPage: React.FC = () => {
                 </div>
               )}
             </div>
+            {book.contentType === 'graphic_novel' && (
+              <p className="-mt-3 text-xs font-medium text-[#777780] dark:text-[#A4A4AE]">
+                {book.episodeNumber ? `Part ${book.episodeNumber} · ` : ''}{book.title} · {book.ageRating === '18+' ? 'Adults only · 18+' : book.ageRating === 'all' || !book.ageRating ? 'All ages' : book.ageRating}
+              </p>
+            )}
 
             {/* Prominent Author & Publisher Byline */}
             {authorProfile && (
@@ -811,7 +825,7 @@ export const BookDetailsPage: React.FC = () => {
             <div className="pt-2 flex flex-col gap-3">
               {/* Row 1: Primary Reading & Co-reading CTAs */}
               <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                {(!book.availableModes?.length || book.availableModes.includes('text')) && (
+                {book.contentType !== 'graphic_novel' && (!book.availableModes?.length || book.availableModes.includes('text')) && (
                   <button
                     type="button"
                     onClick={() => navigate(`/read/${book.id}?mode=text`)}
@@ -822,7 +836,7 @@ export const BookDetailsPage: React.FC = () => {
                   </button>
                 )}
 
-                {(book.availableModes?.length
+                {book.contentType !== 'graphic_novel' && (book.availableModes?.length
                   ? book.availableModes.includes('pdf')
                   : book.format === 'pdf' || Boolean(book.fileURL)) && (
                   <button
@@ -835,7 +849,18 @@ export const BookDetailsPage: React.FC = () => {
                   </button>
                 )}
 
-                {(!book.availableModes?.length || book.availableModes.includes('audio')) && (
+                {book.contentType === 'graphic_novel' && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/graphic-novel/${book.id}`)}
+                    className="py-2.5 px-5 sm:py-3 sm:px-6 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-xs cursor-pointer"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>Start reading the series</span>
+                  </button>
+                )}
+
+                {book.contentType !== 'graphic_novel' && (!book.availableModes?.length || book.availableModes.includes('audio')) && (
                   <button
                     type="button"
                     onClick={() => navigate(`/read/${book.id}?mode=audio`)}
@@ -1022,6 +1047,28 @@ export const BookDetailsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {book.contentType === 'graphic_novel' && graphicNovelParts.length > 0 && (
+        <section className="overflow-hidden rounded-2xl border border-[#DDDDE3] bg-white dark:border-[#2C2C35] dark:bg-[#16161A]">
+          <div className="flex flex-col gap-4 border-b border-[#F1F1F4] p-4 dark:border-[#2C2C35] sm:flex-row sm:items-center sm:p-6">
+            <div className="w-20 shrink-0 sm:w-24"><BookCover book={book} size="sm" className="w-full" /></div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#E43136]">Graphic novel series</p>
+              <h2 className="mt-1 font-display text-xl font-bold sm:text-2xl">{book.seriesTitle || book.title}</h2>
+              <p className="mt-1 text-xs text-[#777780] dark:text-[#A4A4AE]">{graphicNovelParts.length} published {graphicNovelParts.length === 1 ? 'part' : 'parts'} · {book.ageRating === '18+' ? '18+' : book.ageRating === 'all' || !book.ageRating ? 'All ages' : book.ageRating}</p>
+            </div>
+          </div>
+          <ol className="divide-y divide-[#F1F1F4] dark:divide-[#2C2C35]">
+            {graphicNovelParts.map((part) => (
+              <li key={part.id} className="flex min-w-0 items-center gap-3 p-4 sm:px-6">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E43136]/10 text-xs font-bold text-[#E43136]">{part.episodeNumber || '•'}</span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{part.episodeNumber ? `Part ${part.episodeNumber}: ` : ''}{part.title}</span><span className="block text-[11px] text-[#777780] dark:text-[#A4A4AE]">{part.ageRating === '18+' ? 'Adults only · 18+' : part.ageRating === 'all' || !part.ageRating ? 'All ages' : part.ageRating}</span></span>
+                <button type="button" onClick={() => navigate(`/graphic-novel/${part.id}`)} className="min-h-10 shrink-0 rounded-xl bg-[#E43136] px-4 text-xs font-semibold text-white hover:bg-[#B9272D]">Read</button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       {/* Dedicated Book Discussion & Wattpad Paragraph Comments Hub */}
       <section

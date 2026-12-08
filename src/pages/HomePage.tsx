@@ -20,6 +20,7 @@ import {
 } from '../models/types';
 import { BookCover, UserAvatar } from '../components/common/UIPrimitives';
 import { SocialFeedCard, UnifiedFeedItem } from '../components/social/SocialFeedCard';
+import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
 function formatRelativeTimeShort(iso: string): string {
   const date = new Date(iso);
@@ -146,7 +147,7 @@ export const HomePage: React.FC = () => {
     const seenKeys = new Set<string>();
 
     // 1. All Published Books & Stories from /books (ensures every book is in the feed)
-    publishedBooks.forEach((book) => {
+    collapseGraphicNovelSeries(publishedBooks).forEach((book) => {
       const hasExplicitPublicationPost = socialPosts.some(
         (p) =>
           p.authorId === book.authorId &&
@@ -276,7 +277,14 @@ export const HomePage: React.FC = () => {
       });
     });
 
-    return items;
+    const seriesItems = new Set<string>();
+    return items.filter((item) => {
+      if (item.activityType !== 'story_publication' || item.book?.contentType !== 'graphic_novel') return true;
+      const key = getGraphicNovelSeriesKey(item.book);
+      if (seriesItems.has(key)) return false;
+      seriesItems.add(key);
+      return true;
+    });
   }, [
     publishedBooks,
     socialPosts,
@@ -455,7 +463,7 @@ export const HomePage: React.FC = () => {
   // Trending Community Books (Right sidebar)
   const trendingBooksSidebar = useMemo(
     () =>
-      [...publishedBooks]
+      collapseGraphicNovelSeries(publishedBooks)
         .sort((a, b) => b.likes * 3 + b.views - (a.likes * 3 + a.views))
         .slice(0, 4),
     [publishedBooks]
@@ -465,7 +473,7 @@ export const HomePage: React.FC = () => {
   const suggestedUsers = useMemo(() => {
     const candidates: UserProfile[] = [...users];
 
-    publishedBooks.forEach((b) => {
+    collapseGraphicNovelSeries(publishedBooks).forEach((b) => {
       if (b.authorId && !candidates.some((u) => u.uid === b.authorId)) {
         candidates.push({
           uid: b.authorId,

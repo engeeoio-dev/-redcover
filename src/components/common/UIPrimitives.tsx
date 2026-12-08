@@ -226,7 +226,7 @@ export const BookCard: React.FC<{
         {/* Category & Rating Row */}
         <div className="flex items-center justify-between gap-1.5 text-[10px] sm:text-xs mb-1 sm:mb-1.5">
           <span className={`font-semibold truncate ${book.contentType === 'graphic_novel' ? 'rounded-full bg-[#E43136]/10 px-2 py-0.5 text-[#E43136]' : 'text-[#E43136]'}`}>
-            {book.contentType === 'graphic_novel' ? 'NOVEL' : book.category}
+            {book.contentType === 'graphic_novel' ? 'GRAPHIC NOVEL' : book.category}
           </span>
           <span className="inline-flex items-center gap-0.5 sm:gap-1 text-[#202020] dark:text-[#F4F4F6] font-semibold tabular-nums shrink-0">
             <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-[#E6A02C] text-[#E6A02C]" />
@@ -243,7 +243,7 @@ export const BookCard: React.FC<{
         </Link>
         {book.contentType === 'graphic_novel' && book.seriesTitle && (
           <p className="mb-1 truncate text-[10px] sm:text-xs text-[#777780] dark:text-[#9E9EA9]">
-            {book.episodeNumber ? `Episode ${book.episodeNumber} · ` : ''}{book.title}
+            {book.seriesPartsCount ? `${book.seriesPartsCount} parts · ` : ''}{book.episodeNumber ? `Episode ${book.episodeNumber} · ` : ''}{book.title}
           </p>
         )}
 
@@ -293,7 +293,7 @@ export const BookCard: React.FC<{
             className="flex-1 py-1.5 px-2.5 sm:py-2 sm:px-3.5 rounded-lg sm:rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap"
           >
             <BookOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-            <span>{book.contentType === 'graphic_novel' ? 'Open novel' : 'Read'}</span>
+            <span>{book.contentType === 'graphic_novel' ? 'Read series' : 'Read'}</span>
           </Link>
 
           {onToggleSave && (

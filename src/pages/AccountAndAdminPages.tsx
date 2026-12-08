@@ -31,6 +31,7 @@ import { ImageCropModal } from '../components/common/ImageCropModal';
 import { BookCard, BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
 import { ProfileConnectionKind, ProfileConnectionsModal } from '../components/common/ProfileConnectionsModal';
 import { MutualFollowersPreview } from '../components/common/MutualFollowersPreview';
+import { collapseGraphicNovelSeries } from '../utils/graphicNovelSeries';
 import { formatPresenceStatus, subscribeUserPresence, UserPresenceState } from '../services/firebase/presenceService';
 
 export const ProfilePage: React.FC = () => {
@@ -176,8 +177,8 @@ export const ProfilePage: React.FC = () => {
     .map((like) => books.find((book) => book.id === like.bookId))
     .filter((book): book is Book => Boolean(book));
 
-  const userPublishedBooks = books.filter(
-    (b) => b.authorId === profileUser.uid && b.status === 'published'
+  const userPublishedBooks = collapseGraphicNovelSeries(
+    books.filter((b) => b.authorId === profileUser.uid && b.status === 'published')
   );
   const userReviews = reviews.filter((r) => r.userId === profileUser.uid);
   const userActivity = isSelf ? readingProgress : [];

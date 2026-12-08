@@ -64,6 +64,10 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const dismissedInvitesRef = useRef<Set<string>>(new Set());
   const navigate = useNavigate();
   const location = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.querySelector('main')?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [location.pathname]);
   const activeServerReaderIds = useMemo(
     () => [...new Set(togetherServers.flatMap((server) => server.activeReaderIds))],
     [togetherServers]
@@ -128,7 +132,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     }
   }, [readingInvitations, currentUser?.uid]);
 
-  const isReaderRoute = location.pathname.startsWith('/read/');
+  const isReaderRoute = location.pathname.startsWith('/read/') || location.pathname.startsWith('/graphic-novel/');
   const isFixedWorkspaceRoute =
     location.pathname.startsWith('/hub') || location.pathname.startsWith('/create');
 

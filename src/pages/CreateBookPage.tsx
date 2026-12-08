@@ -45,7 +45,7 @@ import {
   Headphones,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
-import { Book, BookFormat, BookReadingMode, REDCOVER_CATEGORIES } from '../models/types';
+import { Book, BookAgeRating, BookContentType, BookFormat, BookReadingMode, REDCOVER_CATEGORIES } from '../models/types';
 import { uploadFileToRedcoverStorage } from '../services/firebase/storageService';
 import { extractPdfTextAndCoverFromFile } from '../services/pdf/pdfExtractor';
 import { ImageCropModal } from '../components/common/ImageCropModal';
@@ -126,6 +126,12 @@ export const CreateBookPage: React.FC = () => {
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<string>(STUDIO_CATEGORIES[0] || 'Fiction');
   const [format, setFormat] = useState<BookFormat>('story');
+  const [contentType, setContentType] = useState<BookContentType>('standard');
+  const [ageRating, setAgeRating] = useState<BookAgeRating>('all');
+  const [seriesId, setSeriesId] = useState('');
+  const [seriesTitle, setSeriesTitle] = useState('');
+  const [episodeNumber, setEpisodeNumber] = useState(1);
+  const [seriesCoverURL, setSeriesCoverURL] = useState('');
   const [availableModes, setAvailableModes] = useState<BookReadingMode[]>(['text', 'audio']);
   const [language, setLanguage] = useState('English');
   const [coverURL, setCoverURL] = useState('');
@@ -207,6 +213,15 @@ export const CreateBookPage: React.FC = () => {
       .filter((b) => b.authorId === currentUser.uid)
       .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
   }, [books, currentUser]);
+  const myGraphicNovelSeries = useMemo(() => {
+    const byId = new Map<string, Book>();
+    myBooks.forEach((item) => {
+      if (item.contentType === 'graphic_novel' && item.seriesId && !byId.has(item.seriesId)) {
+        byId.set(item.seriesId, item);
+      }
+    });
+    return Array.from(byId.entries()).map(([id, item]) => ({ id, title: item.seriesTitle || item.title, poster: item.seriesCoverURL || item.coverURL }));
+  }, [myBooks]);
 
   // Sync URL query param `?edit=bookId` with workspace state
   useEffect(() => {
@@ -261,6 +276,12 @@ export const CreateBookPage: React.FC = () => {
     setDescription(found.description || '');
     setCategory(found.category || STUDIO_CATEGORIES[0] || 'Fiction');
     setFormat(found.format || 'story');
+    setContentType(found.contentType || 'standard');
+    setAgeRating(found.ageRating || 'all');
+    setSeriesId(found.seriesId || '');
+    setSeriesTitle(found.seriesTitle || '');
+    setEpisodeNumber(found.episodeNumber || 1);
+    setSeriesCoverURL(found.seriesCoverURL || found.coverURL || '');
     setAvailableModes(
       found.availableModes || (found.format === 'pdf' ? ['pdf', 'text', 'audio'] : ['text', 'audio'])
     );
@@ -329,6 +350,12 @@ export const CreateBookPage: React.FC = () => {
     setDescription('');
     setCategory(STUDIO_CATEGORIES[0] || 'Fiction');
     setFormat(initialFormat);
+    setContentType('standard');
+    setAgeRating('all');
+    setSeriesId('');
+    setSeriesTitle('');
+    setEpisodeNumber(1);
+    setSeriesCoverURL('');
     setAvailableModes(initialFormat === 'pdf' ? [] : ['text', 'audio']);
     setLanguage('English');
     setCoverURL('');
@@ -397,6 +424,7 @@ export const CreateBookPage: React.FC = () => {
       const targetKey = activeBookId || currentUser.uid;
       const url = await uploadFileToRedcoverStorage('book_covers', targetKey, file, setCoverProgress);
       setCoverURL(url);
+      if (contentType === 'graphic_novel' && !seriesId && !seriesCoverURL) setSeriesCoverURL(url);
       setMediaLibrary((prev) => [
         {
           id: `media-${Date.now()}`,
@@ -895,6 +923,13 @@ export const CreateBookPage: React.FC = () => {
       }
     }
 
+    if (contentType === 'graphic_novel' && !seriesTitle.trim()) {
+      const msg = 'Enter the main series name for this graphic novel.';
+      setError(msg);
+      addToast(msg, 'info');
+      return;
+    }
+
     setSaving(true);
     try {
       if (!title.trim() && status === 'draft') {
@@ -928,6 +963,14 @@ export const CreateBookPage: React.FC = () => {
           coverURL: coverURL.trim(),
           fileURL: format === 'pdf' ? fileURL : '',
           format,
+          contentType,
+          ageRating,
+          seriesId: contentType === 'graphic_novel'
+            ? seriesId || `gn-${currentUser.uid}-${Date.now().toString(36)}`
+            : undefined,
+          seriesTitle: contentType === 'graphic_novel' ? seriesTitle.trim() : undefined,
+          seriesCoverURL: contentType === 'graphic_novel' ? (seriesCoverURL.trim() || coverURL.trim()) : undefined,
+          episodeNumber: contentType === 'graphic_novel' ? Math.max(1, episodeNumber) : undefined,
           availableModes,
           category,
           language,
@@ -948,7 +991,7 @@ export const CreateBookPage: React.FC = () => {
           : `Saved at ${timeStr}`
       );
       if (!workspaceOpen && status === 'published') {
-        navigate(`/read/${savedBookId}`);
+        navigate(contentType === 'graphic_novel' ? `/graphic-novel/${savedBookId}` : `/read/${savedBookId}`);
       }
     } catch (err: any) {
       console.error('Error saving book:', err);
@@ -1227,6 +1270,9 @@ export const CreateBookPage: React.FC = () => {
                       title: title || 'Your Book Title',
                       authorName: currentUser?.displayName || 'Author',
                       coverURL,
+                      contentType,
+                      seriesTitle,
+                      seriesCoverURL: seriesCoverURL || coverURL,
                       category,
                       format: 'story',
                     }}
@@ -1394,6 +1440,80 @@ export const CreateBookPage: React.FC = () => {
                 </div>
               )}
 
+              <section className="rounded-2xl border border-[#E43136]/25 bg-[#FFF7F7] p-4 dark:bg-[#1A1012] sm:p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold">Edition type</h3>
+                    <p className="mt-1 text-[11px] text-[#777780] dark:text-[#A4A4AE]">Graphic novels are grouped under one series poster and shown as one series in discovery.</p>
+                  </div>
+                  <div className="grid grid-cols-2 rounded-xl border border-[#DDDDE3] bg-white p-1 dark:border-[#34343F] dark:bg-[#111116]">
+                    {([
+                      ['standard', 'Standard book'],
+                      ['graphic_novel', 'Graphic novel'],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => {
+                          const next = value as BookContentType;
+                          setContentType(next);
+                          if (next === 'graphic_novel') {
+                            setFormat('pdf');
+                            setAvailableModes(['pdf']);
+                            if (!seriesCoverURL && coverURL) setSeriesCoverURL(coverURL);
+                          } else {
+                            setAvailableModes(['pdf', 'text', 'audio']);
+                          }
+                        }}
+                        className={`min-h-10 rounded-lg px-3 text-[11px] font-semibold transition-colors ${contentType === value ? 'bg-[#E43136] text-white' : 'text-[#777780] hover:text-[#202020] dark:hover:text-white'}`}
+                      >{label}</button>
+                    ))}
+                  </div>
+                </div>
+                {contentType === 'graphic_novel' && (
+                  <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#E43136]/15 pt-4 sm:grid-cols-2">
+                    <label className="text-xs font-semibold">
+                      Add to series
+                      <select
+                        value={seriesId || '__new__'}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          if (value === '__new__') {
+                            setSeriesId(''); setSeriesTitle(''); setSeriesCoverURL(coverURL);
+                          } else {
+                            const selected = myGraphicNovelSeries.find((series) => series.id === value);
+                            setSeriesId(value); setSeriesTitle(selected?.title || ''); setSeriesCoverURL(selected?.poster || coverURL);
+                          }
+                        }}
+                        className="mt-1.5 min-h-11 w-full rounded-xl border border-[#DDDDE3] bg-white px-3 text-sm font-normal dark:border-[#34343F] dark:bg-[#111116]"
+                      >
+                        <option value="__new__">Create a new series</option>
+                        {myGraphicNovelSeries.map((series) => <option key={series.id} value={series.id}>{series.title}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-xs font-semibold">
+                      Main series name
+                      <input required type="text" value={seriesTitle} onChange={(event) => setSeriesTitle(event.target.value)} placeholder="e.g. The Last Human Signal" className="mt-1.5 min-h-11 w-full rounded-xl border border-[#DDDDE3] bg-white px-3 text-sm font-normal dark:border-[#34343F] dark:bg-[#111116]" />
+                    </label>
+                    <label className="text-xs font-semibold">
+                      Part / episode number
+                      <input type="number" min={1} max={9999} value={episodeNumber} onChange={(event) => setEpisodeNumber(Math.max(1, Number(event.target.value) || 1))} className="mt-1.5 min-h-11 w-full rounded-xl border border-[#DDDDE3] bg-white px-3 text-sm font-normal dark:border-[#34343F] dark:bg-[#111116]" />
+                    </label>
+                    <label className="text-xs font-semibold">
+                      Age rating
+                      <select value={ageRating} onChange={(event) => setAgeRating(event.target.value as BookAgeRating)} className="mt-1.5 min-h-11 w-full rounded-xl border border-[#DDDDE3] bg-white px-3 text-sm font-normal dark:border-[#34343F] dark:bg-[#111116]">
+                        <option value="all">All ages</option><option value="12+">12+</option><option value="16+">16+</option><option value="18+">Adults only · 18+</option>
+                      </select>
+                    </label>
+                    <label className="sm:col-span-2 text-xs font-semibold">
+                      Main series poster image URL
+                      <input type="url" value={seriesCoverURL} onChange={(event) => setSeriesCoverURL(event.target.value)} placeholder="Uses the uploaded cover unless you set a shared series poster" className="mt-1.5 min-h-11 w-full rounded-xl border border-[#DDDDE3] bg-white px-3 text-sm font-normal dark:border-[#34343F] dark:bg-[#111116]" />
+                    </label>
+                    <p className="sm:col-span-2 text-[11px] leading-relaxed text-[#777780] dark:text-[#A4A4AE]">Upload the series poster in the cover step. Each PDF remains its own episode and reader file; Redcover groups the episodes under this main title and poster.</p>
+                  </div>
+                )}
+              </section>
+
               <fieldset className="space-y-2">
                 <legend className="text-xs font-bold text-[#202020] dark:text-[#F4F4F6]">
                   Choose reader formats
@@ -1403,7 +1523,7 @@ export const CreateBookPage: React.FC = () => {
                     { mode: 'text', label: 'Text', detail: 'Readable chapters' },
                     { mode: 'audio', label: 'Audio', detail: 'Text-to-speech narration' },
                     { mode: 'pdf', label: 'Original PDF', detail: 'Page-by-page book reader' },
-                  ] as const).map((option) => (
+                  ] as const).filter((option) => contentType !== 'graphic_novel' || option.mode === 'pdf').map((option) => (
                     <label
                       key={option.mode}
                       className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer ${
@@ -1530,7 +1650,7 @@ export const CreateBookPage: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold mb-1 text-[#202020] dark:text-[#F4F4F6]">
-                        Book Title *
+                        {contentType === 'graphic_novel' ? 'Part / episode title *' : 'Book Title *'}
                       </label>
                       <input
                         type="text"

@@ -2374,6 +2374,16 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           coverURL: bookInput.coverURL && bookInput.coverURL.length <= 5000 ? bookInput.coverURL : '',
           fileURL: bookInput.fileURL && bookInput.fileURL.length <= 5000 ? bookInput.fileURL : '',
           format: bookInput.format === 'pdf' ? ('pdf' as const) : ('story' as const),
+          contentType: bookInput.contentType === 'graphic_novel' ? 'graphic_novel' as const : 'standard' as const,
+          ageRating: bookInput.ageRating || 'all',
+          seriesId: bookInput.contentType === 'graphic_novel' ? String(bookInput.seriesId || '').slice(0, 128) : '',
+          seriesTitle: bookInput.contentType === 'graphic_novel' ? String(bookInput.seriesTitle || '').trim().slice(0, 200) : '',
+          seriesCoverURL: bookInput.contentType === 'graphic_novel'
+            ? String(bookInput.seriesCoverURL || bookInput.coverURL || '').slice(0, 5000)
+            : '',
+          episodeNumber: bookInput.contentType === 'graphic_novel'
+            ? Math.max(1, Math.min(9999, Math.round(Number(bookInput.episodeNumber) || 1)))
+            : 0,
           availableModes: bookInput.availableModes,
           category: safeCategory,
           language: safeLanguage,

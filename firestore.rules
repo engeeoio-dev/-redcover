@@ -390,7 +390,7 @@ service cloud.firestore {
         'id', 'title', 'description', 'shortDescription', 'authorId', 'authorName',
         'authorUsername', 'authorAvatar', 'coverURL', 'fileURL', 'format',
         'availableModes',
-        'contentType', 'ageRating', 'seriesId', 'seriesTitle', 'episodeNumber',
+        'contentType', 'ageRating', 'seriesId', 'seriesTitle', 'seriesCoverURL', 'episodeNumber',
         'category', 'language', 'rating', 'reviewsCount', 'views', 'likes',
         'saves', 'chaptersCount', 'featured', 'status', 'createdAt', 'updatedAt'
       ])
@@ -413,8 +413,15 @@ service cloud.firestore {
       && (!('contentType' in data) || data.contentType in ['standard', 'graphic_novel'])
       && (!('ageRating' in data) || data.ageRating in ['all', '12+', '16+', '18+'])
       && (!('seriesId' in data) || (data.seriesId is string && data.seriesId.size() <= 128))
-      && (!('seriesTitle' in data) || (data.seriesTitle is string && data.seriesTitle.size() <= 120))
-      && (!('episodeNumber' in data) || (data.episodeNumber is int && data.episodeNumber >= 1 && data.episodeNumber <= 9999))
+      && (!('seriesTitle' in data) || (data.seriesTitle is string && data.seriesTitle.size() <= 200))
+      && (!('seriesCoverURL' in data) || (data.seriesCoverURL is string && data.seriesCoverURL.size() <= 5000))
+      && (!('episodeNumber' in data) || (data.episodeNumber is int && data.episodeNumber >= 0 && data.episodeNumber <= 9999))
+      && (('contentType' in data && data.contentType == 'graphic_novel')
+        ? ('seriesId' in data && data.seriesId is string && data.seriesId.size() >= 1
+          && 'seriesTitle' in data && data.seriesTitle is string && data.seriesTitle.size() >= 1
+          && 'seriesCoverURL' in data && data.seriesCoverURL is string
+          && 'episodeNumber' in data && data.episodeNumber is int && data.episodeNumber >= 1)
+        : true)
       && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
       && data.language is string && data.language.size() >= 1 && data.language.size() <= 60
       && (data.rating is int || data.rating is float) && data.rating >= 0 && data.rating <= 5

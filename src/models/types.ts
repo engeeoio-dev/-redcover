@@ -117,6 +117,8 @@ export interface Book {
   seriesTitle?: string;
   seriesCoverURL?: string;
   episodeNumber?: number;
+  /** Derived display count; not persisted by book writes. */
+  seriesPartsCount?: number;
   availableModes?: BookReadingMode[];
   category: string;
   language: string;

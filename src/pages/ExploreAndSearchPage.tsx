@@ -22,6 +22,7 @@ import { normalizeBookDoc } from '../services/firebase/storageService';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { Book, REDCOVER_CATEGORIES } from '../models/types';
 import { BookCard, EmptyState, UserCard } from '../components/common/UIPrimitives';
+import { collapseGraphicNovelSeries } from '../utils/graphicNovelSeries';
 
 type SortOption = 'popular' | 'rating' | 'views' | 'likes' | 'recent' | 'alpha';
 
@@ -530,7 +531,7 @@ export const ExplorePage: React.FC = () => {
   // All published books filtered by format & search query
   const basePublishedBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return books.filter((b) => {
+    return collapseGraphicNovelSeries(books.filter((b) => {
       if (b.status !== 'published') return false;
       if (selectedFormat !== 'all' && b.format !== selectedFormat) {
         return false;
@@ -543,7 +544,7 @@ export const ExplorePage: React.FC = () => {
         return matchTitle || matchAuthor || matchCat || matchDesc;
       }
       return true;
-    });
+    }));
   }, [books, selectedFormat, searchQuery]);
 
   // Group books into the 10 canonical Category Sections without duplicates across sections
@@ -558,7 +559,7 @@ export const ExplorePage: React.FC = () => {
     Object.entries(queriedPreviewBooks).forEach(([catName, catBooks]) => {
       const bucket = map.get(catName);
       if (!bucket) return;
-      catBooks.forEach((b) => {
+      collapseGraphicNovelSeries(catBooks).forEach((b) => {
         if (b.status !== 'published') return;
         if (selectedFormat !== 'all' && b.format !== selectedFormat) return;
         if (
@@ -927,7 +928,7 @@ export const SearchPage: React.FC = () => {
   const q = queryText.trim().toLowerCase();
 
   const matchedBooks = useMemo(() => {
-    const pub = books.filter((b) => b.status === 'published');
+    const pub = collapseGraphicNovelSeries(books.filter((b) => b.status === 'published'));
     if (!q) return pub.slice(0, 6);
     return pub.filter(
       (b) =>
