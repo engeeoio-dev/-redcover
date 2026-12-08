@@ -142,6 +142,8 @@ export const CreateBookPage: React.FC = () => {
   // Upload & PDF Extraction States
   const [uploadingCover, setUploadingCover] = useState(false);
   const [coverProgress, setCoverProgress] = useState(0);
+  const [uploadingSeriesPoster, setUploadingSeriesPoster] = useState(false);
+  const [seriesPosterProgress, setSeriesPosterProgress] = useState(0);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [pdfProgress, setPdfProgress] = useState(0);
   const [extractingPdf, setExtractingPdf] = useState(false);
@@ -413,6 +415,35 @@ export const CreateBookPage: React.FC = () => {
     }
 
     setCoverCropFile(file);
+  };
+
+  const handleSeriesPosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !currentUser) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Please select a valid image file for the series poster.');
+      return;
+    }
+
+    setUploadingSeriesPoster(true);
+    setSeriesPosterProgress(0);
+    setError('');
+    try {
+      const targetKey = activeBookId || currentUser.uid;
+      const url = await uploadFileToRedcoverStorage(
+        'book_covers',
+        targetKey,
+        file,
+        setSeriesPosterProgress
+      );
+      setSeriesCoverURL(url);
+      addToast('Main series poster uploaded.', 'success');
+    } catch (err: any) {
+      setError(err?.message || 'Series poster upload failed.');
+    } finally {
+      setUploadingSeriesPoster(false);
+    }
   };
 
   const handleCroppedCoverUpload = async (file: File) => {
@@ -1505,11 +1536,39 @@ export const CreateBookPage: React.FC = () => {
                         <option value="all">All ages</option><option value="12+">12+</option><option value="16+">16+</option><option value="18+">Adults only · 18+</option>
                       </select>
                     </label>
-                    <label className="sm:col-span-2 text-xs font-semibold">
-                      Main series poster image URL
-                      <input type="url" value={seriesCoverURL} onChange={(event) => setSeriesCoverURL(event.target.value)} placeholder="Uses the uploaded cover unless you set a shared series poster" className="mt-1.5 min-h-11 w-full rounded-xl border border-[#DDDDE3] bg-white px-3 text-sm font-normal dark:border-[#34343F] dark:bg-[#111116]" />
-                    </label>
-                    <p className="sm:col-span-2 text-[11px] leading-relaxed text-[#777780] dark:text-[#A4A4AE]">Upload the series poster in the cover step. Each PDF remains its own episode and reader file; Redcover groups the episodes under this main title and poster.</p>
+                    <div className="sm:col-span-2">
+                      <p className="text-xs font-semibold">Main series poster</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-3">
+                        {(seriesCoverURL || coverURL) && (
+                          <img
+                            src={seriesCoverURL || coverURL}
+                            alt="Main series poster preview"
+                            className="h-28 w-20 rounded-lg border border-[#DDDDE3] object-cover dark:border-[#34343F]"
+                          />
+                        )}
+                        <label className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-[#DDDDE3] bg-white px-4 text-sm font-semibold dark:border-[#34343F] dark:bg-[#111116] ${uploadingSeriesPoster ? 'pointer-events-none opacity-60' : 'hover:border-[#E43136]'}`}>
+                          <Upload className="h-4 w-4 text-[#E43136]" />
+                          {uploadingSeriesPoster
+                            ? `Uploading poster ${seriesPosterProgress}%`
+                            : seriesCoverURL || coverURL
+                              ? 'Upload a different poster'
+                              : 'Upload poster image'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleSeriesPosterUpload}
+                            className="sr-only"
+                            disabled={uploadingSeriesPoster}
+                          />
+                        </label>
+                        {!seriesCoverURL && coverURL && (
+                          <span className="text-[11px] text-[#777780] dark:text-[#A4A4AE]">
+                            Using the book cover until you upload a separate poster.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <p className="sm:col-span-2 text-[11px] leading-relaxed text-[#777780] dark:text-[#A4A4AE]">Upload the main poster image directly from your device. Each PDF remains its own episode and reader file; Redcover groups the episodes under this main title and poster.</p>
                   </div>
                 )}
               </section>
