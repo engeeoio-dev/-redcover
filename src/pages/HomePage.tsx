@@ -583,6 +583,32 @@ export const HomePage: React.FC = () => {
           </>
         )}
 
+        {/* Keep mobile reader discovery directly after the recent-reading shelf. */}
+        <aside aria-label="Community highlights" className="grid grid-cols-1 gap-3 lg:hidden">
+          {suggestedUsers.length > 0 && (
+            <section className="rounded-xl border border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#16161A]">
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="text-xs font-bold">Suggested readers</h2>
+                <Link to="/explore" className="text-[11px] font-semibold text-[#E43136]">Explore</Link>
+              </div>
+              <div className="flex snap-x gap-2 overflow-x-auto pb-1 no-scrollbar">
+                {suggestedUsers.slice(0, 5).map((person) => (
+                  <div key={person.uid} className="flex w-44 shrink-0 snap-start items-center gap-2 rounded-xl border border-[#EEEEF2] p-2 dark:border-[#262630]">
+                    <Link to={`/profile/${person.uid}`} className="shrink-0"><UserAvatar user={person} size="sm" /></Link>
+                    <Link to={`/profile/${person.uid}`} className="min-w-0 flex-1">
+                      <span className="block truncate text-[11px] font-bold">{person.displayName}</span>
+                      <span className="block truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">@{person.username}</span>
+                    </Link>
+                    <button type="button" disabled={Boolean(followBusyUid)} onClick={() => void handleFollowToggle(person)} className="min-h-10 shrink-0 rounded-lg bg-[#FFF3F4] px-2 text-[10px] font-bold text-[#E43136] dark:bg-[#2D1619] disabled:opacity-60">
+                      {followBusyUid === person.uid ? 'Updating…' : followingIds.has(person.uid) ? 'Following' : 'Follow'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </aside>
+
         {/* Feed Filter Tabs: For You | Following | Latest | Trending */}
         <div className="bg-white dark:bg-[#16161A] rounded-xl sm:rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-1 sm:p-1.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
@@ -690,32 +716,6 @@ export const HomePage: React.FC = () => {
             </div>
           )}
         </div>
-
-        {/* Compact mobile community section — keep the sidebar out of the middle of feed cards */}
-        <aside aria-label="Community highlights" className="grid grid-cols-1 gap-3 lg:hidden">
-          {suggestedUsers.length > 0 && (
-            <section className="rounded-xl border border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#16161A]">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-xs font-bold">Suggested readers</h2>
-                <Link to="/explore" className="text-[11px] font-semibold text-[#E43136]">Explore</Link>
-              </div>
-              <div className="flex snap-x gap-2 overflow-x-auto no-scrollbar">
-                {suggestedUsers.slice(0, 5).map((person) => (
-                  <div key={person.uid} className="flex w-44 shrink-0 snap-start items-center gap-2 rounded-xl border border-[#EEEEF2] p-2 dark:border-[#262630]">
-                    <Link to={`/profile/${person.uid}`} className="shrink-0"><UserAvatar user={person} size="sm" /></Link>
-                    <Link to={`/profile/${person.uid}`} className="min-w-0 flex-1">
-                      <span className="block truncate text-[11px] font-bold">{person.displayName}</span>
-                      <span className="block truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">@{person.username}</span>
-                    </Link>
-                    <button type="button" disabled={Boolean(followBusyUid)} onClick={() => void handleFollowToggle(person)} className="min-h-10 shrink-0 rounded-lg bg-[#FFF3F4] px-2 text-[10px] font-bold text-[#E43136] dark:bg-[#2D1619] disabled:opacity-60">
-                      {followBusyUid === person.uid ? 'Updating…' : followingIds.has(person.uid) ? 'Following' : 'Follow'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </aside>
 
         {/* ================================================================= */}
         {/* SECONDARY COMMUNITY SIDEBAR (Desktop Only — Pinned with independent hover-scroll)   */}
