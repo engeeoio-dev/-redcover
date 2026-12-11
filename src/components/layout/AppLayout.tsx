@@ -195,7 +195,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             {[
               { to: '/', label: 'Home', end: true },
               { to: '/explore', label: 'Explore', end: false },
-              { to: '/rooms', label: 'Rooms', end: false },
+              { to: '/rooms', label: 'Red Bowl', end: false },
               { to: '/hub', label: 'Hub', end: false },
               { to: '/create', label: 'Create', end: false },
             ].map((item) => (
@@ -530,7 +530,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           }
         >
           <Users className="w-4 h-4" />
-          <span>Rooms</span>
+          <span>Red Bowl</span>
         </NavLink>
         <NavLink
           to="/hub"
