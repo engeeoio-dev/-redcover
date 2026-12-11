@@ -4,7 +4,7 @@ This folder contains privileged Cloud Functions. Admin SDK credentials stay on t
 
 ## Provisioning the first owner
 
-Use a trusted operator workstation with Google Application Default Credentials for the `red-cover` project and IAM permission to manage Firebase Authentication custom claims. Install this package's dependencies, then run `npm run provision-owner`. The script only provisions the verified `engeeo.io@gmail.com` account. The account holder must sign out and back in to refresh claims.
+Use a trusted operator workstation with Google Application Default Credentials for the `red-cover` project and IAM permission to manage Firebase Authentication custom claims. Install this package's dependencies, then run `npm run provision-owner`. The script provisions the verified `pangoworld01@gmail.com` account and demotes the previous `engeeo.io@gmail.com` owner if that account still has the Headquarters owner claim. The account holder must sign out and back in to refresh claims.
 
 Never deploy a service-account key or Admin SDK credential with the frontend.
 

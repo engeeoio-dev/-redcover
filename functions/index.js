@@ -17,7 +17,7 @@ setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 const PROJECT_ID = process.env.GCLOUD_PROJECT || 'red-cover';
 const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'ai-studio-redcover-ec164fd1-8554-4ddc-a224-0e1a0561d823';
 const STORAGE_BUCKET = process.env.FIREBASE_STORAGE_BUCKET || 'red-cover.firebasestorage.app';
-const OWNER_EMAIL = 'engeeo.io@gmail.com';
+const OWNER_EMAIL = 'pangoworld01@gmail.com';
 const auth = getAuth();
 const db = getFirestore(undefined, DATABASE_ID);
 const defaultDb = getFirestore();
