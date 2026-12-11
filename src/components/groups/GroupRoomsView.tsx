@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { ArrowLeft, BookOpen, Check, Copy, Info, Loader2, MoreHorizontal, Pin, Plus, Search, Settings, Share2, Users, X } from 'lucide-react';
+import { Activity, ArrowLeft, BookOpen, Check, Copy, Crown, Info, Loader2, MoreHorizontal, Pin, Plus, Search, Settings, Shield, Share2, UserRound, Users, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../../services/firebase/firebaseConfig';
 import { toIsoString } from '../../services/firebase/storageService';
@@ -53,9 +53,14 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
   const [showRoomAbout, setShowRoomAbout] = useState(false);
   const [showRoomMembers, setShowRoomMembers] = useState(false);
   const [showRoomMenu, setShowRoomMenu] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [showCreateRoom, setShowCreateRoom] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [busyRoomId, setBusyRoomId] = useState<string | null>(null);
+  const [lastReadByRoom, setLastReadByRoom] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem(`redball:last-read:${currentUser.uid}`) || '{}'); } catch { return {}; }
+  });
   const [replyingTo, setReplyingTo] = useState<ChatMessageReply | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const roomSearchInputRef = useRef<HTMLInputElement>(null);
@@ -120,6 +125,14 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
       .sort((a, b) => Number(b.uid === activeRoom.creatorId) - Number(a.uid === activeRoom.creatorId) || a.displayName.localeCompare(b.displayName));
   }, [activeRoom, usersById, memberSearch]);
   const shareableBooks = useMemo(() => books.filter((book) => book.status === 'published'), [books]);
+  const markRoomRead = (room: GroupRoom) => {
+    const timestamp = Date.now();
+    setLastReadByRoom((previous) => {
+      const next = { ...previous, [room.id]: timestamp };
+      try { localStorage.setItem(`redball:last-read:${currentUser.uid}`, JSON.stringify(next)); } catch { /* Storage may be disabled. */ }
+      return next;
+    });
+  };
   const filteredRooms = useMemo(() => {
     const term = roomSearch.trim().toLocaleLowerCase();
     return rooms.filter((room) => {
@@ -165,6 +178,10 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
   }, [activeRoom?.id, isMember, addToast]);
 
   useEffect(() => {
+    if (activeRoom && isMember) markRoomRead(activeRoom);
+  }, [activeRoom?.id, activeRoom?.lastMessageAt, isMember]);
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, activeRoom?.id]);
 
@@ -175,6 +192,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
     try {
       const id = await createGroupRoom(roomName, topic, category, currentUser);
       setSelectedRoomId(id);
+      setShowCreateRoom(false);
       setRoomName('');
       setTopic('');
       setCategory('general');
@@ -278,30 +296,33 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-white dark:bg-[#16161A]">
-      <header className="flex shrink-0 flex-col gap-2 border-b border-[#DDDDE3] bg-white/90 px-3 py-2.5 dark:border-[#2C2C35] dark:bg-[#111116]/90 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#E43136]">READ · CHAT · SHARE</p><h1 className="text-lg font-bold text-[#202027] dark:text-white">Red Bowl</h1></div>
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#DDDDE3] bg-white/90 px-3 py-2 dark:border-[#2C2C35] dark:bg-[#111116]/90 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2.5"><div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#E43136] text-sm font-black text-white">R</div><div className="min-w-0"><h1 className="truncate text-sm font-bold text-[#202027] dark:text-white">Red Ball</h1><p className="hidden text-[10px] text-[#858590] sm:block">A reading lounge by Redcover</p></div></div>
         <nav aria-label="Group room sections" className="flex max-w-full gap-1 overflow-x-auto no-scrollbar rounded-xl bg-[#F4F4F6] p-1 dark:bg-[#1B1B22]">
-          {([['discover', 'Discover'], ['my-rooms', 'My Rooms'], ['requests', 'Requests'], ['room-dms', 'Room DMs'], ['community', 'Community']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => { setWorkspaceTab(id); setSelectedRoomId(null); }} className={`shrink-0 rounded-lg px-3 py-1.5 text-[11px] font-semibold transition ${workspaceTab === id ? 'bg-white text-[#E43136] shadow-sm dark:bg-[#2A2024]' : 'text-[#70707A] hover:text-[#202027] dark:text-[#B9B9C2] dark:hover:text-white'}`}>{label}{id === 'requests' && rooms.some((room) => room.pendingUserIds?.includes(currentUser.uid) || ((room.creatorId === currentUser.uid || room.adminIds?.includes(currentUser.uid) || room.coAdminIds?.includes(currentUser.uid)) && Boolean(room.pendingUserIds?.length))) ? <span className="ml-1.5 rounded-full bg-[#E43136] px-1.5 py-0.5 text-[9px] text-white">•</span> : null}</button>)}
+          {([['discover', 'Rooms'], ['my-rooms', 'My Rooms'], ['requests', 'Requests'], ['room-dms', 'Messages'], ['community', 'Centers']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => { setWorkspaceTab(id); setSelectedRoomId(null); }} className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold transition sm:px-3 sm:text-[11px] ${workspaceTab === id ? 'bg-white text-[#E43136] shadow-sm dark:bg-[#2A2024]' : 'text-[#70707A] hover:text-[#202027] dark:text-[#B9B9C2] dark:hover:text-white'}`}>{label}{id === 'requests' && rooms.some((room) => room.pendingUserIds?.includes(currentUser.uid) || ((room.creatorId === currentUser.uid || room.adminIds?.includes(currentUser.uid) || room.coAdminIds?.includes(currentUser.uid)) && Boolean(room.pendingUserIds?.length))) ? <span className="ml-1 rounded-full bg-[#E43136] px-1.5 py-0.5 text-[9px] text-white">•</span> : null}</button>)}
         </nav>
+        <div className="relative shrink-0">
+          <button type="button" onClick={() => setProfileMenuOpen((open) => !open)} aria-label="Open Red Ball profile menu" aria-expanded={profileMenuOpen} className="rounded-full ring-2 ring-transparent transition hover:ring-[#E43136]/40"><UserAvatar photoURL={currentUser.photoURL} name={currentUser.displayName} size="sm" /></button>
+          {profileMenuOpen && <><button type="button" aria-label="Close profile menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setProfileMenuOpen(false)} /><section className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-2xl border border-[#E4E4EA] bg-white p-2 shadow-2xl dark:border-[#363640] dark:bg-[#19191F]"><div className="flex items-center gap-2.5 border-b border-[#EEEEF2] px-2 py-2.5 dark:border-[#303039]"><UserAvatar photoURL={currentUser.photoURL} name={currentUser.displayName} size="md" /><div className="min-w-0"><p className="truncate text-xs font-bold text-[#272730] dark:text-white">{currentUser.displayName}</p><p className="truncate text-[10px] text-[#858590]">@{currentUser.username}</p></div></div>{[[UserRound, 'Manage profile', `/profile/${currentUser.uid}`], [Settings, 'Settings', '/settings'], [Activity, 'Activities', `/profile/${currentUser.uid}?tab=activity`], [Shield, 'Privacy', '/settings'], [Crown, 'Become a member', '/membership'], [Users, 'Reader centers', '/rooms?section=community']].map(([Icon, label, path]: any) => <button key={label} type="button" onClick={() => { setProfileMenuOpen(false); if (label === 'Reader centers') setWorkspaceTab('community'); else navigate(path); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#474751] hover:bg-[#FFF3F4] hover:text-[#E43136] dark:text-[#D1D1D8] dark:hover:bg-[#2A1C20]"><Icon className="h-4 w-4" />{label}</button>)}</section></>}
+        </div>
       </header>
       {workspaceTab === 'room-dms' ? <GroupRoomDMsView currentUser={currentUser} users={users} rooms={rooms} addToast={addToast} /> : workspaceTab === 'community' ? <GroupRoomCommunityView currentUser={currentUser} rooms={rooms} addToast={addToast} /> : <div className="flex min-h-0 flex-1 overflow-hidden">
       <aside className={`${selectedRoomId ? 'hidden lg:flex' : 'flex'} w-full lg:w-[31%] lg:min-w-[290px] lg:max-w-[380px] min-h-0 flex-col border-r border-[#DDDDE3] dark:border-[#2C2C35]`}>
-        <div className="border-b border-[#DDDDE3] dark:border-[#2C2C35] bg-gradient-to-b from-[#FFF8F8] to-white dark:from-[#1D1719] dark:to-[#16161A] p-4">
-          <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="border-b border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#111116]">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#E43136]">RED BOWL · READER LOUNGES</p>
-              <h2 className="text-base font-bold text-[#202020] dark:text-white">{workspaceTab === 'discover' ? 'Find your room' : workspaceTab === 'my-rooms' ? 'Your rooms' : workspaceTab === 'requests' ? 'Room requests' : 'Red Bowl'}</h2>
-              <p className="mt-0.5 text-[11px] text-[#6E6E77]">{workspaceTab === 'my-rooms' ? 'Rooms you belong to or manage.' : workspaceTab === 'requests' ? 'Your pending requests and rooms waiting for approval.' : 'Find readers, chat, and share books.'}</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#E43136]">{workspaceTab === 'discover' ? 'Discover' : workspaceTab === 'my-rooms' ? 'Your conversations' : workspaceTab === 'requests' ? 'Invitations & requests' : 'Red Ball'}</p>
+              <h2 className="mt-0.5 text-sm font-bold text-[#202020] dark:text-white">{workspaceTab === 'discover' ? 'Rooms' : workspaceTab === 'my-rooms' ? 'My Rooms' : workspaceTab === 'requests' ? 'Requests' : 'Reader lounge'}</h2>
             </div>
-            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#E43136]/10 text-[#E43136]"><Users className="w-4 h-4" /></div>
+            <button type="button" onClick={() => setShowCreateRoom((open) => !open)} aria-label="Create a room" title="Create a room" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#E43136] text-white transition hover:bg-[#C8282D]"><Plus className="h-4 w-4" /></button>
           </div>
           <label className="mb-3 flex h-10 items-center gap-2 rounded-xl border border-[#DDDDE3] bg-white px-3 text-[#777782] shadow-sm focus-within:border-[#E43136] dark:border-[#33333D] dark:bg-[#111116]">
             <Search className="h-4 w-4 shrink-0" />
             <input ref={roomSearchInputRef} value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)} placeholder="Search rooms or topics" aria-label="Search group rooms" className="min-w-0 flex-1 bg-transparent text-xs text-[#202020] outline-none placeholder:text-[#9999A3] dark:text-white" />
             {roomSearch && <button type="button" onClick={() => setRoomSearch('')} aria-label="Clear room search" className="rounded-full p-1 hover:bg-black/5 dark:hover:bg-white/10"><X className="h-3.5 w-3.5" /></button>}
           </label>
-          {workspaceTab !== 'requests' && <form onSubmit={handleCreate} className="rounded-xl border border-[#E8E8ED] bg-white/80 p-2.5 dark:border-[#33333D] dark:bg-[#111116]/80">
-            <div className="mb-2 text-[11px] font-semibold text-[#4F4F59] dark:text-[#D4D4DA]">Start a room</div>
+          {showCreateRoom && workspaceTab !== 'requests' && <form onSubmit={handleCreate} className="mb-3 rounded-xl border border-[#E8E8ED] bg-[#FAFAFB] p-2.5 dark:border-[#33333D] dark:bg-[#17171D]">
+            <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-[#4F4F59] dark:text-[#D4D4DA]"><span>Start a room</span><button type="button" onClick={() => setShowCreateRoom(false)} aria-label="Close create room" className="rounded-md p-1 hover:bg-black/5 dark:hover:bg-white/10"><X className="h-3.5 w-3.5" /></button></div>
             <input ref={roomNameInputRef} value={roomName} onChange={(event) => setRoomName(event.target.value)} maxLength={60} placeholder="Give your room a name" className="mb-2 h-9 w-full rounded-lg border border-[#DDDDE3] bg-transparent px-3 text-xs outline-none focus:border-[#E43136] dark:border-[#33333D]" />
             <select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Room category" className="mb-2 h-9 w-full rounded-lg border border-[#DDDDE3] bg-transparent px-3 text-xs text-[#555560] outline-none focus:border-[#E43136] dark:border-[#33333D] dark:text-white">
               {[['general', 'General'], ['book-club', 'Book club'], ['new-releases', 'New releases'], ['fantasy-sci-fi', 'Fantasy & sci-fi'], ['graphic-novels', 'Graphic novels'], ['writers', 'Writers'], ['language', 'Language learning'], ['other', 'Other']].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -334,10 +355,10 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
             return (
               <div key={room.id} className={`group flex items-center gap-2.5 px-3.5 py-3 transition-colors ${selected ? 'bg-[#FFF3F4] dark:bg-[#E43136]/15 border-l-[3px] border-[#E43136]' : 'hover:bg-[#FAFAFB] dark:hover:bg-[#1D1D24]'}`}>
                 <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-[#FFE4E6] to-[#FFF7F7] text-sm font-bold text-[#E43136] dark:from-[#4A2025] dark:to-[#27181A]">{room.logoDataUrl ? <img src={room.logoDataUrl} alt="" className="h-full w-full object-cover" /> : room.name.slice(0, 1).toUpperCase()}</div>
-                <button type="button" onClick={() => setSelectedRoomId(room.id)} className="min-w-0 flex-1 text-left">
+                <button type="button" onClick={() => { setSelectedRoomId(room.id); markRoomRead(room); }} className="min-w-0 flex-1 text-left">
                   <span className="flex items-center gap-1.5"><span className="truncate text-xs font-bold text-[#202020] dark:text-white">{room.name}</span>{room.isOfficial && <span className="shrink-0 rounded-full bg-[#E43136]/10 px-1.5 py-0.5 text-[9px] font-bold text-[#E43136]">Official</span>}{room.isArchived && <span className="rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300">Archived</span>}{joined && <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700 dark:text-emerald-400">Joined</span>}</span>
-                  <span className="mt-0.5 block truncate text-[11px] text-[#777782]">{room.topic || room.lastMessage || `Started by ${room.creatorName}`}</span>
-                  <span className="mt-1 block truncate text-[10px] text-[#92929C]">Managed by {room.creatorName} · {room.memberIds.length} {room.memberIds.length === 1 ? 'reader' : 'readers'} · {(room.category || 'general').replaceAll('-', ' ')}{room.lastMessageAt ? ` · Active ${formatTime(room.lastMessageAt)}` : ''}</span>
+                  <span className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-[#777782]">{room.lastMessage ? `${room.lastSenderId === currentUser.uid ? 'You' : usersById.get(room.lastSenderId)?.displayName || room.creatorName}: ${room.lastMessage}` : room.topic || `Started by ${room.creatorName}`}{room.lastMessageAt && room.lastSenderId !== currentUser.uid && (lastReadByRoom[room.id] || 0) < new Date(room.lastMessageAt).getTime() && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E43136]" title="Unread activity" />}</span>
+                  <span className="mt-1 flex items-center justify-between gap-2 text-[10px] text-[#92929C]"><span className="truncate">{room.memberIds.length} {room.memberIds.length === 1 ? 'reader' : 'readers'} · {(room.category || 'general').replaceAll('-', ' ')}</span><span className="shrink-0">{room.lastMessageAt ? formatTime(room.lastMessageAt) : ''}</span></span>
                 </button>
                 {workspaceTab === 'requests' && (room.creatorId === currentUser.uid || room.adminIds?.includes(currentUser.uid) || room.coAdminIds?.includes(currentUser.uid) || room.moderatorIds?.includes(currentUser.uid)) && Boolean(room.pendingUserIds?.length) ? (
                   <button type="button" onClick={() => { setSelectedRoomId(room.id); setShowRoomSettings(true); }} className="rounded-lg border border-[#E43136]/30 px-2.5 py-1.5 text-[10px] font-semibold text-[#E43136]">{room.pendingUserIds?.length} review</button>

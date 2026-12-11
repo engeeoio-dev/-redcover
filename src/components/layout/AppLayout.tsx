@@ -140,6 +140,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     location.pathname.startsWith('/hub') &&
     (location.search.includes('chatId=') || location.search.includes('sessionId='));
   const isAuthPage = location.pathname === '/auth';
+  const isRedBallRoute = location.pathname.startsWith('/rooms');
 
   const isDark = theme === 'dark';
 
@@ -172,6 +173,16 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     );
   }
 
+  // Red Ball is a standalone workspace with its own navigation and profile rail.
+  if (isRedBallRoute) {
+    return (
+      <div className="h-[100dvh] w-full overflow-hidden bg-[#FAFAFB] text-[#202020] dark:bg-[#09090D] dark:text-[#F5F5F7]">
+        <main className="h-full min-h-0 w-full overflow-hidden flex flex-col">{children}</main>
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
   return (
     <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-[#FAFAFB] dark:bg-black text-[#202020] dark:text-[#F5F5F7] transition-colors duration-150">
       {/* Fixed Global Top Navigation (h-14) - hidden on mobile when viewing an active chat thread */}
@@ -195,7 +206,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             {[
               { to: '/', label: 'Home', end: true },
               { to: '/explore', label: 'Explore', end: false },
-              { to: '/rooms', label: 'Red Bowl', end: false },
+              { to: '/rooms', label: 'Red Ball', end: false },
               { to: '/hub', label: 'Hub', end: false },
               { to: '/create', label: 'Create', end: false },
             ].map((item) => (
@@ -530,7 +541,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           }
         >
           <Users className="w-4 h-4" />
-          <span>Red Bowl</span>
+          <span>Red Ball</span>
         </NavLink>
         <NavLink
           to="/hub"
