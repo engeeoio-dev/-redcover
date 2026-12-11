@@ -1375,7 +1375,12 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
   if (!request.auth?.uid) fail('unauthenticated', 'Sign in before managing a room.');
   const uid = request.auth.uid;
   const roomId = safeId(request.data?.roomId);
-  const action = safeId(request.data?.action);
+  // Room actions are namespaced (for example, `member.join`). Do not pass
+  // these through safeId(), which intentionally strips periods from document IDs.
+  const action = safeText(request.data?.action, 64).trim().toLowerCase();
+  if (!/^[a-z]+(?:\.[a-z]+)+$/.test(action)) {
+    fail('invalid-argument', 'A valid room management action is required.');
+  }
   if (!roomId) fail('invalid-argument', 'A room ID is required.');
   const roomRef = db.collection('groupRooms').doc(roomId);
   const actorProfile = await assertGroupRoomAccount(uid);
