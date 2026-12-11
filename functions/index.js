@@ -1,4 +1,5 @@
 const { initializeApp } = require('firebase-admin/app');
+const crypto = require('crypto');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldPath, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { getDatabase } = require('firebase-admin/database');
@@ -1059,6 +1060,7 @@ const OFFICIAL_GROUP_ROOMS = [
   { id: 'rc_official_graphic_novels', name: 'Redcover Graphic Novel Lounge', topic: 'Talk visual storytelling, graphic novels, and series.', category: 'graphic-novels', order: 4 },
   { id: 'rc_official_writers', name: 'Redcover Writers Corner', topic: 'A welcoming space for authors to share craft and works in progress.', category: 'writers', order: 5 },
 ];
+const OFFICIAL_GROUP_ROOM_OWNER_EMAIL = 'fabusakhan@gmail.com';
 
 async function assertGroupRoomAccount(uid) {
   const [user, accountControl, platform] = await Promise.all([
@@ -1079,6 +1081,9 @@ async function assertGroupRoomAccount(uid) {
 exports.seedOfficialGroupRooms = onCall({ region: 'us-central1' }, async (request) => {
   const actor = await principal(request, 'rooms:seed');
   if (!actor.isOwner) fail('permission-denied', 'Only the Redcover owner can initialize official rooms.');
+  const officialOwner = await auth.getUserByEmail(OFFICIAL_GROUP_ROOM_OWNER_EMAIL)
+    .catch(() => fail('failed-precondition', `Create/verify ${OFFICIAL_GROUP_ROOM_OWNER_EMAIL} as a Redcover account before seeding official rooms.`));
+  if (officialOwner.disabled) fail('failed-precondition', 'The official room owner account is disabled.');
   const created = [];
   const existing = [];
   for (const room of OFFICIAL_GROUP_ROOMS) {
@@ -1086,6 +1091,21 @@ exports.seedOfficialGroupRooms = onCall({ region: 'us-central1' }, async (reques
     const snap = await ref.get();
     if (snap.exists) {
       if (snap.get('isOfficial') !== true) fail('already-exists', `Room ID ${room.id} is already used by a non-official room.`);
+      if (snap.get('creatorId') !== officialOwner.uid) {
+        const memberIds = Array.isArray(snap.get('memberIds')) ? snap.get('memberIds') : [];
+        const adminIds = Array.isArray(snap.get('adminIds')) ? snap.get('adminIds') : [];
+        const coAdminIds = Array.isArray(snap.get('coAdminIds')) ? snap.get('coAdminIds') : [];
+        const staffIds = Array.isArray(snap.get('staffIds')) ? snap.get('staffIds') : [];
+        await ref.update({
+          creatorId: officialOwner.uid,
+          creatorName: 'Redcover Official',
+          memberIds: [...new Set([...memberIds.filter((id) => id !== snap.get('creatorId')), officialOwner.uid])],
+          adminIds: [...new Set([...adminIds.filter((id) => id !== snap.get('creatorId')), officialOwner.uid])],
+          coAdminIds: coAdminIds.filter((id) => id !== snap.get('creatorId') && id !== officialOwner.uid),
+          staffIds: staffIds.filter((id) => id !== snap.get('creatorId') && id !== officialOwner.uid),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
       existing.push(room.id);
       continue;
     }
@@ -1094,10 +1114,12 @@ exports.seedOfficialGroupRooms = onCall({ region: 'us-central1' }, async (reques
       name: room.name,
       topic: room.topic,
       category: room.category,
-      creatorId: actor.uid,
+      creatorId: officialOwner.uid,
       creatorName: 'Redcover Official',
-      memberIds: [actor.uid],
-      adminIds: [actor.uid],
+      memberIds: [officialOwner.uid],
+      adminIds: [officialOwner.uid],
+      coAdminIds: [],
+      staffIds: [],
       moderatorIds: [],
       pendingUserIds: [],
       bannedUserIds: [],
@@ -1108,7 +1130,7 @@ exports.seedOfficialGroupRooms = onCall({ region: 'us-central1' }, async (reques
       allowBookSharing: true,
       memberLimit: 1000,
       lastMessage: 'Welcome to the room! Keep it kind and share books you love.',
-      lastSenderId: actor.uid,
+      lastSenderId: officialOwner.uid,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -1136,30 +1158,63 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
     const room = roomSnap.data();
     const isCreator = room.creatorId === uid;
     const adminIds = Array.isArray(room.adminIds) ? room.adminIds : [];
+    const coAdminIds = Array.isArray(room.coAdminIds) ? room.coAdminIds : [];
+    const staffIds = Array.isArray(room.staffIds) ? room.staffIds : [];
     const moderatorIds = Array.isArray(room.moderatorIds) ? room.moderatorIds : [];
     const isRoomAdmin = isGlobalOwner || isCreator || adminIds.includes(uid);
-    const isRoomModerator = isRoomAdmin || moderatorIds.includes(uid);
+    const isCoAdmin = coAdminIds.includes(uid);
+    const isStaff = staffIds.includes(uid);
+    const isRoomModerator = isRoomAdmin || isCoAdmin || isStaff || moderatorIds.includes(uid);
     const targetId = safeId(payload.uid || payload.userId);
     const messageId = safeId(payload.messageId);
+    const reason = safeText(payload.reason || '', 240);
     const now = FieldValue.serverTimestamp();
     let auditTarget = targetId || messageId || roomId;
     let changes = {};
+    let auditDetails = {};
 
-    if (action === 'settings.update') {
+    if (action === 'member.join') {
+      if (room.isArchived === true || room.isPublic !== true) fail('failed-precondition', 'This room is closed.');
+      if ((room.memberIds || []).includes(uid)) return { ok: true, status: 'joined' };
+      if ((room.bannedUserIds || []).includes(uid)) fail('permission-denied', 'You are banned from this room.');
+      if ((room.memberIds || []).length >= Number(room.memberLimit || 1000)) fail('resource-exhausted', 'This room is full.');
+      if ((room.joinPolicy || 'open') === 'approval') {
+        tx.update(roomRef, { pendingUserIds: FieldValue.arrayUnion(uid), updatedAt: now });
+        tx.set(roomRef.collection('joinRequests').doc(uid), { userId: uid, status: 'pending', createdAt: now, updatedAt: now }, { merge: true });
+        return { ok: true, status: 'requested' };
+      }
+      tx.update(roomRef, { memberIds: FieldValue.arrayUnion(uid), updatedAt: now });
+      tx.set(roomRef.collection('roomMembers').doc(uid), { userId: uid, status: 'active', joinedAt: now, updatedAt: now }, { merge: true });
+      return { ok: true, status: 'joined' };
+    } else if (action === 'member.leave') {
+      if (uid === room.creatorId) fail('failed-precondition', 'The room owner cannot leave. Transfer ownership or archive the room.');
+      if (!(room.memberIds || []).includes(uid)) fail('failed-precondition', 'You are not a member of this room.');
+      tx.update(roomRef, {
+        memberIds: FieldValue.arrayRemove(uid), adminIds: FieldValue.arrayRemove(uid),
+        coAdminIds: FieldValue.arrayRemove(uid), staffIds: FieldValue.arrayRemove(uid),
+        moderatorIds: FieldValue.arrayRemove(uid), pendingUserIds: FieldValue.arrayRemove(uid), updatedAt: now,
+      });
+      tx.set(roomRef.collection('roomMembers').doc(uid), { userId: uid, status: 'left', leftAt: now, updatedAt: now }, { merge: true });
+      return { ok: true, status: 'left' };
+    } else if (action === 'settings.update') {
       if (!isRoomAdmin) fail('permission-denied', 'Only room admins can change room settings.');
       const category = safeId(payload.category || room.category || 'general');
       const joinPolicy = payload.joinPolicy || room.joinPolicy || 'open';
       const memberLimit = Number(payload.memberLimit ?? room.memberLimit ?? 1000);
       const slowModeSeconds = Number(payload.slowModeSeconds ?? room.slowModeSeconds ?? 0);
+      const logoDataUrl = payload.logoDataUrl ?? room.logoDataUrl ?? '';
       const allowedCategories = ['general', 'book-club', 'new-releases', 'fantasy-sci-fi', 'graphic-novels', 'writers', 'language', 'other'];
       if (!allowedCategories.includes(category) || !['open', 'approval'].includes(joinPolicy)
         || !Number.isInteger(memberLimit) || memberLimit < 2 || memberLimit > 1000
-        || ![0, 5, 10, 30, 60].includes(slowModeSeconds)) {
+        || ![0, 5, 10, 30, 60].includes(slowModeSeconds)
+        || typeof logoDataUrl !== 'string' || logoDataUrl.length > 360000
+        || (logoDataUrl && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(logoDataUrl))) {
         fail('invalid-argument', 'One or more room settings are invalid.');
       }
       if (memberLimit < (room.memberIds || []).length) fail('failed-precondition', 'Member limit cannot be lower than the current room size.');
       changes = {
         name: safeText(payload.name ?? room.name, 60),
+        logoDataUrl,
         topic: safeText(payload.topic ?? room.topic, 180),
         category,
         joinPolicy,
@@ -1172,33 +1227,75 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
     } else if (action === 'admin.add' || action === 'admin.remove') {
       if (!isGlobalOwner && !isCreator) fail('permission-denied', 'Only the room creator can assign room admins.');
       if (!targetId || targetId === room.creatorId) fail('invalid-argument', 'Choose a different valid account.');
+      if (action === 'admin.add' && (coAdminIds.includes(targetId) || staffIds.includes(targetId) || moderatorIds.includes(targetId))) fail('failed-precondition', 'Remove the reader’s current room role before promoting them to admin.');
       if (action === 'admin.add' && !(room.memberIds || []).includes(targetId)) fail('failed-precondition', 'The reader must join this room before becoming an admin.');
       await auth.getUser(targetId).catch(() => fail('not-found', 'That Redcover account was not found.'));
       changes = { adminIds: action === 'admin.add' ? FieldValue.arrayUnion(targetId) : FieldValue.arrayRemove(targetId),
         moderatorIds: FieldValue.arrayRemove(targetId), updatedAt: now };
+      auditDetails = { role: action === 'admin.add' ? 'admin' : 'admin_removed' };
+    } else if (action === 'coadmin.add' || action === 'coadmin.remove') {
+      if (!isRoomAdmin) fail('permission-denied', 'Only the room owner or an admin can manage co-admins.');
+      if (!targetId || targetId === room.creatorId || adminIds.includes(targetId) || staffIds.includes(targetId) || moderatorIds.includes(targetId)) fail('invalid-argument', 'Choose a regular room member.');
+      if (action === 'coadmin.add' && !(room.memberIds || []).includes(targetId)) fail('failed-precondition', 'The reader must join this room first.');
+      await auth.getUser(targetId).catch(() => fail('not-found', 'That Redcover account was not found.'));
+      changes = { coAdminIds: action === 'coadmin.add' ? FieldValue.arrayUnion(targetId) : FieldValue.arrayRemove(targetId), updatedAt: now };
+      auditDetails = { role: action === 'coadmin.add' ? 'co-admin' : 'co-admin_removed' };
+    } else if (action === 'staff.add' || action === 'staff.remove') {
+      if (!isRoomAdmin && !isCoAdmin) fail('permission-denied', 'Only admins and co-admins can manage staff.');
+      if (!targetId || targetId === room.creatorId || adminIds.includes(targetId) || coAdminIds.includes(targetId) || moderatorIds.includes(targetId)) fail('invalid-argument', 'Choose a regular room member.');
+      if (action === 'staff.add' && !(room.memberIds || []).includes(targetId)) fail('failed-precondition', 'The reader must join this room first.');
+      await auth.getUser(targetId).catch(() => fail('not-found', 'That Redcover account was not found.'));
+      changes = { staffIds: action === 'staff.add' ? FieldValue.arrayUnion(targetId) : FieldValue.arrayRemove(targetId), updatedAt: now };
+      auditDetails = { role: action === 'staff.add' ? 'staff' : 'staff_removed' };
     } else if (action === 'moderator.add' || action === 'moderator.remove') {
-      if (!isRoomAdmin) fail('permission-denied', 'Only room admins can manage moderators.');
-      if (!targetId || targetId === room.creatorId || adminIds.includes(targetId)) fail('invalid-argument', 'Choose a regular room member.');
+      if (!isRoomAdmin && !isCoAdmin) fail('permission-denied', 'Only admins and co-admins can manage moderators.');
+      if (!targetId || targetId === room.creatorId || adminIds.includes(targetId) || coAdminIds.includes(targetId) || staffIds.includes(targetId)) fail('invalid-argument', 'Choose a regular room member.');
       if (action === 'moderator.add' && !(room.memberIds || []).includes(targetId)) fail('failed-precondition', 'Moderators must first join the room.');
+      await auth.getUser(targetId).catch(() => fail('not-found', 'That Redcover account was not found.'));
       changes = { moderatorIds: action === 'moderator.add' ? FieldValue.arrayUnion(targetId) : FieldValue.arrayRemove(targetId), updatedAt: now };
+      auditDetails = { role: action === 'moderator.add' ? 'moderator' : 'moderator_removed' };
     } else if (action === 'join.approve') {
       if (!isRoomModerator) fail('permission-denied', 'Only room moderators can approve join requests.');
       if (!targetId || !(room.pendingUserIds || []).includes(targetId)) fail('not-found', 'Join request not found.');
       if ((room.memberIds || []).length >= Number(room.memberLimit || 1000)) fail('resource-exhausted', 'This room is full.');
       changes = { memberIds: FieldValue.arrayUnion(targetId), pendingUserIds: FieldValue.arrayRemove(targetId), updatedAt: now };
+      tx.set(roomRef.collection('roomMembers').doc(targetId), { userId: targetId, status: 'active', joinedAt: now, updatedAt: now }, { merge: true });
+      tx.set(roomRef.collection('joinRequests').doc(targetId), { userId: targetId, status: 'approved', reviewedBy: uid, reviewedAt: now, updatedAt: now }, { merge: true });
+    } else if (action === 'join.reject') {
+      if (!isRoomModerator) fail('permission-denied', 'Only room moderators can reject join requests.');
+      if (!targetId || !(room.pendingUserIds || []).includes(targetId)) fail('not-found', 'Join request not found.');
+      const reviewReason = safeText(payload.reason || '', 240);
+      changes = { pendingUserIds: FieldValue.arrayRemove(targetId), updatedAt: now };
+      tx.set(roomRef.collection('joinRequests').doc(targetId), { userId: targetId, status: 'rejected', reviewedBy: uid, reviewedAt: now, reason: reviewReason, updatedAt: now }, { merge: true });
     } else if (action === 'member.ban' || action === 'member.unban' || action === 'member.kick') {
       if (!isRoomModerator) fail('permission-denied', 'Only room moderators can manage members.');
       if (!targetId || targetId === room.creatorId || adminIds.includes(targetId)
-        || (!isRoomAdmin && moderatorIds.includes(targetId))) fail('permission-denied', 'This member has higher room permissions.');
-      if (action === 'member.ban') changes = {
-        memberIds: FieldValue.arrayRemove(targetId), pendingUserIds: FieldValue.arrayRemove(targetId),
-        moderatorIds: FieldValue.arrayRemove(targetId), bannedUserIds: FieldValue.arrayUnion(targetId), updatedAt: now,
-      };
-      if (action === 'member.unban') changes = { bannedUserIds: FieldValue.arrayRemove(targetId), updatedAt: now };
+        || (!isRoomAdmin && (coAdminIds.includes(targetId) || staffIds.includes(targetId) || moderatorIds.includes(targetId)))) fail('permission-denied', 'This member has higher room permissions.');
+      if (action === 'member.ban') {
+        if (!reason) fail('invalid-argument', 'Add a reason so room staff can review why this reader was banned.');
+        changes = {
+          memberIds: FieldValue.arrayRemove(targetId), pendingUserIds: FieldValue.arrayRemove(targetId),
+          moderatorIds: FieldValue.arrayRemove(targetId), staffIds: FieldValue.arrayRemove(targetId),
+          coAdminIds: FieldValue.arrayRemove(targetId), bannedUserIds: FieldValue.arrayUnion(targetId), updatedAt: now,
+        };
+        tx.set(roomRef.collection('bans').doc(targetId), {
+          userId: targetId, active: true, reason, bannedBy: uid,
+          createdAt: now, updatedAt: now,
+        }, { merge: true });
+        tx.set(roomRef.collection('roomMembers').doc(targetId), { userId: targetId, status: 'banned', updatedAt: now }, { merge: true });
+      }
+      if (action === 'member.unban') {
+        changes = { bannedUserIds: FieldValue.arrayRemove(targetId), updatedAt: now };
+        tx.set(roomRef.collection('bans').doc(targetId), {
+          userId: targetId, active: false, unbannedBy: uid, updatedAt: now,
+        }, { merge: true });
+      }
       if (action === 'member.kick') changes = {
         memberIds: FieldValue.arrayRemove(targetId), pendingUserIds: FieldValue.arrayRemove(targetId),
-        moderatorIds: FieldValue.arrayRemove(targetId), updatedAt: now,
+        moderatorIds: FieldValue.arrayRemove(targetId), staffIds: FieldValue.arrayRemove(targetId),
+        coAdminIds: FieldValue.arrayRemove(targetId), updatedAt: now,
       };
+      if (action === 'member.kick') tx.set(roomRef.collection('roomMembers').doc(targetId), { userId: targetId, status: 'kicked', updatedAt: now }, { merge: true });
     } else if (action === 'message.delete') {
       if (!messageId) fail('invalid-argument', 'A message ID is required.');
       const messageRef = roomRef.collection('messages').doc(messageId);
@@ -1206,6 +1303,7 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
       if (!messageSnap.exists) fail('not-found', 'Message not found.');
       if (!isRoomModerator && messageSnap.get('senderId') !== uid) fail('permission-denied', 'You can remove only your own message.');
       tx.update(messageRef, { text: '[Message removed by a room moderator]', isDeletedForEveryone: true, deletedAt: now });
+      auditDetails = { senderId: messageSnap.get('senderId') || '', messagePreview: safeText(messageSnap.get('text') || '', 300) };
       changes = { updatedAt: now };
     } else if (action === 'message.pin') {
       if (!isRoomModerator || !messageId) fail('permission-denied', 'Only room moderators can pin messages.');
@@ -1213,13 +1311,17 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
       const messageSnap = await tx.get(messageRef);
       if (!messageSnap.exists) fail('not-found', 'Message not found.');
       const message = messageSnap.data();
+      auditDetails = { messagePreview: safeText(message.text || '', 300) };
       changes = { pinnedMessageId: messageId, pinnedMessageText: safeText(message.text || `Shared ${message.bookAttachment?.title || 'a book'}`, 300), pinnedBy: uid, updatedAt: now };
     } else if (action === 'message.unpin') {
       if (!isRoomModerator) fail('permission-denied', 'Only room moderators can unpin messages.');
       changes = { pinnedMessageId: FieldValue.delete(), pinnedMessageText: FieldValue.delete(), pinnedBy: FieldValue.delete(), updatedAt: now };
     } else if (action === 'room.archive') {
       if (!isRoomAdmin) fail('permission-denied', 'Only room admins can archive a room.');
-      changes = { isArchived: true, isPublic: false, updatedAt: now };
+      changes = { isArchived: true, updatedAt: now };
+    } else if (action === 'room.restore') {
+      if (!isRoomAdmin) fail('permission-denied', 'Only room admins can restore a room.');
+      changes = { isArchived: false, updatedAt: now };
     } else {
       fail('invalid-argument', 'Unsupported room management action.');
     }
@@ -1228,6 +1330,8 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
     const logRef = roomRef.collection('moderationLog').doc();
     tx.create(logRef, {
       id: logRef.id, action, actorId: uid, targetId: auditTarget,
+      ...(reason ? { reason } : {}),
+      ...(Object.keys(auditDetails).length ? { details: auditDetails } : {}),
       createdAt: now,
     });
     return { ok: true, action };
@@ -1306,4 +1410,143 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
     });
   });
   return { ok: true, id: messageRef.id };
+});
+
+exports.openGroupRoomDM = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before opening a room DM.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const roomId = safeId(request.data?.roomId);
+  const otherUid = safeId(request.data?.otherUid);
+  if (!roomId || !otherUid || uid === otherUid) fail('invalid-argument', 'Choose another member of this room.');
+  const roomSnap = await db.collection('groupRooms').doc(roomId).get();
+  if (!roomSnap.exists) fail('not-found', 'Room not found.');
+  const room = roomSnap.data();
+  if (room.isArchived === true || !(room.memberIds || []).includes(uid) || !(room.memberIds || []).includes(otherUid)
+    || (room.bannedUserIds || []).includes(uid) || (room.bannedUserIds || []).includes(otherUid)) {
+    fail('permission-denied', 'Both readers must be active members of this room to start a DM.');
+  }
+  const participantIds = [uid, otherUid].sort();
+  const id = crypto.createHash('sha256').update(`${roomId}:${participantIds.join(':')}`).digest('hex');
+  const ref = db.collection('groupRoomDMs').doc(id);
+  await db.runTransaction(async (tx) => {
+    const existing = await tx.get(ref);
+    if (existing.exists) {
+      if (existing.get('roomId') !== roomId || JSON.stringify(existing.get('participantIds')) !== JSON.stringify(participantIds)) fail('permission-denied', 'The DM record does not match this room.');
+      return;
+    }
+    tx.create(ref, {
+      id, roomId, roomName: safeText(room.name || 'Room', 60), participantIds,
+      lastMessage: '', lastSenderId: '', createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { id };
+});
+
+exports.sendGroupRoomDM = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before sending a room DM.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const threadId = safeId(request.data?.threadId);
+  const text = safeText(request.data?.text, 3000);
+  if (!threadId || !text) fail('invalid-argument', 'Write a message first.');
+  const threadRef = db.collection('groupRoomDMs').doc(threadId);
+  const messageRef = threadRef.collection('messages').doc();
+  await db.runTransaction(async (tx) => {
+    const threadSnap = await tx.get(threadRef);
+    if (!threadSnap.exists || !(threadSnap.get('participantIds') || []).includes(uid)) fail('permission-denied', 'You are not part of this room DM.');
+    const roomRef = db.collection('groupRooms').doc(threadSnap.get('roomId'));
+    const roomSnap = await tx.get(roomRef);
+    if (!roomSnap.exists || roomSnap.get('isArchived') === true) fail('failed-precondition', 'This room is closed.');
+    const members = roomSnap.get('memberIds') || [];
+    const banned = roomSnap.get('bannedUserIds') || [];
+    if (!(threadSnap.get('participantIds') || []).every((id) => members.includes(id) && !banned.includes(id))) fail('permission-denied', 'Both readers must remain active members of this room.');
+    const user = await auth.getUser(uid);
+    const profile = await tx.get(db.collection('users').doc(uid));
+    tx.create(messageRef, {
+      id: messageRef.id, threadId, senderId: uid,
+      senderName: safeText(profile.get('displayName') || user.displayName || 'Reader', 100),
+      senderAvatar: safeText(profile.get('photoURL') || user.photoURL || '', 5000),
+      text, createdAt: FieldValue.serverTimestamp(),
+    });
+    tx.update(threadRef, { lastMessage: text.slice(0, 180), lastSenderId: uid, updatedAt: FieldValue.serverTimestamp() });
+  });
+  return { ok: true, id: messageRef.id };
+});
+
+exports.createGroupRoomPost = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before posting.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const roomId = safeId(request.data?.roomId);
+  const text = safeText(request.data?.text, 2000);
+  if (!roomId || !text) fail('invalid-argument', 'Choose a room and write a post.');
+  const roomSnap = await db.collection('groupRooms').doc(roomId).get();
+  if (!roomSnap.exists || roomSnap.get('isArchived') === true || !(roomSnap.get('memberIds') || []).includes(uid)
+    || (roomSnap.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'Join an active room before posting.');
+  const user = await auth.getUser(uid);
+  const profile = await db.collection('users').doc(uid).get();
+  const ref = db.collection('groupRoomPosts').doc();
+  await ref.create({
+    id: ref.id, roomId, roomName: safeText(roomSnap.get('name') || 'Room', 60),
+    isPublic: roomSnap.get('isPublic') === true, authorId: uid,
+    authorName: safeText(profile.get('displayName') || user.displayName || 'Reader', 100),
+    authorAvatar: safeText(profile.get('photoURL') || user.photoURL || '', 5000),
+    text, likesCount: 0, commentsCount: 0, isDeleted: false,
+    createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+  });
+  return { id: ref.id };
+});
+
+exports.toggleGroupRoomPostLike = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before reacting.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const postId = safeId(request.data?.postId);
+  if (!postId) fail('invalid-argument', 'A post ID is required.');
+  const postRef = db.collection('groupRoomPosts').doc(postId);
+  const likeRef = postRef.collection('likes').doc(uid);
+  return db.runTransaction(async (tx) => {
+    const postSnap = await tx.get(postRef);
+    if (!postSnap.exists || postSnap.get('isDeleted') === true) fail('not-found', 'This post is no longer available.');
+    const roomSnap = await tx.get(db.collection('groupRooms').doc(postSnap.get('roomId')));
+    if (!roomSnap.exists || !(roomSnap.get('memberIds') || []).includes(uid) || (roomSnap.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'Join the room to react to posts.');
+    const existing = await tx.get(likeRef);
+    if (existing.exists) {
+      tx.delete(likeRef);
+      tx.update(postRef, { likesCount: Math.max(0, Number(postSnap.get('likesCount') || 0) - 1), updatedAt: FieldValue.serverTimestamp() });
+      return { liked: false };
+    }
+    tx.create(likeRef, { userId: uid, createdAt: FieldValue.serverTimestamp() });
+    tx.update(postRef, { likesCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+    return { liked: true };
+  });
+});
+
+exports.addGroupRoomPostComment = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before commenting.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const postId = safeId(request.data?.postId);
+  const text = safeText(request.data?.text, 1000);
+  if (!postId || !text) fail('invalid-argument', 'Write a comment first.');
+  const postRef = db.collection('groupRoomPosts').doc(postId);
+  const postSnap = await postRef.get();
+  if (!postSnap.exists || postSnap.get('isDeleted') === true) fail('not-found', 'This post is no longer available.');
+  const roomSnap = await db.collection('groupRooms').doc(postSnap.get('roomId')).get();
+  if (!roomSnap.exists || !(roomSnap.get('memberIds') || []).includes(uid) || (roomSnap.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'Join the room to comment.');
+  const user = await auth.getUser(uid);
+  const profile = await db.collection('users').doc(uid).get();
+  const commentRef = postRef.collection('comments').doc();
+  await db.runTransaction(async (tx) => {
+    const [latestPost, latestRoom] = await Promise.all([
+      tx.get(postRef),
+      tx.get(db.collection('groupRooms').doc(postSnap.get('roomId'))),
+    ]);
+    if (!latestPost.exists || latestPost.get('isDeleted') === true) fail('not-found', 'This post is no longer available.');
+    if (!latestRoom.exists || !(latestRoom.get('memberIds') || []).includes(uid) || (latestRoom.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'Join the room to comment.');
+    tx.create(commentRef, { id: commentRef.id, postId, authorId: uid, authorName: safeText(profile.get('displayName') || user.displayName || 'Reader', 100), authorAvatar: safeText(profile.get('photoURL') || user.photoURL || '', 5000), text, createdAt: FieldValue.serverTimestamp() });
+    tx.update(postRef, { commentsCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+  });
+  return { id: commentRef.id };
 });

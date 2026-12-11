@@ -134,7 +134,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
   const isReaderRoute = location.pathname.startsWith('/read/') || location.pathname.startsWith('/graphic-novel/');
   const isFixedWorkspaceRoute =
-    location.pathname.startsWith('/hub') || location.pathname.startsWith('/create');
+    location.pathname.startsWith('/hub') || location.pathname.startsWith('/rooms') || location.pathname.startsWith('/create');
 
   const isChatOpenOnMobile =
     location.pathname.startsWith('/hub') &&
@@ -195,6 +195,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             {[
               { to: '/', label: 'Home', end: true },
               { to: '/explore', label: 'Explore', end: false },
+              { to: '/rooms', label: 'Rooms', end: false },
               { to: '/hub', label: 'Hub', end: false },
               { to: '/create', label: 'Create', end: false },
             ].map((item) => (
@@ -519,6 +520,17 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         >
           <PlusCircle className="w-4 h-4" />
           <span>Create</span>
+        </NavLink>
+        <NavLink
+          to="/rooms"
+          className={({ isActive }) =>
+            `flex min-w-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1.5 py-1 text-[9px] font-medium transition-colors ${
+              isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
+            }`
+          }
+        >
+          <Users className="w-4 h-4" />
+          <span>Rooms</span>
         </NavLink>
         <NavLink
           to="/hub"

@@ -1,12 +1,8 @@
 import {
-  arrayUnion,
-  arrayRemove,
   collection,
   doc,
-  getDoc,
   serverTimestamp,
   setDoc,
-  updateDoc,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from './firebaseConfig';
@@ -15,11 +11,14 @@ import { ChatMessageBookAttachment, ChatMessageReply, UserProfile } from '../../
 export interface GroupRoom {
   id: string;
   name: string;
+  logoDataUrl?: string;
   topic: string;
   creatorId: string;
   creatorName: string;
   memberIds: string[];
   adminIds?: string[];
+  coAdminIds?: string[];
+  staffIds?: string[];
   moderatorIds?: string[];
   pendingUserIds?: string[];
   bannedUserIds?: string[];
@@ -55,6 +54,52 @@ export interface GroupRoomMessage {
   deletedAt?: string;
 }
 
+export interface GroupRoomDM {
+  id: string;
+  roomId: string;
+  roomName: string;
+  participantIds: string[];
+  lastMessage: string;
+  lastSenderId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GroupRoomDMMessage {
+  id: string;
+  threadId: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface GroupRoomPost {
+  id: string;
+  roomId: string;
+  roomName: string;
+  isPublic: boolean;
+  authorId: string;
+  authorName: string;
+  authorAvatar: string;
+  text: string;
+  likesCount: number;
+  commentsCount: number;
+  isDeleted: boolean;
+  createdAt: string;
+}
+
+export interface GroupRoomPostComment {
+  id: string;
+  postId: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar: string;
+  text: string;
+  createdAt: string;
+}
+
 export async function createGroupRoom(name: string, topic: string, category: string, creator: UserProfile): Promise<string> {
   const cleanName = name.trim().slice(0, 60);
   if (!cleanName) throw new Error('Enter a room name first.');
@@ -62,6 +107,7 @@ export async function createGroupRoom(name: string, topic: string, category: str
   await setDoc(roomRef, {
     id: roomRef.id,
     name: cleanName,
+    logoDataUrl: '',
     topic: topic.trim().slice(0, 180),
     category: ['general', 'book-club', 'new-releases', 'fantasy-sci-fi', 'graphic-novels', 'writers', 'language', 'other'].includes(category)
       ? category
@@ -70,6 +116,8 @@ export async function createGroupRoom(name: string, topic: string, category: str
     creatorName: (creator.displayName || 'Reader').slice(0, 100),
     memberIds: [creator.uid],
     adminIds: [creator.uid],
+    coAdminIds: [],
+    staffIds: [],
     moderatorIds: [],
     pendingUserIds: [],
     bannedUserIds: [],
@@ -87,36 +135,15 @@ export async function createGroupRoom(name: string, topic: string, category: str
   return roomRef.id;
 }
 
-export async function joinGroupRoom(roomId: string, uid: string): Promise<'joined' | 'requested'> {
-  const roomRef = doc(db, 'groupRooms', roomId);
-  const roomSnap = await getDoc(roomRef);
-  if (!roomSnap.exists()) throw new Error('Room no longer exists.');
-  const room = roomSnap.data();
-  if (Array.isArray(room.bannedUserIds) && room.bannedUserIds.includes(uid)) {
-    throw new Error('You are not allowed to join this room.');
-  }
-  if ((room.joinPolicy || 'open') === 'approval') {
-    await updateDoc(roomRef, {
-      pendingUserIds: arrayUnion(uid),
-      updatedAt: serverTimestamp(),
-    });
-    return 'requested';
-  }
-  if (Array.isArray(room.memberIds) && room.memberIds.length >= Number(room.memberLimit || 1000)) {
-    throw new Error('This room is full.');
-  }
-  await updateDoc(roomRef, {
-    memberIds: arrayUnion(uid),
-    updatedAt: serverTimestamp(),
-  });
-  return 'joined';
+export async function joinGroupRoom(roomId: string): Promise<'joined' | 'requested'> {
+  const manage = httpsCallable<unknown, { status: 'joined' | 'requested' }>(functions, 'manageGroupRoom');
+  const result = await manage({ roomId, action: 'member.join' });
+  return result.data.status;
 }
 
-export async function leaveGroupRoom(roomId: string, uid: string): Promise<void> {
-  await updateDoc(doc(db, 'groupRooms', roomId), {
-    memberIds: arrayRemove(uid),
-    updatedAt: serverTimestamp(),
-  });
+export async function leaveGroupRoom(roomId: string): Promise<void> {
+  const manage = httpsCallable(functions, 'manageGroupRoom');
+  await manage({ roomId, action: 'member.leave' });
 }
 
 export async function sendGroupRoomMessage(
@@ -140,4 +167,30 @@ export async function seedOfficialGroupRooms(): Promise<{ created: string[]; exi
   const seed = httpsCallable<Record<string, never>, { created: string[]; existing: string[] }>(functions, 'seedOfficialGroupRooms');
   const result = await seed({});
   return result.data;
+}
+
+export async function openGroupRoomDM(roomId: string, otherUid: string): Promise<string> {
+  const open = httpsCallable<unknown, { id: string }>(functions, 'openGroupRoomDM');
+  const result = await open({ roomId, otherUid });
+  return result.data.id;
+}
+
+export async function sendGroupRoomDM(threadId: string, text: string): Promise<void> {
+  const send = httpsCallable(functions, 'sendGroupRoomDM');
+  await send({ threadId, text: text.trim().slice(0, 3000) });
+}
+
+export async function createGroupRoomPost(roomId: string, text: string): Promise<void> {
+  const create = httpsCallable(functions, 'createGroupRoomPost');
+  await create({ roomId, text: text.trim().slice(0, 2000) });
+}
+
+export async function toggleGroupRoomPostLike(postId: string): Promise<void> {
+  const toggle = httpsCallable(functions, 'toggleGroupRoomPostLike');
+  await toggle({ postId });
+}
+
+export async function addGroupRoomPostComment(postId: string, text: string): Promise<void> {
+  const create = httpsCallable(functions, 'addGroupRoomPostComment');
+  await create({ postId, text: text.trim().slice(0, 1000) });
 }

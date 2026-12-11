@@ -723,14 +723,15 @@ service cloud.firestore {
         'id', 'name', 'topic', 'creatorId', 'creatorName', 'memberIds',
         'isPublic', 'lastMessage', 'lastSenderId', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
-        'id', 'name', 'topic', 'category', 'creatorId', 'creatorName', 'memberIds',
-        'adminIds', 'moderatorIds', 'pendingUserIds', 'bannedUserIds', 'isPublic',
+        'id', 'name', 'logoDataUrl', 'topic', 'category', 'creatorId', 'creatorName', 'memberIds',
+        'adminIds', 'coAdminIds', 'staffIds', 'moderatorIds', 'pendingUserIds', 'bannedUserIds', 'isPublic',
         'isOfficial', 'officialOrder', 'joinPolicy', 'allowBookSharing', 'memberLimit',
         'slowModeSeconds', 'isArchived', 'pinnedMessageId', 'pinnedMessageText', 'pinnedBy',
         'lastMessage', 'lastSenderId', 'lastMessageAt', 'createdAt', 'updatedAt'
       ])
         && isValidId(data.id)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && (!('logoDataUrl' in data) || (data.logoDataUrl is string && data.logoDataUrl.size() <= 360000))
         && data.topic is string && data.topic.size() <= 180
         && isValidId(data.creatorId)
         && data.creatorName is string && data.creatorName.size() <= 100
@@ -739,6 +740,8 @@ service cloud.firestore {
         && data.isPublic == true
         && (!('category' in data) || data.category in ['general', 'book-club', 'new-releases', 'fantasy-sci-fi', 'graphic-novels', 'writers', 'language', 'other'])
         && (!('adminIds' in data) || (data.adminIds is list && data.adminIds.size() <= 50 && data.adminIds.hasAny([data.creatorId]) && data.adminIds.hasOnly(data.memberIds)))
+        && (!('coAdminIds' in data) || (data.coAdminIds is list && data.coAdminIds.size() <= 100 && data.coAdminIds.hasOnly(data.memberIds)))
+        && (!('staffIds' in data) || (data.staffIds is list && data.staffIds.size() <= 200 && data.staffIds.hasOnly(data.memberIds)))
         && (!('moderatorIds' in data) || ('adminIds' in data && data.moderatorIds is list && data.moderatorIds.size() <= 100 && data.moderatorIds.hasOnly(data.memberIds) && !data.moderatorIds.hasAny(data.adminIds)))
         && (!('pendingUserIds' in data) || (data.pendingUserIds is list && data.pendingUserIds.size() <= 1000))
         && (!('bannedUserIds' in data) || (data.bannedUserIds is list && data.bannedUserIds.size() <= 5000))
@@ -794,11 +797,14 @@ service cloud.firestore {
     }
 
     function isGroupRoomModerator(roomId) {
-      return isGroupRoomAdmin(roomId) || (
-        isGroupRoomMember(roomId)
-        && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.moderatorIds is list
-        && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.moderatorIds.hasAny([request.auth.uid])
-      );
+      return isGroupRoomAdmin(roomId) || (isGroupRoomMember(roomId) && (
+        (get(/databases/$(database)/documents/groupRooms/$(roomId)).data.moderatorIds is list
+          && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.moderatorIds.hasAny([request.auth.uid]))
+        || (get(/databases/$(database)/documents/groupRooms/$(roomId)).data.coAdminIds is list
+          && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.coAdminIds.hasAny([request.auth.uid]))
+        || (get(/databases/$(database)/documents/groupRooms/$(roomId)).data.staffIds is list
+          && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.staffIds.hasAny([request.auth.uid]))
+      ));
     }
 
     function isValidNotification(data) {
@@ -1586,6 +1592,8 @@ service cloud.firestore {
         && incoming().creatorId == request.auth.uid
         && incoming().memberIds == [request.auth.uid]
         && incoming().adminIds == [request.auth.uid]
+        && incoming().coAdminIds == []
+        && incoming().staffIds == []
         && incoming().moderatorIds == []
         && incoming().pendingUserIds == []
         && incoming().bannedUserIds == []
@@ -1593,46 +1601,8 @@ service cloud.firestore {
         && incoming().lastSenderId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
-        && isValidId(roomId)
-        && isValidGroupRoom(incoming())
-        && incoming().id == existing().id
-        && incoming().creatorId == existing().creatorId
-        && incoming().creatorName == existing().creatorName
-        && incoming().isPublic == existing().isPublic
-        && ((!('isOfficial' in existing()) && !('isOfficial' in incoming()))
-          || (('isOfficial' in existing()) && incoming().isOfficial == existing().isOfficial))
-        && ((!('officialOrder' in existing()) && !('officialOrder' in incoming()))
-          || (('officialOrder' in existing()) && incoming().officialOrder == existing().officialOrder))
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && (
-          (!existing().memberIds.hasAny([request.auth.uid])
-            && (!('bannedUserIds' in existing()) || !existing().bannedUserIds.hasAny([request.auth.uid]))
-            && (!('joinPolicy' in existing()) || existing().joinPolicy == 'open')
-            && existing().isPublic == true
-            && incoming().memberIds.hasAny([request.auth.uid])
-            && incoming().memberIds.hasAll(existing().memberIds)
-            && incoming().memberIds.size() == existing().memberIds.size() + 1
-            && incoming().memberIds.size() <= (('memberLimit' in existing()) ? existing().memberLimit : 1000)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt']))
-          || (!existing().memberIds.hasAny([request.auth.uid])
-            && (!('bannedUserIds' in existing()) || !existing().bannedUserIds.hasAny([request.auth.uid]))
-            && existing().isPublic == true
-            && existing().joinPolicy == 'approval'
-            && incoming().memberIds == existing().memberIds
-            && incoming().pendingUserIds.hasAny([request.auth.uid])
-            && incoming().pendingUserIds.hasAll(existing().pendingUserIds)
-            && incoming().pendingUserIds.size() == existing().pendingUserIds.size() + 1
-            && incoming().diff(existing()).affectedKeys().hasOnly(['pendingUserIds', 'updatedAt']))
-          || (existing().memberIds.hasAny([request.auth.uid])
-            && request.auth.uid != existing().creatorId
-            && !incoming().memberIds.hasAny([request.auth.uid])
-            && existing().memberIds.toSet().difference(incoming().memberIds.toSet()).hasOnly([request.auth.uid])
-            && incoming().memberIds.toSet().difference(existing().memberIds.toSet()).size() == 0
-            && incoming().memberIds.size() == existing().memberIds.size() - 1
-            && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt']))
-        );
+      // All membership, role, and settings changes go through verified callables.
+      allow update: if false;
       allow delete: if false;
 
       match /messages/{messageId} {
@@ -1647,8 +1617,59 @@ service cloud.firestore {
         allow create, update, delete: if false;
       }
 
+      match /bans/{uid} {
+        allow get, list: if isGroupRoomModerator(roomId);
+        allow create, update, delete: if false;
+      }
+
+      match /roomMembers/{uid} {
+        allow get: if isGroupRoomMember(roomId) && (request.auth.uid == uid || isGroupRoomModerator(roomId));
+        allow list: if isGroupRoomModerator(roomId);
+        allow create, update, delete: if false;
+      }
+
+      match /joinRequests/{uid} {
+        allow get: if isVerified() && (request.auth.uid == uid || isGroupRoomModerator(roomId));
+        allow list: if isGroupRoomModerator(roomId);
+        allow create, update, delete: if false;
+      }
+
       match /rateLimits/{userId} {
         allow read, write: if false;
+      }
+    }
+
+    // One-to-one conversations are scoped to two current members of a room.
+    match /groupRoomDMs/{threadId} {
+      allow get, list: if isVerified()
+        && request.auth.uid in resource.data.participantIds
+        && isGroupRoomMember(resource.data.roomId);
+      allow create, update, delete: if false;
+
+      match /messages/{messageId} {
+        allow get, list: if isVerified()
+          && request.auth.uid in get(/databases/$(database)/documents/groupRoomDMs/$(threadId)).data.participantIds
+          && isGroupRoomMember(get(/databases/$(database)/documents/groupRoomDMs/$(threadId)).data.roomId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /groupRoomPosts/{postId} {
+      allow get, list: if isVerified() && (
+        resource.data.isPublic == true
+        || isGroupRoomMember(resource.data.roomId)
+      );
+      allow create, update, delete: if false;
+
+      match /likes/{uid} {
+        allow get, list: if isVerified() && request.auth.uid == uid
+          && isGroupRoomMember(get(/databases/$(database)/documents/groupRoomPosts/$(postId)).data.roomId);
+        allow create, update, delete: if false;
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if isGroupRoomMember(get(/databases/$(database)/documents/groupRoomPosts/$(postId)).data.roomId);
+        allow create, update, delete: if false;
       }
     }
 

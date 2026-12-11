@@ -135,6 +135,15 @@
       "fields": [
         { "fieldPath": "parentId", "order": "ASCENDING" }
       ]
-    }  ],
+    },
+    {
+      "collectionGroup": "groupRoomDMs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "roomId", "order": "ASCENDING" },
+        { "fieldPath": "participantIds", "arrayConfig": "CONTAINS" }
+      ]
+    }
+  ],
   "fieldOverrides": []
 }
