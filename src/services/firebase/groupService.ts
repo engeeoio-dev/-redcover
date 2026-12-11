@@ -11,7 +11,8 @@ import {
   writeBatch,
   runTransaction,
 } from 'firebase/firestore';
-import { db } from './firebaseConfig';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from './firebaseConfig';
 import {
   Group,
   GroupInvitation,
@@ -272,6 +273,18 @@ export async function sendGroupMessage(
 
   const cleanText = (text || '').trim().slice(0, 3000);
 
+  let roomAttachment: GroupMessage['roomAttachment'];
+  const roomLink = cleanText.match(/https?:\/\/[^\s<>"']+/i)?.[0]?.replace(/[),.;!?]+$/, '');
+  if (roomLink && /^https?:\/\/(?:www\.)?(?:redcover\.app|redbowl\.redcover\.app)\/rooms(?:[/?#]|$)/i.test(roomLink)) {
+    try {
+      const previewRoom = httpsCallable<{ roomLink: string }, NonNullable<GroupMessage['roomAttachment']>>(functions, 'previewRedBowlRoomLink');
+      const preview = await previewRoom({ roomLink });
+      roomAttachment = preview.data;
+    } catch {
+      // Regular URLs remain ordinary text messages if they are not public Red Bowl room links.
+    }
+  }
+
   const payload: any = {
     id: msgId,
     groupId,
@@ -304,6 +317,7 @@ export async function sendGroupMessage(
       redCode: String(attachment.redCode || '').slice(0, 12),
     };
   }
+  if (roomAttachment) payload.roomAttachment = roomAttachment;
   if (options?.isForwarded) {
     payload.isForwarded = true;
     payload.forwardedFrom = options.forwardedFrom || '';
@@ -312,6 +326,8 @@ export async function sendGroupMessage(
   let preview = cleanText;
   if (options?.bookAttachment) {
     preview = `📚 Shared book: ${options.bookAttachment.title}`;
+  } else if (roomAttachment) {
+    preview = `🏠 Shared room: ${roomAttachment.name}`;
   }
 
   const batch = writeBatch(db);

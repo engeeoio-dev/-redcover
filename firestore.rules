@@ -697,7 +697,7 @@ service cloud.firestore {
       ]) && data.keys().hasOnly([
         'id', 'groupId', 'senderId', 'senderName', 'senderAvatar', 'text', 'createdAt',
         'replyTo', 'reactions', 'isEdited', 'editedAt', 'isDeletedForEveryone',
-        'deletedForUsers', 'isForwarded', 'forwardedFrom', 'attachmentType', 'bookAttachment'
+        'deletedForUsers', 'isForwarded', 'forwardedFrom', 'attachmentType', 'bookAttachment', 'roomAttachment'
       ])
       && isValidId(data.id)
       && isValidId(data.groupId)
@@ -715,7 +715,18 @@ service cloud.firestore {
       && (!('isForwarded' in data) || data.isForwarded is bool)
       && (!('forwardedFrom' in data) || data.forwardedFrom is string)
       && (!('attachmentType' in data) || data.attachmentType in ['none', 'image', 'file', 'book', 'redcode'])
-      && (!('bookAttachment' in data) || data.bookAttachment is map);
+      && (!('bookAttachment' in data) || data.bookAttachment is map)
+      && (!('roomAttachment' in data) || (data.roomAttachment is map
+        && data.roomAttachment.keys().hasAll(['id', 'name', 'description', 'memberCount', 'category', 'joinPolicy', 'inviteUrl'])
+        && data.roomAttachment.keys().hasOnly(['id', 'name', 'description', 'logoDataUrl', 'memberCount', 'category', 'joinPolicy', 'inviteUrl'])
+        && isValidId(data.roomAttachment.id)
+        && data.roomAttachment.name is string && data.roomAttachment.name.size() <= 60
+        && data.roomAttachment.description is string && data.roomAttachment.description.size() <= 180
+        && (!('logoDataUrl' in data.roomAttachment) || (data.roomAttachment.logoDataUrl is string && data.roomAttachment.logoDataUrl.size() <= 250000))
+        && data.roomAttachment.memberCount is int && data.roomAttachment.memberCount >= 0
+        && data.roomAttachment.category is string && data.roomAttachment.category.size() <= 40
+        && data.roomAttachment.joinPolicy in ['open', 'approval']
+        && data.roomAttachment.inviteUrl is string && data.roomAttachment.inviteUrl.size() <= 2048));
     }
 
     function isValidGroupRoom(data) {
@@ -735,7 +746,7 @@ service cloud.firestore {
         && data.topic is string && data.topic.size() <= 180
         && isValidId(data.creatorId)
         && data.creatorName is string && data.creatorName.size() <= 100
-        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 1000
+        && data.memberIds is list && data.memberIds.size() >= 1
         && data.memberIds.hasAny([data.creatorId])
         && data.isPublic == true
         && (!('category' in data) || data.category in ['general', 'book-club', 'new-releases', 'fantasy-sci-fi', 'graphic-novels', 'writers', 'language', 'other'])
@@ -749,7 +760,6 @@ service cloud.firestore {
         && (!('officialOrder' in data) || (data.officialOrder is int && data.officialOrder >= 1 && data.officialOrder <= 10))
         && (!('joinPolicy' in data) || data.joinPolicy in ['open', 'approval'])
         && (!('allowBookSharing' in data) || data.allowBookSharing is bool)
-        && (!('memberLimit' in data) || (data.memberLimit is int && data.memberLimit >= 2 && data.memberLimit <= 1000 && data.memberIds.size() <= data.memberLimit))
         && (!('slowModeSeconds' in data) || data.slowModeSeconds in [0, 5, 10, 30, 60])
         && (!('isArchived' in data) || data.isArchived is bool)
         && (!('pinnedMessageId' in data) || (data.pinnedMessageId is string && data.pinnedMessageId.size() <= 128))
@@ -766,7 +776,7 @@ service cloud.firestore {
         'id', 'roomId', 'senderId', 'senderName', 'senderAvatar', 'text', 'createdAt'
       ]) && data.keys().hasOnly([
         'id', 'roomId', 'senderId', 'senderName', 'senderAvatar', 'text', 'createdAt',
-        'replyTo', 'bookAttachment', 'isDeletedForEveryone', 'deletedAt'
+        'replyTo', 'bookAttachment', 'roomAttachment', 'isDeletedForEveryone', 'deletedAt'
       ])
         && isValidId(data.id) && isValidId(data.roomId) && isValidId(data.senderId)
         && data.senderName is string && data.senderName.size() <= 100
@@ -775,6 +785,17 @@ service cloud.firestore {
         && data.createdAt is timestamp
         && (!('replyTo' in data) || data.replyTo is map)
         && (!('bookAttachment' in data) || data.bookAttachment is map)
+        && (!('roomAttachment' in data) || (data.roomAttachment is map
+          && data.roomAttachment.keys().hasAll(['id', 'name', 'description', 'memberCount', 'category', 'joinPolicy', 'inviteUrl'])
+          && data.roomAttachment.keys().hasOnly(['id', 'name', 'description', 'logoDataUrl', 'memberCount', 'category', 'joinPolicy', 'inviteUrl'])
+          && isValidId(data.roomAttachment.id)
+          && data.roomAttachment.name is string && data.roomAttachment.name.size() <= 60
+          && data.roomAttachment.description is string && data.roomAttachment.description.size() <= 180
+          && (!('logoDataUrl' in data.roomAttachment) || (data.roomAttachment.logoDataUrl is string && data.roomAttachment.logoDataUrl.size() <= 250000))
+          && data.roomAttachment.memberCount is int && data.roomAttachment.memberCount >= 0
+          && data.roomAttachment.category is string && data.roomAttachment.category.size() <= 40
+          && data.roomAttachment.joinPolicy in ['open', 'approval']
+          && data.roomAttachment.inviteUrl is string && data.roomAttachment.inviteUrl.size() <= 2048))
         && (!('isDeletedForEveryone' in data) || data.isDeletedForEveryone is bool)
         && (!('deletedAt' in data) || data.deletedAt is timestamp);
     }

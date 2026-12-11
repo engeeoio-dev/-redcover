@@ -1304,7 +1304,7 @@ exports.previewRedBowlRoomLink = onCall({ region: 'us-central1' }, async (reques
   const snap = await db.collection('groupRooms').doc(roomId).get();
   if (!snap.exists || snap.get('isPublic') !== true || snap.get('isArchived') === true) fail('not-found', 'This public room could not be found.');
   const data = snap.data();
-  return { id: roomId, name: safeText(data.name || 'Reading room', 60), description: safeText(data.topic || '', 180), logoDataUrl: safeText(data.logoDataUrl || '', 300000), memberCount: Array.isArray(data.memberIds) ? data.memberIds.length : 0, category: safeText(data.category || 'general', 40), joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open', inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(roomId)}` };
+  return { id: roomId, name: safeText(data.name || 'Reading room', 60), description: safeText(data.topic || '', 180), logoDataUrl: safeText(data.logoDataUrl || '', 250000), memberCount: Array.isArray(data.memberIds) ? data.memberIds.length : 0, category: safeText(data.category || 'general', 40), joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open', inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(roomId)}` };
 });
 
 // Idempotent: creates the curated Redcover rooms once and never overwrites an
@@ -1359,7 +1359,6 @@ exports.seedOfficialGroupRooms = onCall({ region: 'us-central1' }, async (reques
       officialOrder: room.order,
       joinPolicy: 'open',
       allowBookSharing: true,
-      memberLimit: 1000,
       lastMessage: 'Welcome to the room! Keep it kind and share books you love.',
       lastSenderId: officialOwner.uid,
       createdAt: FieldValue.serverTimestamp(),
@@ -1413,7 +1412,6 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
       if (room.isArchived === true || room.isPublic !== true) fail('failed-precondition', 'This room is closed.');
       if ((room.memberIds || []).includes(uid)) return { ok: true, status: 'joined' };
       if ((room.bannedUserIds || []).includes(uid)) fail('permission-denied', 'You are banned from this room.');
-      if ((room.memberIds || []).length >= Number(room.memberLimit || 1000)) fail('resource-exhausted', 'This room is full.');
       if ((room.joinPolicy || 'open') === 'approval') {
         tx.update(roomRef, { pendingUserIds: FieldValue.arrayUnion(uid), updatedAt: now });
         tx.set(roomRef.collection('joinRequests').doc(uid), { userId: uid, status: 'pending', createdAt: now, updatedAt: now }, { merge: true });
@@ -1436,18 +1434,15 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
       if (!isRoomAdmin) fail('permission-denied', 'Only room admins can change room settings.');
       const category = safeId(payload.category || room.category || 'general');
       const joinPolicy = payload.joinPolicy || room.joinPolicy || 'open';
-      const memberLimit = Number(payload.memberLimit ?? room.memberLimit ?? 1000);
       const slowModeSeconds = Number(payload.slowModeSeconds ?? room.slowModeSeconds ?? 0);
       const logoDataUrl = payload.logoDataUrl ?? room.logoDataUrl ?? '';
       const allowedCategories = ['general', 'book-club', 'new-releases', 'fantasy-sci-fi', 'graphic-novels', 'writers', 'language', 'other'];
       if (!allowedCategories.includes(category) || !['open', 'approval'].includes(joinPolicy)
-        || !Number.isInteger(memberLimit) || memberLimit < 2 || memberLimit > 1000
         || ![0, 5, 10, 30, 60].includes(slowModeSeconds)
         || typeof logoDataUrl !== 'string' || logoDataUrl.length > 360000
         || (logoDataUrl && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(logoDataUrl))) {
         fail('invalid-argument', 'One or more room settings are invalid.');
       }
-      if (memberLimit < (room.memberIds || []).length) fail('failed-precondition', 'Member limit cannot be lower than the current room size.');
       changes = {
         name: safeText(payload.name ?? room.name, 60),
         logoDataUrl,
@@ -1455,7 +1450,6 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
         category,
         joinPolicy,
         allowBookSharing: payload.allowBookSharing === true,
-        memberLimit,
         slowModeSeconds,
         updatedAt: now,
       };
@@ -1493,7 +1487,6 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
     } else if (action === 'join.approve') {
       if (!isRoomModerator) fail('permission-denied', 'Only room moderators can approve join requests.');
       if (!targetId || !(room.pendingUserIds || []).includes(targetId)) fail('not-found', 'Join request not found.');
-      if ((room.memberIds || []).length >= Number(room.memberLimit || 1000)) fail('resource-exhausted', 'This room is full.');
       changes = { memberIds: FieldValue.arrayUnion(targetId), pendingUserIds: FieldValue.arrayRemove(targetId), updatedAt: now };
       tx.set(roomRef.collection('roomMembers').doc(targetId), { userId: targetId, status: 'active', joinedAt: now, updatedAt: now }, { merge: true });
       tx.set(roomRef.collection('joinRequests').doc(targetId), { userId: targetId, status: 'approved', reviewedBy: uid, reviewedAt: now, updatedAt: now }, { merge: true });
@@ -1608,6 +1601,32 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
       redCode: safeText(book.redCode || '', 12),
     };
   }
+  let roomAttachment;
+  const roomLinkText = text.match(/https?:\/\/[^\s<>"']+/i)?.[0]?.replace(/[),.;!?]+$/, '');
+  if (roomLinkText) {
+    try {
+      const url = new URL(roomLinkText);
+      if (['redcover.app', 'www.redcover.app', 'redbowl.redcover.app'].includes(url.hostname.toLowerCase())) {
+        const linkedRoomId = safeId(url.searchParams.get('roomId') || url.pathname.match(/^\/rooms\/([^/]+)/)?.[1] || '');
+        if (linkedRoomId) {
+          const linkedRoomSnap = await db.collection('groupRooms').doc(linkedRoomId).get();
+          if (linkedRoomSnap.exists && linkedRoomSnap.get('isPublic') === true && linkedRoomSnap.get('isArchived') !== true) {
+            const linkedRoom = linkedRoomSnap.data();
+            roomAttachment = {
+              id: linkedRoomId,
+              name: safeText(linkedRoom.name || 'Reading room', 60),
+              description: safeText(linkedRoom.topic || '', 180),
+              logoDataUrl: safeText(linkedRoom.logoDataUrl || '', 250000),
+              memberCount: Array.isArray(linkedRoom.memberIds) ? linkedRoom.memberIds.length : 0,
+              category: safeText(linkedRoom.category || 'general', 40),
+              joinPolicy: linkedRoom.joinPolicy === 'approval' ? 'approval' : 'open',
+              inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(linkedRoomId)}`,
+            };
+          }
+        }
+      }
+    } catch { /* Keep ordinary or malformed links as plain chat text. */ }
+  }
   const bowlProfile = await getOrCreateRedBowlProfile(uid);
   const senderName = safeText(bowlProfile.displayName || `Reader ${uid.slice(-4)}`, 36);
   const senderAvatar = safeText(bowlProfile.avatarDataUrl || '', 360000);
@@ -1619,7 +1638,7 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
   } : null;
   const messageRef = roomRef.collection('messages').doc();
   const rateRef = roomRef.collection('rateLimits').doc(uid);
-  const preview = bookAttachment ? `📚 Shared book: ${bookAttachment.title}` : text;
+  const preview = bookAttachment ? `📚 Shared book: ${bookAttachment.title}` : roomAttachment ? `🏠 Shared room: ${roomAttachment.name}` : text;
   const nowMs = Date.now();
   await db.runTransaction(async (tx) => {
     const [latestRoom, rateSnap] = await Promise.all([tx.get(roomRef), tx.get(rateRef)]);
@@ -1637,6 +1656,7 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
       text, createdAt: FieldValue.serverTimestamp(),
       ...(reply?.id ? { replyTo: reply } : {}),
       ...(bookAttachment ? { bookAttachment } : {}),
+      ...(roomAttachment ? { roomAttachment } : {}),
     };
     tx.create(messageRef, message);
     tx.set(rateRef, { userId: uid, lastMessageAtMs: nowMs }, { merge: true });

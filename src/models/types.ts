@@ -391,6 +391,16 @@ export interface GroupMessage {
   forwardedFrom?: string;
   attachmentType?: 'none' | 'image' | 'file' | 'book' | 'redcode';
   bookAttachment?: ChatMessageBookAttachment;
+  roomAttachment?: {
+    id: string;
+    name: string;
+    description: string;
+    logoDataUrl?: string;
+    memberCount: number;
+    category: string;
+    joinPolicy: 'open' | 'approval';
+    inviteUrl: string;
+  };
   createdAt: string;
 }
 

@@ -268,6 +268,25 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
                             </p>
                           )}
 
+                          {msg.roomAttachment && (
+                            <div className="mt-2 w-[min(290px,70vw)] overflow-hidden rounded-xl border border-[#E5E5EB] bg-white text-[#202020] shadow-sm dark:border-[#353541] dark:bg-[#20202A] dark:text-white">
+                              <div className="flex items-center gap-3 p-3">
+                                <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-[#FF7395] via-[#B367E8] to-[#609EF7] text-xs font-extrabold text-white">
+                                  {msg.roomAttachment.logoDataUrl ? <img src={msg.roomAttachment.logoDataUrl} alt="" className="h-full w-full object-cover" /> : msg.roomAttachment.name.slice(0, 2).toUpperCase()}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm font-bold">{msg.roomAttachment.name}</p>
+                                  <p className="mt-0.5 truncate text-[10px] text-[#777782] dark:text-[#B6B6C0]">{msg.roomAttachment.memberCount} readers · {msg.roomAttachment.category.replaceAll('-', ' ')}</p>
+                                </div>
+                              </div>
+                              {msg.roomAttachment.description && <p className="line-clamp-2 px-3 pb-2 text-[11px] leading-relaxed text-[#666670] dark:text-[#C7C7CF]">{msg.roomAttachment.description}</p>}
+                              <div className="flex items-center justify-between gap-2 border-t border-[#ECECF0] px-3 py-2 dark:border-[#383842]">
+                                <span className="text-[10px] text-[#777782] dark:text-[#B6B6C0]">{msg.roomAttachment.joinPolicy === 'approval' ? 'Approval required' : 'Public room'}</span>
+                                <a href={msg.roomAttachment.inviteUrl} className="rounded-lg bg-[#E43136] px-3 py-1.5 text-[10px] font-bold text-white transition hover:bg-[#C92C32]">{msg.roomAttachment.joinPolicy === 'approval' ? 'View & request' : 'Join room'}</a>
+                              </div>
+                            </div>
+                          )}
+
                           {/* Book attachment */}
                           {msg.bookAttachment && (
                             <div className="mt-2">

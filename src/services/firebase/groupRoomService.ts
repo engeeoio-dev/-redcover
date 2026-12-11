@@ -28,7 +28,6 @@ export interface GroupRoom {
   category?: string;
   joinPolicy?: 'open' | 'approval';
   allowBookSharing?: boolean;
-  memberLimit?: number;
   slowModeSeconds?: number;
   isArchived?: boolean;
   pinnedMessageId?: string;
@@ -51,6 +50,16 @@ export interface GroupRoomMessage {
   createdAt: string;
   replyTo?: ChatMessageReply;
   bookAttachment?: ChatMessageBookAttachment;
+  roomAttachment?: {
+    id: string;
+    name: string;
+    description: string;
+    logoDataUrl?: string;
+    memberCount: number;
+    category: string;
+    joinPolicy: 'open' | 'approval';
+    inviteUrl: string;
+  };
   isDeletedForEveryone?: boolean;
   deletedAt?: string;
 }
@@ -140,7 +149,6 @@ export async function createGroupRoom(name: string, topic: string, category: str
     isOfficial: false,
     joinPolicy: 'open',
     allowBookSharing: true,
-    memberLimit: 1000,
     slowModeSeconds: 0,
     lastMessage: 'Room created',
     lastSenderId: creator.uid,

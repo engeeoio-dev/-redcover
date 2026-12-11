@@ -319,6 +319,7 @@ const AuthenticatedHubPage: React.FC<{
             replyTo: d.data().replyTo,
             attachmentType: d.data().attachmentType,
             bookAttachment: d.data().bookAttachment,
+            roomAttachment: d.data().roomAttachment,
             isForwarded: Boolean(d.data().isForwarded),
             forwardedFrom: d.data().forwardedFrom,
             createdAt: toIsoString(d.data().createdAt),

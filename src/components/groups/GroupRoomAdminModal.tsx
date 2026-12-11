@@ -53,7 +53,6 @@ export const GroupRoomAdminModal: React.FC<GroupRoomAdminModalProps> = ({ room, 
   const [category, setCategory] = useState(room.category || 'general');
   const [joinPolicy, setJoinPolicy] = useState<'open' | 'approval'>(room.joinPolicy || 'open');
   const [allowBookSharing, setAllowBookSharing] = useState(room.allowBookSharing !== false);
-  const [memberLimit, setMemberLimit] = useState(room.memberLimit || 1000);
   const [slowModeSeconds, setSlowModeSeconds] = useState(room.slowModeSeconds || 0);
   const [memberSearch, setMemberSearch] = useState('');
   const [busyKey, setBusyKey] = useState('');
@@ -128,7 +127,7 @@ export const GroupRoomAdminModal: React.FC<GroupRoomAdminModalProps> = ({ room, 
 
   const saveSettings = async (event: React.FormEvent) => {
     event.preventDefault();
-    await run('settings.update', { name, logoDataUrl, topic, category, joinPolicy, allowBookSharing, memberLimit: Number(memberLimit), slowModeSeconds: Number(slowModeSeconds) }, 'Room settings saved.');
+    await run('settings.update', { name, logoDataUrl, topic, category, joinPolicy, allowBookSharing, slowModeSeconds: Number(slowModeSeconds) }, 'Room settings saved.');
   };
 
   const handleLogoSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -193,7 +192,6 @@ export const GroupRoomAdminModal: React.FC<GroupRoomAdminModalProps> = ({ room, 
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-[10px] font-semibold text-[#777782]">Who can join?<select className={selectClass} value={joinPolicy} onChange={(event) => setJoinPolicy(event.target.value as 'open' | 'approval')}><option value="open">Anyone can join</option><option value="approval">Ask an admin first</option></select></label>
-            <label className="space-y-1 text-[10px] font-semibold text-[#777782]">Member limit<input className={inputClass} type="number" min={2} max={1000} value={memberLimit} onChange={(event) => setMemberLimit(Number(event.target.value))} /></label>
             <label className="space-y-1 text-[10px] font-semibold text-[#777782]">Slow mode<select className={selectClass} value={slowModeSeconds} onChange={(event) => setSlowModeSeconds(Number(event.target.value))}>{[[0, 'Off'], [5, '5 seconds'], [10, '10 seconds'], [30, '30 seconds'], [60, '1 minute']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             <label className="flex min-h-10 items-center gap-2 rounded-lg border border-[#E6E6EB] px-3 text-xs text-[#4D4D57] dark:border-[#363640] dark:text-white"><input type="checkbox" checked={allowBookSharing} onChange={(event) => setAllowBookSharing(event.target.checked)} className="accent-[#E43136]" /> Allow sharing published books</label>
           </div>
