@@ -776,13 +776,14 @@ service cloud.firestore {
         'id', 'roomId', 'senderId', 'senderName', 'senderAvatar', 'text', 'createdAt'
       ]) && data.keys().hasOnly([
         'id', 'roomId', 'senderId', 'senderName', 'senderAvatar', 'text', 'createdAt',
-        'replyTo', 'bookAttachment', 'roomAttachment', 'isDeletedForEveryone', 'deletedAt'
+        'replyTo', 'bookAttachment', 'roomAttachment', 'mentions', 'isDeletedForEveryone', 'deletedAt'
       ])
         && isValidId(data.id) && isValidId(data.roomId) && isValidId(data.senderId)
         && data.senderName is string && data.senderName.size() <= 100
         && data.senderAvatar is string && data.senderAvatar.size() <= 5000
         && data.text is string && data.text.size() <= 3000
         && data.createdAt is timestamp
+        && (!('mentions' in data) || (data.mentions is list && data.mentions.size() <= 10))
         && (!('replyTo' in data) || data.replyTo is map)
         && (!('bookAttachment' in data) || data.bookAttachment is map)
         && (!('roomAttachment' in data) || (data.roomAttachment is map
@@ -834,7 +835,7 @@ service cloud.firestore {
         'title', 'body', 'link', 'read', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
         'id', 'recipientId', 'actorId', 'actorName', 'category',
-        'actorAvatar', 'type', 'targetId', 'actionState', 'title', 'body', 'link', 'read', 'createdAt', 'updatedAt'
+        'actorAvatar', 'type', 'targetId', 'actionState', 'roomId', 'messageId', 'title', 'body', 'link', 'read', 'createdAt', 'updatedAt'
       ])
       && isValidId(data.id)
       && isValidId(data.recipientId)
@@ -845,10 +846,12 @@ service cloud.firestore {
       && (!('type' in data) || data.type in [
         'book_like', 'book_comment', 'comment_reply', 'friend_request', 'friend_accept',
         'follow', 'reading_invite', 'group_invite', 'together_server_invite',
-        'together_server_mention', 'friend_suggestion', 'system_announcement'
+        'together_server_mention', 'red_bowl_mention', 'friend_suggestion', 'system_announcement'
       ])
       && (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128))
       && (!('actionState' in data) || data.actionState in ['pending', 'accepted', 'declined', 'joined'])
+      && (!('roomId' in data) || (data.roomId is string && data.roomId.size() <= 128))
+      && (!('messageId' in data) || (data.messageId is string && data.messageId.size() <= 128))
       && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
       && data.body is string && data.body.size() >= 1 && data.body.size() <= 600
       && data.link is string && data.link.size() <= 300
@@ -1648,6 +1651,11 @@ service cloud.firestore {
         // Messages are created and moderated by verified callables so slow mode,
         // room membership, bans, and published-book checks cannot be bypassed.
         allow update, delete: if false;
+      }
+
+      match /pinnedMessages/{messageId} {
+        allow get, list: if isGroupRoomMember(roomId);
+        allow create, update, delete: if false;
       }
 
       match /moderationLog/{entryId} {

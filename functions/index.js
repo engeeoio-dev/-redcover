@@ -1147,9 +1147,30 @@ exports.getRedBowlProfiles = onCall({ region: 'us-central1' }, async (request) =
       avatarDataUrl: safeText(profile.avatarDataUrl || '', 360000), bio: safeText(profile.bio || '', 500),
       country: safeText(profile.country || '', 64), gender: safeText(profile.gender || '', 32),
       allowMessagesFromAnyone: profile.allowMessagesFromAnyone !== false,
-      allowFriendRequestsFromAnyone: profile.allowFriendRequestsFromAnyone !== false };
+      allowFriendRequestsFromAnyone: profile.allowFriendRequestsFromAnyone !== false,
+      visitorsLabel: Number(profile.profileViewsCount || 0) >= 100 ? '100+' : Number(profile.profileViewsCount || 0) >= 50 ? '50+' : Number(profile.profileViewsCount || 0) >= 10 ? '10+' : Number(profile.profileViewsCount || 0) > 0 ? '1–9' : '0' };
   });
   return { profiles };
+});
+
+exports.recordRedBowlProfileView = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in to view a Red Bowl profile.');
+  const viewerUid = request.auth.uid;
+  await assertGroupRoomAccount(viewerUid);
+  const targetUid = safeId(request.data?.targetUid);
+  if (!targetUid || targetUid === viewerUid) return { ok: true, visitorsLabel: '' };
+  const profileRef = db.collection('redBowlProfiles').doc(targetUid);
+  const visitRef = profileRef.collection('profileVisitors').doc(viewerUid);
+  const result = await db.runTransaction(async (tx) => {
+    const [profileSnap, visitSnap] = await Promise.all([tx.get(profileRef), tx.get(visitRef)]);
+    const count = Number(profileSnap.get('profileViewsCount') || 0) + (visitSnap.exists ? 0 : 1);
+    if (!visitSnap.exists) {
+      tx.create(visitRef, { viewerUid, createdAt: FieldValue.serverTimestamp() });
+      tx.set(profileRef, { profileViewsCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
+    return count >= 100 ? '100+' : count >= 50 ? '50+' : count >= 10 ? '10+' : count > 0 ? '1–9' : '0';
+  });
+  return { ok: true, visitorsLabel: result };
 });
 
 exports.openRedBowlDM = onCall({ region: 'us-central1' }, async (request) => {
@@ -1534,6 +1555,17 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
       tx.update(messageRef, { text: '[Message removed by a room moderator]', isDeletedForEveryone: true, deletedAt: now });
       auditDetails = { senderId: messageSnap.get('senderId') || '', messagePreview: safeText(messageSnap.get('text') || '', 300) };
       changes = { updatedAt: now };
+    } else if (action === 'message.mention.remove') {
+      if (!messageId) fail('invalid-argument', 'A message ID is required.');
+      const messageRef = roomRef.collection('messages').doc(messageId);
+      const messageSnap = await tx.get(messageRef);
+      if (!messageSnap.exists || messageSnap.get('senderId') !== uid) fail('permission-denied', 'Only the message author can edit its mentions.');
+      if (messageSnap.get('replyTo')) fail('failed-precondition', 'A mention attached to a reply cannot be removed.');
+      const mentionUid = targetId;
+      const keptMentions = (Array.isArray(messageSnap.get('mentions')) ? messageSnap.get('mentions') : []).filter((mention) => mention.uid !== mentionUid);
+      tx.update(messageRef, { mentions: keptMentions });
+      auditDetails = { mentionUid };
+      changes = { updatedAt: now };
     } else if (action === 'message.pin') {
       if (!isRoomModerator || !messageId) fail('permission-denied', 'Only room moderators can pin messages.');
       const messageRef = roomRef.collection('messages').doc(messageId);
@@ -1541,10 +1573,15 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
       if (!messageSnap.exists) fail('not-found', 'Message not found.');
       const message = messageSnap.data();
       auditDetails = { messagePreview: safeText(message.text || '', 300) };
+      const pinRef = roomRef.collection('pinnedMessages').doc(messageId);
+      tx.set(pinRef, { id: messageId, messageId, roomId, text: safeText(message.text || `Shared ${message.bookAttachment?.title || 'a book'}`, 300), senderId: message.senderId || '', senderName: safeText(message.senderName || 'Reader', 80), pinnedBy: uid, pinnedAt: now }, { merge: true });
       changes = { pinnedMessageId: messageId, pinnedMessageText: safeText(message.text || `Shared ${message.bookAttachment?.title || 'a book'}`, 300), pinnedBy: uid, updatedAt: now };
     } else if (action === 'message.unpin') {
       if (!isRoomModerator) fail('permission-denied', 'Only room moderators can unpin messages.');
-      changes = { pinnedMessageId: FieldValue.delete(), pinnedMessageText: FieldValue.delete(), pinnedBy: FieldValue.delete(), updatedAt: now };
+      if (!messageId) fail('invalid-argument', 'Choose the pinned message to remove.');
+      tx.delete(roomRef.collection('pinnedMessages').doc(messageId));
+      if (room.pinnedMessageId === messageId) changes = { pinnedMessageId: FieldValue.delete(), pinnedMessageText: FieldValue.delete(), pinnedBy: FieldValue.delete(), updatedAt: now };
+      else changes = { updatedAt: now };
     } else if (action === 'room.archive') {
       if (!isRoomAdmin) fail('permission-denied', 'Only room admins can archive a room.');
       changes = { isArchived: true, updatedAt: now };
@@ -1630,6 +1667,13 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
   const bowlProfile = await getOrCreateRedBowlProfile(uid);
   const senderName = safeText(bowlProfile.displayName || `Reader ${uid.slice(-4)}`, 36);
   const senderAvatar = safeText(bowlProfile.avatarDataUrl || '', 360000);
+  const requestedMentionUids = [...new Set(Array.isArray(options.mentionUids) ? options.mentionUids.map((id) => safeId(id)).filter((id) => id && id !== uid) : [])].slice(0, 10);
+  const mentionRecords = [];
+  for (const mentionUid of requestedMentionUids) {
+    if (!(room.memberIds || []).includes(mentionUid) || (room.bannedUserIds || []).includes(mentionUid)) continue;
+    const mentionedProfile = await getOrCreateRedBowlProfile(mentionUid);
+    mentionRecords.push({ uid: mentionUid, username: safeText(mentionedProfile.username || `rb_${mentionUid.slice(0, 8)}`, 24) });
+  }
   const reply = options.replyTo && typeof options.replyTo === 'object' ? {
     id: safeId(options.replyTo.id),
     text: safeText(options.replyTo.text || 'Message', 500),
@@ -1655,6 +1699,7 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
       id: messageRef.id, roomId, senderId: uid, senderName, senderAvatar,
       text, createdAt: FieldValue.serverTimestamp(),
       ...(reply?.id ? { replyTo: reply } : {}),
+      ...(mentionRecords.length ? { mentions: mentionRecords } : {}),
       ...(bookAttachment ? { bookAttachment } : {}),
       ...(roomAttachment ? { roomAttachment } : {}),
     };
@@ -1665,6 +1710,20 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
       lastMessageAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     });
   });
+  if (mentionRecords.length) {
+    const batch = db.batch();
+    for (const mention of mentionRecords) {
+      const notificationRef = db.collection('notifications').doc(`rbm_${messageRef.id}_${mention.uid}`);
+      batch.set(notificationRef, {
+        id: notificationRef.id, recipientId: mention.uid, actorId: uid, actorName: senderName,
+        type: 'red_bowl_mention', category: 'messages', title: `${senderName} mentioned you in ${safeText(room.name || 'a room', 60)}`,
+        body: text.slice(0, 180), roomId, roomName: safeText(room.name || 'Reading room', 60),
+        messageId: messageRef.id, targetId: messageRef.id, link: `/rooms?roomId=${encodeURIComponent(roomId)}&messageId=${encodeURIComponent(messageRef.id)}`,
+        read: false, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
+    await batch.commit();
+  }
   return { ok: true, id: messageRef.id };
 });
 

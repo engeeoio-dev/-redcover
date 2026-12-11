@@ -298,6 +298,7 @@ export type NotificationType =
   | 'group_invite'
   | 'together_server_invite'
   | 'together_server_mention'
+  | 'red_bowl_mention'
   | 'friend_suggestion'
   | 'system_announcement';
 
@@ -314,6 +315,8 @@ export interface NotificationItem {
   link: string;
   read: boolean;
   targetId?: string;
+  roomId?: string;
+  messageId?: string;
   actionState?: 'pending' | 'accepted' | 'declined' | 'joined';
   createdAt: string;
   updatedAt: string;

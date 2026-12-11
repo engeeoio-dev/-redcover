@@ -60,9 +60,11 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [activeReadingInvite, setActiveReadingInvite] = useState<ReadingInvitation | null>(null);
+  const [activeRoomMention, setActiveRoomMention] = useState<import('../../models/types').NotificationItem | null>(null);
   const [togetherServers, setTogetherServers] = useState<TogetherServer[]>([]);
   const [serverPresence, setServerPresence] = useState<Record<string, boolean>>({});
   const dismissedInvitesRef = useRef<Set<string>>(new Set());
+  const seenRoomMentionsRef = useRef<Set<string>>(new Set());
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
@@ -132,6 +134,16 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       return () => clearTimeout(timer);
     }
   }, [readingInvitations, currentUser?.uid]);
+
+  useEffect(() => {
+    if (!currentUser) { seenRoomMentionsRef.current.clear(); setActiveRoomMention(null); return; }
+    const incoming = notifications.find((item) => item.type === 'red_bowl_mention' && !seenRoomMentionsRef.current.has(item.id));
+    notifications.forEach((item) => { if (item.type === 'red_bowl_mention') seenRoomMentionsRef.current.add(item.id); });
+    if (!incoming || Date.now() - new Date(incoming.createdAt).getTime() > 15_000) return;
+    setActiveRoomMention(incoming);
+    const timer = window.setTimeout(() => setActiveRoomMention((current) => current?.id === incoming.id ? null : current), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notifications, currentUser?.uid]);
 
   const isReaderRoute = location.pathname.startsWith('/read/') || location.pathname.startsWith('/graphic-novel/');
   const isFixedWorkspaceRoute =
@@ -621,6 +633,10 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           </button>
         </div>
       )}
+
+      {activeRoomMention && <div className="fixed right-3 top-16 z-[90] w-[min(24rem,calc(100vw-1.5rem))] animate-in slide-in-from-top-3 rounded-2xl border border-[#9A64E8]/50 bg-white p-3.5 shadow-2xl dark:bg-[#1C1C24]">
+        <div className="flex items-start gap-3"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#9A64E8]/10 text-sm font-bold text-[#9A64E8]">@</div><button type="button" className="min-w-0 flex-1 text-left" onClick={() => { navigate(activeRoomMention.link || `/rooms?roomId=${encodeURIComponent(activeRoomMention.roomId || '')}&messageId=${encodeURIComponent(activeRoomMention.messageId || '')}`); void markNotificationRead(activeRoomMention.id); setActiveRoomMention(null); }}><span className="block truncate text-xs font-bold text-[#202020] dark:text-white">{activeRoomMention.actorName} mentioned you</span><span className="mt-0.5 block truncate text-[11px] text-[#777782] dark:text-[#B6B6C0]">{activeRoomMention.title} · Tap to open message</span></button><button type="button" aria-label="Dismiss mention" onClick={() => setActiveRoomMention(null)} className="rounded-md p-1 text-[#888] hover:bg-black/5 dark:hover:bg-white/10"><X className="h-4 w-4" /></button></div>
+      </div>}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>

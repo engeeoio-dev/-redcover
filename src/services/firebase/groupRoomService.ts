@@ -47,6 +47,7 @@ export interface GroupRoomMessage {
   senderName: string;
   senderAvatar: string;
   text: string;
+  mentions?: { uid: string; username: string }[];
   createdAt: string;
   replyTo?: ChatMessageReply;
   bookAttachment?: ChatMessageBookAttachment;
@@ -173,7 +174,7 @@ export async function sendGroupRoomMessage(
   room: GroupRoom,
   sender: UserProfile,
   text: string,
-  options?: { replyTo?: ChatMessageReply; bookAttachment?: ChatMessageBookAttachment }
+  options?: { replyTo?: ChatMessageReply; bookAttachment?: ChatMessageBookAttachment; mentionUids?: string[] }
 ): Promise<void> {
   const cleanText = (text || '').trim().slice(0, 3000);
   if (!cleanText && !options?.bookAttachment) return;
@@ -240,6 +241,7 @@ export interface RedBowlProfile {
   gender?: string;
   allowMessagesFromAnyone?: boolean;
   allowFriendRequestsFromAnyone?: boolean;
+  visitorsLabel?: string;
 }
 
 export async function saveRedBowlProfile(profile: Pick<RedBowlProfile, 'displayName' | 'username' | 'avatarDataUrl'> & Partial<Pick<RedBowlProfile, 'bio' | 'country' | 'gender' | 'allowMessagesFromAnyone' | 'allowFriendRequestsFromAnyone'>>): Promise<void> {
@@ -251,6 +253,12 @@ export async function getRedBowlProfiles(uids: string[]): Promise<RedBowlProfile
   const getProfiles = httpsCallable<{ uids: string[] }, { profiles: RedBowlProfile[] }>(functions, 'getRedBowlProfiles');
   const result = await getProfiles({ uids: [...new Set(uids)].slice(0, 100) });
   return result.data.profiles || [];
+}
+
+export async function recordRedBowlProfileView(targetUid: string): Promise<string> {
+  const record = httpsCallable<{ targetUid: string }, { visitorsLabel: string }>(functions, 'recordRedBowlProfileView');
+  const result = await record({ targetUid });
+  return result.data.visitorsLabel || '0';
 }
 
 export type RedBowlRoomPreview = NonNullable<GroupRoomPost['promotionRoom']>;

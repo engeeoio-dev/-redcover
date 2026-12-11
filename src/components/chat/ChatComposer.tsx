@@ -25,6 +25,7 @@ interface ChatComposerProps {
       replyTo?: ChatMessageReply;
       bookAttachment?: ChatMessageBookAttachment;
       redCode?: string;
+      mentionUids?: string[];
     }
   ) => Promise<void>;
   replyingTo: ChatMessageReply | null;
@@ -35,6 +36,8 @@ interface ChatComposerProps {
   disabledReason?: string;
   textScale?: number;
   onTypingChange?: (isTyping: boolean) => void;
+  mentionCandidates?: { uid: string; username: string; displayName: string }[];
+  mentionToInsert?: { uid: string; username: string; token: number } | null;
 }
 
 interface PendingMediaAttachment {
@@ -112,6 +115,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   disabledReason,
   textScale = 12,
   onTypingChange,
+  mentionCandidates = [],
+  mentionToInsert = null,
 }) => {
   const [text, setText] = useState(() => {
     try {
@@ -128,6 +133,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [bookSearch, setBookSearch] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isReplyDropTarget, setIsReplyDropTarget] = useState(false);
+  const [mentionUids, setMentionUids] = useState<string[]>([]);
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const isSubmittingRef = useRef(false);
 
   // Attachment states
@@ -140,6 +147,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [voiceDraft, setVoiceDraft] = useState<VoiceDraft | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const lastMentionToken = useRef(0);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -160,6 +168,22 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       // Draft persistence is best-effort when browser storage is unavailable.
     }
   }, [chatId, text]);
+
+  useEffect(() => {
+    if (!mentionToInsert || mentionToInsert.token === lastMentionToken.current) return;
+    lastMentionToken.current = mentionToInsert.token;
+    const token = `@${mentionToInsert.username}`;
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exists = new RegExp(`(^|\\s)${escaped}(?=\\s|$)`, 'i').test(text);
+    if (exists) {
+      setMentionUids((uids) => uids.filter((uid) => uid !== mentionToInsert.uid));
+      setText(text.replace(new RegExp(`(^|\\s)${escaped}\\s?`, 'i'), '$1').trimEnd());
+    } else {
+      setMentionUids((uids) => uids.includes(mentionToInsert.uid) ? uids : [...uids, mentionToInsert.uid]);
+      setText(`${text.trimEnd()}${text.trim() ? ' ' : ''}${token} `);
+    }
+    textareaRef.current?.focus();
+  }, [mentionToInsert, text]);
 
   // Auto-expand textarea on input
   useEffect(() => {
@@ -209,9 +233,12 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     const currentAttachedBook = attachedBook;
     const currentPendingMedia = pendingMedia;
     const currentReplyingTo = replyingTo;
+    const currentMentionUids = mentionUids;
 
     // Instantly reset composer UI for lightning-fast responsiveness
     setText('');
+    setMentionUids([]);
+    setMentionQuery(null);
     onTypingChange?.(false);
     setAttachedBook(null);
     setPendingMedia(null);
@@ -252,6 +279,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         replyTo: currentReplyingTo || undefined,
         bookAttachment,
         redCode: targetBook?.redCode,
+        mentionUids: currentMentionUids,
       });
       if (currentReplyingTo) onCancelReply();
     } catch (err) {
@@ -855,7 +883,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         </div>
       ) : (
         /* Normal Message Input Bar */
-        <form onSubmit={handleSend} className="p-1.5 sm:p-2.5 flex items-end gap-1 sm:gap-2">
+        <form onSubmit={handleSend} className="relative p-1.5 sm:p-2.5 flex items-end gap-1 sm:gap-2">
           {/* Emoji Tray Button */}
           <button
             type="button"
@@ -918,6 +946,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               onChange={(e) => {
                 const nextText = e.target.value;
                 setText(nextText);
+                const cursor = e.target.selectionStart;
+                const beforeCursor = nextText.slice(0, cursor);
+                const trigger = beforeCursor.match(/(?:^|\s)@([\w.]*)$/);
+                setMentionQuery(trigger ? trigger[1] : null);
                 onTypingChange?.(Boolean(nextText.trim()));
               }}
               onKeyDown={handleKeyDown}
@@ -928,6 +960,22 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               className="w-full bg-transparent text-[#202020] dark:text-[#F4F4F6] outline-none resize-none leading-relaxed max-h-32 placeholder:text-[#9E9EA8] overflow-y-auto no-scrollbar py-1"
             />
           </div>
+
+          {mentionQuery !== null && mentionCandidates.length > 0 && <div className="absolute bottom-full left-12 z-50 mb-2 max-h-56 w-[min(20rem,calc(100vw-5rem))] overflow-y-auto rounded-xl border border-[#DDDDE3] bg-white p-1.5 shadow-xl dark:border-[#363640] dark:bg-[#1B1B22]">
+            {mentionCandidates.filter((person) => person.username.toLowerCase().includes(mentionQuery.toLowerCase()) || person.displayName.toLowerCase().includes(mentionQuery.toLowerCase())).slice(0, 8).map((person) => <button key={person.uid} type="button" className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-[#F4F4F6] dark:hover:bg-[#292930]" onClick={() => {
+              const input = textareaRef.current;
+              if (!input) return;
+              const start = input.selectionStart;
+              const before = text.slice(0, start).replace(/(?:^|\s)@[\w.]*$/, (match) => `${match.startsWith(' ') ? ' ' : ''}`);
+              const after = text.slice(start);
+              const insert = `@${person.username} `;
+              const next = `${before}${insert}${after}`;
+              setText(next);
+              setMentionUids((prev) => prev.includes(person.uid) ? prev : [...prev, person.uid]);
+              setMentionQuery(null);
+              requestAnimationFrame(() => { input.focus(); input.setSelectionRange(before.length + insert.length, before.length + insert.length); });
+            }}><span className="grid h-7 w-7 place-items-center rounded-full bg-[#E43136]/10 font-bold text-[#E43136]">{person.displayName.slice(0, 1).toUpperCase()}</span><span className="min-w-0"><span className="block truncate font-semibold">{person.displayName}</span><span className="block truncate text-[10px] text-[#858590]">@{person.username}</span></span></button>)}
+          </div>}
 
           {/* Right Action: Send OR Mic (Voice Recording) */}
           {hasContentToSend || isSending ? (
