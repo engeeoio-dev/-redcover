@@ -11,6 +11,7 @@ import { ChatComposer } from '../chat/ChatComposer';
 import { GroupRoomAdminModal } from './GroupRoomAdminModal';
 import { GroupRoomDMsView } from './GroupRoomDMsView';
 import { GroupRoomCommunityView } from './GroupRoomCommunityView';
+import { ImageCropModal } from '../common/ImageCropModal';
 import {
   createGroupRoom,
   getRedBowlProfiles,
@@ -24,6 +25,9 @@ import {
   seedOfficialGroupRooms,
   sendGroupRoomMessage,
   saveRedBowlProfile,
+  manageRedBowlFriendship,
+  sendRedBowlFriendRequest,
+  blockRedBowlUser,
 } from '../../services/firebase/groupRoomService';
 
 interface GroupRoomsViewProps {
@@ -69,6 +73,7 @@ function parseGroupRoom(item: { id: string; data: () => Record<string, any> }): 
 export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, users, books, friendships, acceptedFriends, updateFriendshipStatus, sendFriendRequest, blockUser, removeFriendship, isPlatformAdmin, addToast }) => {
   const navigate = useNavigate();
   const [rooms, setRooms] = useState<GroupRoom[]>([]);
+  const [redBowlFriendships, setRedBowlFriendships] = useState<Friendship[]>([]);
   const [messages, setMessages] = useState<GroupRoomMessage[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('roomId'));
   const [roomName, setRoomName] = useState('');
@@ -87,6 +92,12 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
   const [profileName, setProfileName] = useState('');
   const [profileUsername, setProfileUsername] = useState('');
   const [profileAvatar, setProfileAvatar] = useState('');
+  const [profileCropFile, setProfileCropFile] = useState<File | null>(null);
+  const [profileBio, setProfileBio] = useState('');
+  const [profileCountry, setProfileCountry] = useState('');
+  const [profileGender, setProfileGender] = useState('Prefer not to say');
+  const [allowBowlMessages, setAllowBowlMessages] = useState(true);
+  const [allowBowlFriendRequests, setAllowBowlFriendRequests] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
   const [bowlProfiles, setBowlProfiles] = useState<Record<string, RedBowlProfile>>({});
   const [showCreateRoom, setShowCreateRoom] = useState(false);
@@ -109,7 +120,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
   useEffect(() => { soundEnabledRef.current = roomSoundsEnabled; }, [roomSoundsEnabled]);
   useEffect(() => { selectedRoomIdRef.current = selectedRoomId; }, [selectedRoomId]);
 
-  const profileUidKey = useMemo(() => [...new Set([currentUser.uid, ...acceptedFriends.map((user) => user.uid), ...users.slice(0, 40).map((user) => user.uid)])].slice(0, 100).join(','), [currentUser.uid, acceptedFriends, users]);
+  const profileUidKey = useMemo(() => [...new Set([currentUser.uid, ...users.slice(0, 99).map((user) => user.uid)])].slice(0, 100).join(','), [currentUser.uid, acceptedFriends, users]);
   useEffect(() => {
     const uids = profileUidKey.split(',').filter(Boolean);
     let active = true;
@@ -122,6 +133,11 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
         setProfileName(own.displayName);
         setProfileUsername(own.username);
         setProfileAvatar(own.avatarDataUrl);
+        setProfileBio(own.bio || '');
+        setProfileCountry(own.country || '');
+        setProfileGender(own.gender || 'Prefer not to say');
+        setAllowBowlMessages(own.allowMessagesFromAnyone !== false);
+        setAllowBowlFriendRequests(own.allowFriendRequestsFromAnyone !== false);
       }
     }).catch((error) => {
       console.warn('Red Bowl profiles unavailable:', error);
@@ -166,23 +182,55 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
     };
     const failSubscription = (error: unknown) => {
       console.warn('Group rooms subscription failed:', error);
-      addToast('Could not load group rooms. Check your connection and Firestore rules.', 'error');
+      addToast('Could not load rooms. Check your connection and try again.', 'error');
     };
     const stopPublic = onSnapshot(publicRoomsQuery, (snapshot) => { publicRooms.clear(); snapshot.docs.forEach((item) => publicRooms.set(item.id, parseGroupRoom(item))); publishRooms(); }, failSubscription);
     const stopMember = onSnapshot(memberRoomsQuery, (snapshot) => { memberRooms.clear(); snapshot.docs.forEach((item) => memberRooms.set(item.id, parseGroupRoom(item))); publishRooms(); }, failSubscription);
     return () => { stopPublic(); stopMember(); };
   }, [addToast, currentUser.uid]);
 
+  useEffect(() => {
+    const byQuery = new Map<string, Friendship[]>();
+    const publish = () => setRedBowlFriendships([...new Map([...byQuery.values()].flat().map((item) => [item.id, item])).values()]);
+    const stopRequester = onSnapshot(query(collection(db, 'redBowlFriendships'), where('requesterId', '==', currentUser.uid)), (snapshot) => {
+      byQuery.set('requester', snapshot.docs.map((item) => ({ id: item.id, requesterId: String(item.data().requesterId || ''), receiverId: String(item.data().receiverId || ''), requesterName: String(item.data().requesterName || ''), receiverName: String(item.data().receiverName || ''), requesterAvatar: '', receiverAvatar: '', blockerId: String(item.data().blockerId || ''), status: item.data().status as Friendship['status'], createdAt: toIsoString(item.data().createdAt), updatedAt: toIsoString(item.data().updatedAt) })));
+      publish();
+    }, (error) => { console.warn('Red Bowl connections subscription failed:', error); addToast('Could not load Red Bowl requests. Please retry.', 'error'); });
+    const stopReceiver = onSnapshot(query(collection(db, 'redBowlFriendships'), where('receiverId', '==', currentUser.uid)), (snapshot) => {
+      byQuery.set('receiver', snapshot.docs.map((item) => ({ id: item.id, requesterId: String(item.data().requesterId || ''), receiverId: String(item.data().receiverId || ''), requesterName: String(item.data().requesterName || ''), receiverName: String(item.data().receiverName || ''), requesterAvatar: '', receiverAvatar: '', blockerId: String(item.data().blockerId || ''), status: item.data().status as Friendship['status'], createdAt: toIsoString(item.data().createdAt), updatedAt: toIsoString(item.data().updatedAt) })));
+      publish();
+    }, (error) => { console.warn('Red Bowl connections subscription failed:', error); addToast('Could not load Red Bowl requests. Please retry.', 'error'); });
+    return () => { stopRequester(); stopReceiver(); };
+  }, [currentUser.uid, addToast]);
+
+  const sendBowlFriendRequest = async (target: UserProfile) => { await sendRedBowlFriendRequest(target.uid); };
+  const updateBowlFriendship = async (id: string, status: Friendship['status']) => { await manageRedBowlFriendship(id, status === 'accepted' ? 'accept' : 'reject'); };
+  const removeBowlFriendship = async (id: string) => { const relation = redBowlFriendships.find((item) => item.id === id); await manageRedBowlFriendship(id, relation?.status === 'blocked' ? 'unblock' : 'remove'); };
+  const blockBowlUser = async (target: UserProfile) => { const relation = redBowlFriendships.find((item) => [item.requesterId, item.receiverId].includes(target.uid) && [item.requesterId, item.receiverId].includes(currentUser.uid)); if (relation) await manageRedBowlFriendship(relation.id, 'block'); else await blockRedBowlUser(target.uid); };
+
   const activeRoom = useMemo(() => rooms.find((room) => room.id === selectedRoomId) || null, [rooms, selectedRoomId]);
   const bowlUser = useMemo<UserProfile>(() => {
     const profile = bowlProfiles[currentUser.uid];
-    return { ...currentUser, displayName: profile?.displayName || `Reader ${currentUser.uid.slice(-4)}`, username: profile?.username || `rb_${currentUser.uid.slice(0, 10).toLowerCase()}`, photoURL: profile?.avatarDataUrl || '', coverURL: '', bio: '', followersCount: 0, followingCount: 0, booksCount: 0, isOnline: false, showOnlineStatus: false, publicActivity: false };
+    return { ...currentUser, displayName: profile?.displayName || `Reader ${currentUser.uid.slice(-4)}`, username: profile?.username || `rb_${currentUser.uid.slice(0, 10).toLowerCase()}`, photoURL: profile?.avatarDataUrl || '', coverURL: '', bio: profile?.bio || '', followersCount: 0, followingCount: 0, booksCount: 0, isOnline: false, showOnlineStatus: false, publicActivity: false, redBowlAllowMessagesFromAnyone: profile?.allowMessagesFromAnyone !== false, redBowlAllowFriendRequestsFromAnyone: profile?.allowFriendRequestsFromAnyone !== false } as UserProfile;
   }, [currentUser, bowlProfiles]);
   const bowlUsers = useMemo(() => users.map((user) => {
     const profile = bowlProfiles[user.uid];
-    return { ...user, displayName: profile?.displayName || `Reader ${user.uid.slice(-4)}`, username: profile?.username || `rb_${user.uid.slice(0, 10).toLowerCase()}`, photoURL: profile?.avatarDataUrl || '', coverURL: '', bio: '', isOnline: false, showOnlineStatus: false, publicActivity: false };
+    return { ...user, displayName: profile?.displayName || `Reader ${user.uid.slice(-4)}`, username: profile?.username || `rb_${user.uid.slice(0, 10).toLowerCase()}`, photoURL: profile?.avatarDataUrl || '', coverURL: '', bio: profile?.bio || '', isOnline: false, showOnlineStatus: false, publicActivity: false, redBowlAllowMessagesFromAnyone: profile?.allowMessagesFromAnyone !== false, redBowlAllowFriendRequestsFromAnyone: profile?.allowFriendRequestsFromAnyone !== false } as UserProfile;
   }), [users, bowlProfiles]);
   const usersById = useMemo(() => new Map(bowlUsers.map((user) => [user.uid, user])), [bowlUsers]);
+  const acceptedBowlFriends = useMemo(() => redBowlFriendships.filter((item) => item.status === 'accepted').map((item) => usersById.get(item.requesterId === currentUser.uid ? item.receiverId : item.requesterId)).filter((user): user is UserProfile => Boolean(user)), [redBowlFriendships, usersById, currentUser.uid]);
+  useEffect(() => {
+    if (!showProfileEditor) return;
+    const profile = bowlProfiles[currentUser.uid];
+    setProfileName(profile?.displayName || bowlUser.displayName);
+    setProfileUsername(profile?.username || bowlUser.username);
+    setProfileAvatar(profile?.avatarDataUrl || '');
+    setProfileBio(profile?.bio || '');
+    setProfileCountry(profile?.country || '');
+    setProfileGender(profile?.gender || 'Prefer not to say');
+    setAllowBowlMessages(profile?.allowMessagesFromAnyone !== false);
+    setAllowBowlFriendRequests(profile?.allowFriendRequestsFromAnyone !== false);
+  }, [showProfileEditor, currentUser.uid, bowlUser, bowlProfiles]);
   const isMember = Boolean(activeRoom?.memberIds.includes(currentUser.uid));
   const isCreator = activeRoom?.creatorId === currentUser.uid;
   const isRoomAdmin = Boolean(activeRoom && (isPlatformAdmin || isCreator || activeRoom.adminIds?.includes(currentUser.uid)));
@@ -272,7 +320,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
       const code = (error as { code?: string })?.code;
       addToast(
         code === 'permission-denied'
-          ? 'Firebase denied room creation. Deploy the new rules with: firebase deploy --only firestore:rules --project red-cover'
+          ? 'Room creation is currently unavailable for this account. Please retry shortly.'
           : 'Could not create room. Check your connection and try again.',
         'error'
       );
@@ -305,7 +353,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
     if (savingProfile) return;
     setSavingProfile(true);
     try {
-      await saveRedBowlProfile({ displayName: profileName.trim(), username: profileUsername.trim().replace(/^@/, ''), avatarDataUrl: profileAvatar });
+      await saveRedBowlProfile({ displayName: profileName.trim(), username: profileUsername.trim().replace(/^@/, ''), avatarDataUrl: profileAvatar, bio: profileBio, country: profileCountry, gender: profileGender, allowMessagesFromAnyone: allowBowlMessages, allowFriendRequestsFromAnyone: allowBowlFriendRequests });
       const profiles = await getRedBowlProfiles([currentUser.uid]);
       setBowlProfiles((previous) => ({ ...previous, ...Object.fromEntries(profiles.map((profile) => [profile.uid, profile])) }));
       setShowProfileEditor(false);
@@ -313,6 +361,18 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
     } catch (error) {
       addToast((error as { message?: string })?.message || 'Could not save the Red Bowl profile.', 'error');
     } finally { setSavingProfile(false); }
+  };
+
+  const handleCroppedBowlAvatar = async (file: File) => {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read the cropped picture.'));
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.readAsDataURL(file);
+    });
+    if (dataUrl.length > 360000) throw new Error('The cropped profile picture is still too large. Choose a simpler image.');
+    setProfileAvatar(dataUrl);
+    setProfileCropFile(null);
   };
 
   const handleSeedOfficialRooms = async () => {
@@ -323,7 +383,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
     } catch (error) {
       console.error('Seed official rooms failed:', error);
       const details = (error as { message?: string; code?: string })?.message || (error as { code?: string })?.code || 'Unknown error';
-      addToast(`Official rooms were not created: ${details.replace(/^FirebaseError:\s*/i, '').slice(0, 200)}`, 'error');
+      addToast(`Official rooms could not be initialized: ${details.replace(/^FirebaseError:\s*/i, '').slice(0, 200)}`, 'error');
     } finally {
       setBusyRoomId(null);
     }
@@ -336,7 +396,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
       addToast(action === 'message.pin' ? 'Message pinned.' : action === 'message.unpin' ? 'Pinned message removed.' : 'Message removed.', 'success');
     } catch (error) {
       console.error('Room message action failed:', error);
-      addToast('Could not update that message. Check your room role and Functions deployment.', 'error');
+      addToast('Could not update that message. Check your room permissions and retry.', 'error');
     }
   };
 
@@ -386,22 +446,21 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#DDDDE3] bg-white/90 px-3 py-2 dark:border-[#2C2C35] dark:bg-[#111116]/90 sm:px-4">
         <div className="flex w-[calc(100%-44px)] min-w-0 items-center gap-2 md:w-auto"><div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#E43136] text-sm font-black text-white">R</div><div className="min-w-0"><h1 className="truncate text-sm font-bold text-[#202027] dark:text-white">Red Bowl</h1><p className="hidden text-[10px] text-[#858590] sm:block">A reading lounge by Redcover</p></div><button type="button" onClick={() => navigate('/')} className="ml-1 rounded-lg px-2 py-1 text-[10px] font-medium text-[#858590] hover:bg-[#F3F3F5] hover:text-[#E43136] dark:hover:bg-white/10">Go Back</button></div>
         <nav aria-label="Group room sections" className="order-3 flex w-full justify-center gap-1 overflow-x-auto no-scrollbar rounded-xl bg-[#F4F4F6] p-1 dark:bg-[#1B1B22] md:order-none md:w-auto">
-          {([['community', 'Centers'], ['my-rooms', 'My Rooms'], ['discover', 'Rooms'], ['room-dms', 'Messages'], ['requests', 'Requests']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => { setWorkspaceTab(id); setSelectedRoomId(null); }} className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold transition sm:px-3 sm:text-[11px] ${workspaceTab === id ? 'bg-white text-[#E43136] shadow-sm dark:bg-[#2A2024]' : 'text-[#70707A] hover:text-[#202027] dark:text-[#B9B9C2] dark:hover:text-white'}`}>{label}{id === 'requests' && rooms.some((room) => room.pendingUserIds?.includes(currentUser.uid) || ((room.creatorId === currentUser.uid || room.adminIds?.includes(currentUser.uid) || room.coAdminIds?.includes(currentUser.uid)) && Boolean(room.pendingUserIds?.length))) ? <span className="ml-1 rounded-full bg-[#E43136] px-1.5 py-0.5 text-[9px] text-white">•</span> : null}</button>)}
+          {([['community', 'Centers'], ['my-rooms', 'My Rooms'], ['discover', 'Rooms'], ['room-dms', 'Messages'], ['requests', 'Requests']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => { setWorkspaceTab(id); setSelectedRoomId(null); }} className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold transition sm:px-3 sm:text-[11px] ${workspaceTab === id ? 'bg-white text-[#E43136] shadow-sm dark:bg-[#2A2024]' : 'text-[#70707A] hover:text-[#202027] dark:text-[#B9B9C2] dark:hover:text-white'}`}>{label}{id === 'requests' && (redBowlFriendships.some((item) => item.status === 'pending' && item.receiverId === currentUser.uid) || rooms.some((room) => room.pendingUserIds?.includes(currentUser.uid) || ((room.creatorId === currentUser.uid || room.adminIds?.includes(currentUser.uid) || room.coAdminIds?.includes(currentUser.uid)) && Boolean(room.pendingUserIds?.length)))) ? <span className="ml-1 rounded-full bg-[#E43136] px-1.5 py-0.5 text-[9px] text-white">•</span> : null}</button>)}
         </nav>
         <div className="relative order-2 shrink-0 md:order-none">
           <button type="button" onClick={() => setProfileMenuOpen((open) => !open)} aria-label="Open Red Bowl profile menu" aria-expanded={profileMenuOpen} className="rounded-full ring-2 ring-transparent transition hover:ring-[#E43136]/40"><UserAvatar photoURL={bowlUser.photoURL} name={bowlUser.displayName} size="sm" /></button>
-          {profileMenuOpen && <><button type="button" aria-label="Close profile menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setProfileMenuOpen(false)} /><section className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-2xl border border-[#E4E4EA] bg-white p-2 shadow-2xl dark:border-[#363640] dark:bg-[#19191F]"><div className="flex items-center gap-2.5 border-b border-[#EEEEF2] px-2 py-2.5 dark:border-[#303039]"><UserAvatar photoURL={bowlUser.photoURL} name={bowlUser.displayName} size="md" /><div className="min-w-0"><p className="truncate text-xs font-bold text-[#272730] dark:text-white">{bowlUser.displayName}</p><p className="truncate text-[10px] text-[#858590]">@{bowlUser.username}</p></div></div><button type="button" onClick={() => { setProfileName(bowlUser.displayName); setProfileUsername(bowlUser.username); setProfileAvatar(bowlUser.photoURL); setProfileMenuOpen(false); setShowProfileEditor(true); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#474751] hover:bg-[#FFF3F4] hover:text-[#E43136] dark:text-[#D1D1D8] dark:hover:bg-[#2A1C20]"><UserRound className="h-4 w-4" />Manage Red Bowl profile</button>{[[Settings, 'Settings', '/settings'], [Activity, 'Activities', `/profile/${currentUser.uid}?tab=activity`], [Shield, 'Privacy', '/settings'], [Crown, 'Become a member', '/membership']].map(([Icon, label, path]: any) => <button key={label} type="button" onClick={() => { setProfileMenuOpen(false); navigate(path); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#474751] hover:bg-[#FFF3F4] hover:text-[#E43136] dark:text-[#D1D1D8] dark:hover:bg-[#2A1C20]"><Icon className="h-4 w-4" />{label}</button>)}<button type="button" onClick={() => { setRoomSoundsEnabled((enabled) => { localStorage.setItem('redball:sounds-muted', String(enabled)); return !enabled; }); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#474751] hover:bg-[#FFF3F4] dark:text-[#D1D1D8] dark:hover:bg-[#2A1C20]">{roomSoundsEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}{roomSoundsEnabled ? 'Mute room sounds' : 'Enable room sounds'}</button></section></>}
+          {profileMenuOpen && <><button type="button" aria-label="Close profile menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setProfileMenuOpen(false)} /><section className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-2xl border border-[#E4E4EA] bg-white p-2 shadow-2xl dark:border-[#363640] dark:bg-[#19191F]"><div className="flex items-center gap-2.5 border-b border-[#EEEEF2] px-2 py-2.5 dark:border-[#303039]"><UserAvatar photoURL={bowlUser.photoURL} name={bowlUser.displayName} size="md" /><div className="min-w-0"><p className="truncate text-xs font-bold text-[#272730] dark:text-white">{bowlUser.displayName}</p><p className="truncate text-[10px] text-[#858590]">@{bowlUser.username}</p></div></div><button type="button" onClick={() => { setProfileName(bowlUser.displayName); setProfileUsername(bowlUser.username); setProfileAvatar(bowlUser.photoURL); setProfileMenuOpen(false); setShowProfileEditor(true); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#474751] hover:bg-[#FFF3F4] hover:text-[#E43136] dark:text-[#D1D1D8] dark:hover:bg-[#2A1C20]"><UserRound className="h-4 w-4" />Manage Red Bowl profile</button>{[[Settings, 'Settings', '/settings'], [Activity, 'Activities', `/profile/${currentUser.uid}?tab=activity`], [Shield, 'Privacy', '/settings'], [Crown, 'Become a member', '/membership']].map(([Icon, label, path]: any) => <button key={label} type="button" onClick={() => { setProfileMenuOpen(false); if (label === 'Become a member') navigate(path); else setShowProfileEditor(true); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#474751] hover:bg-[#FFF3F4] hover:text-[#E43136] dark:text-[#D1D1D8] dark:hover:bg-[#2A1C20]"><Icon className="h-4 w-4" />{label}</button>)}<button type="button" onClick={() => { setRoomSoundsEnabled((enabled) => { localStorage.setItem('redball:sounds-muted', String(enabled)); return !enabled; }); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#474751] hover:bg-[#FFF3F4] dark:text-[#D1D1D8] dark:hover:bg-[#2A1C20]">{roomSoundsEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}{roomSoundsEnabled ? 'Mute room sounds' : 'Enable room sounds'}</button></section></>}
         </div>
       </header>
-      {workspaceTab === 'room-dms' ? <GroupRoomDMsView currentUser={bowlUser} users={bowlUsers} rooms={rooms} friendships={friendships} acceptedFriends={acceptedFriends.map((friend) => usersById.get(friend.uid) || { ...friend, displayName: `Reader ${friend.uid.slice(-4)}`, username: `rb_${friend.uid.slice(0, 10).toLowerCase()}`, photoURL: '', coverURL: '', bio: '' })} updateFriendshipStatus={updateFriendshipStatus} sendFriendRequest={sendFriendRequest} blockUser={blockUser} removeFriendship={removeFriendship} addToast={addToast} /> : workspaceTab === 'community' ? <GroupRoomCommunityView currentUser={bowlUser} users={bowlUsers} rooms={rooms} addToast={addToast} /> : <div className="flex min-h-0 flex-1 overflow-hidden">
-      <aside className={`${selectedRoomId ? 'hidden lg:flex' : 'flex'} w-full lg:w-[31%] lg:min-w-[290px] lg:max-w-[380px] min-h-0 flex-col border-r border-[#DDDDE3] dark:border-[#2C2C35]`}>
+      {workspaceTab === 'room-dms' ? <GroupRoomDMsView currentUser={bowlUser} users={bowlUsers} rooms={rooms} friendships={redBowlFriendships} acceptedFriends={acceptedBowlFriends} updateFriendshipStatus={updateBowlFriendship} sendFriendRequest={sendBowlFriendRequest} blockUser={blockBowlUser} removeFriendship={removeBowlFriendship} addToast={addToast} /> : workspaceTab === 'community' ? <GroupRoomCommunityView currentUser={bowlUser} users={bowlUsers} rooms={rooms} addToast={addToast} /> : <div className="flex min-h-0 flex-1 overflow-hidden">
+      {workspaceTab !== 'my-rooms' && <aside className={`${selectedRoomId ? 'hidden lg:flex' : 'flex'} w-full lg:w-[31%] lg:min-w-[290px] lg:max-w-[380px] min-h-0 flex-col border-r border-[#DDDDE3] dark:border-[#2C2C35]`}>
         <div className="border-b border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#111116]">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#E43136]">{workspaceTab === 'discover' ? 'Discover' : workspaceTab === 'my-rooms' ? 'Your conversations' : workspaceTab === 'requests' ? 'Invitations & requests' : 'Red Ball'}</p>
-              <h2 className="mt-0.5 text-sm font-bold text-[#202020] dark:text-white">{workspaceTab === 'discover' ? 'Rooms' : workspaceTab === 'my-rooms' ? 'My Rooms' : workspaceTab === 'requests' ? 'Requests' : 'Reader lounge'}</h2>
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#E43136]">{workspaceTab === 'discover' ? 'Discover' : workspaceTab === 'requests' ? 'Invitations & requests' : 'Red Ball'}</p>
+              <h2 className="mt-0.5 text-sm font-bold text-[#202020] dark:text-white">{workspaceTab === 'discover' ? 'Rooms' : workspaceTab === 'requests' ? 'Requests' : 'Reader lounge'}</h2>
             </div>
-            {workspaceTab === 'my-rooms' && <button type="button" onClick={() => setShowCreateRoom(true)} aria-label="Create a room" title="Create a room" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#E43136] px-3 text-[11px] font-semibold text-white transition hover:bg-[#C8282D]"><Plus className="h-4 w-4" /><span>Create Room</span></button>}
           </div>
           <label className="mb-3 flex h-10 items-center gap-2 rounded-xl border border-[#DDDDE3] bg-white px-3 text-[#777782] shadow-sm focus-within:border-[#E43136] dark:border-[#33333D] dark:bg-[#111116]">
             <Search className="h-4 w-4 shrink-0" />
@@ -418,7 +477,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
           {filteredRooms.length === 0 ? (
             <div className="mx-3 mt-4 rounded-2xl border border-dashed border-[#DDDDE3] p-5 text-center dark:border-[#33333D]">
               <BookOpen className="mx-auto mb-2 h-8 w-8 text-[#E43136]" />
-              <p className="text-xs font-semibold text-[#202020] dark:text-white">{workspaceTab === 'my-rooms' ? 'You have not joined a room yet' : workspaceTab === 'requests' ? 'No pending room requests' : 'No rooms found'}</p>
+              <p className="text-xs font-semibold text-[#202020] dark:text-white">{workspaceTab === 'requests' ? 'No pending room requests' : 'No rooms found'}</p>
               <p className="mt-1 text-[11px] text-[#777782]">{workspaceTab === 'requests' ? 'Join requests you send or receive will appear here.' : 'Try another search, category, or create a room.'}</p>
             </div>
           ) : filteredRooms.map((room) => {
@@ -445,10 +504,21 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
             );
           })}
         </div>
-      </aside>
+      </aside>}
 
-      <section className={`${selectedRoomId ? 'flex' : 'hidden lg:flex'} min-w-0 flex-1 min-h-0 flex-col`}>
-        {activeRoom ? <>
+      <section className={`${workspaceTab === 'my-rooms' ? 'flex' : selectedRoomId ? 'flex' : 'hidden lg:flex'} min-w-0 flex-1 min-h-0 flex-col`}>
+      {workspaceTab === 'my-rooms' && <div className="min-h-0 flex-1 overflow-y-auto bg-[#FAFAFB] p-4 dark:bg-[#111116] sm:p-6 lg:p-8">
+          <div className="mx-auto max-w-6xl">
+            <div className="mb-6 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#E43136]">Your reading communities</p><h2 className="mt-1 text-2xl font-bold text-[#202027] dark:text-white">My Rooms</h2><p className="mt-1 text-xs text-[#777782]">Rooms you joined or manage, with the latest activity.</p></div><button type="button" onClick={() => setShowCreateRoom(true)} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#E43136] px-4 text-xs font-semibold text-white"><Plus className="h-4 w-4" />Create room</button></div>
+            <label className="mb-5 flex h-11 max-w-xl items-center gap-2 rounded-xl border border-[#DDDDE3] bg-white px-3 text-[#777782] shadow-sm focus-within:border-[#E43136] dark:border-[#33333D] dark:bg-[#19191F]"><Search className="h-4 w-4 shrink-0" /><input value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)} placeholder="Search your rooms" className="min-w-0 flex-1 bg-transparent text-xs outline-none" />{roomSearch && <button type="button" onClick={() => setRoomSearch('')} aria-label="Clear search"><X className="h-4 w-4" /></button>}</label>
+            {filteredRooms.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{filteredRooms.map((room) => <article key={room.id} className="overflow-hidden rounded-2xl border border-[#E7E7EC] bg-white shadow-sm dark:border-[#33333D] dark:bg-[#19191F]"><div className="flex items-start gap-3 p-4"><div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#E43136]/10 text-lg font-bold text-[#E43136]">{room.logoDataUrl ? <img src={room.logoDataUrl} alt="" className="h-full w-full object-cover" /> : room.name.slice(0, 2).toUpperCase()}</div><div className="min-w-0 flex-1"><div className="flex items-center gap-2"><h3 className="truncate text-sm font-bold text-[#25252E] dark:text-white">{room.name}</h3>{room.isOfficial && <span className="shrink-0 rounded-full bg-[#E43136]/10 px-2 py-0.5 text-[9px] font-bold text-[#E43136]">Official</span>}</div><p className="mt-1 line-clamp-2 min-h-8 text-[11px] leading-relaxed text-[#777782]">{room.topic || 'A Red Bowl reader community'}</p></div></div><div className="flex items-center justify-between gap-2 border-t border-[#F0F0F3] px-4 py-3 text-[10px] text-[#858590] dark:border-[#2C2C35]"><span className="truncate">{room.memberIds.length} readers · {room.lastMessage ? `${room.lastSenderId === currentUser.uid ? 'You' : usersById.get(room.lastSenderId)?.displayName || 'Reader'}: ${room.lastMessage}` : 'No messages yet'}</span><button type="button" onClick={() => { markRoomRead(room); setSelectedRoomId(room.id); }} className="shrink-0 rounded-lg bg-[#E43136] px-3 py-2 font-semibold text-white">Open</button></div></article>)}</div> : <div className="rounded-2xl border border-dashed border-[#DDDDE3] bg-white p-10 text-center dark:border-[#33333D] dark:bg-[#19191F]"><BookOpen className="mx-auto mb-3 h-9 w-9 text-[#E43136]" /><h3 className="text-sm font-semibold text-[#202027] dark:text-white">{roomSearch ? 'No rooms match your search' : 'No joined rooms yet'}</h3><p className="mt-1 text-xs text-[#777782]">{roomSearch ? 'Try another room name or topic.' : 'Explore rooms or create your first reading community.'}</p>{!roomSearch && <button type="button" onClick={() => { setWorkspaceTab('discover'); setRoomSearch(''); }} className="mt-4 rounded-xl border border-[#E43136]/30 px-4 py-2 text-xs font-semibold text-[#E43136]">Explore rooms</button>}</div>}
+          </div>
+        </div>}
+        {workspaceTab === 'requests' && <div className="min-h-0 flex-1 overflow-y-auto bg-[#FAFAFB] p-4 dark:bg-[#111116] sm:p-6"><div className="mx-auto max-w-4xl"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#E43136]">Red Bowl inbox</p><h2 className="mt-1 text-2xl font-bold text-[#202027] dark:text-white">Requests</h2><p className="mt-1 text-xs text-[#777782]">Friend requests and room join requests in one place.</p>
+          <section className="mt-6"><h3 className="mb-2 text-xs font-bold text-[#303039] dark:text-white">Friend requests</h3><div className="divide-y divide-[#F0F0F3] overflow-hidden rounded-2xl border border-[#E7E7EC] bg-white dark:divide-[#2C2C35] dark:border-[#33333D] dark:bg-[#19191F]">{redBowlFriendships.filter((item) => item.status === 'pending' && (item.receiverId === currentUser.uid || item.requesterId === currentUser.uid)).map((item) => { const inbound = item.receiverId === currentUser.uid; const person = usersById.get(inbound ? item.requesterId : item.receiverId); return <div key={item.id} className="flex items-center gap-3 p-3"><UserAvatar photoURL={person?.photoURL || ''} name={person?.displayName || 'Red Bowl reader'} size="md" /><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#303039] dark:text-white">{person?.displayName || 'Red Bowl reader'} <span className="font-normal text-[#858590]">@{person?.username || 'reader'}</span></p><p className="mt-0.5 text-[10px] text-[#858590]">{inbound ? 'Sent you a friend request' : 'Friend request sent · waiting for a reply'}</p></div>{inbound ? <><button type="button" onClick={() => void updateFriendshipStatus(item.id, 'accepted')} className="rounded-lg bg-[#E43136] px-3 py-2 text-[10px] font-semibold text-white">Accept</button><button type="button" onClick={() => void updateFriendshipStatus(item.id, 'rejected')} className="rounded-lg px-2 py-2 text-[10px] text-[#777782]">Decline</button></> : <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[9px] font-semibold text-amber-700 dark:text-amber-300">Pending</span>}</div>; })}{redBowlFriendships.filter((item) => item.status === 'pending' && (item.receiverId === currentUser.uid || item.requesterId === currentUser.uid)).length === 0 && <p className="p-4 text-xs text-[#858590]">No pending friend requests.</p>}</div></section>
+          <section className="mt-6"><h3 className="mb-2 text-xs font-bold text-[#303039] dark:text-white">Room requests</h3><div className="grid gap-3 sm:grid-cols-2">{rooms.filter((room) => room.pendingUserIds?.includes(currentUser.uid) || ((room.creatorId === currentUser.uid || room.adminIds?.includes(currentUser.uid) || room.coAdminIds?.includes(currentUser.uid) || room.moderatorIds?.includes(currentUser.uid)) && Boolean(room.pendingUserIds?.length))).map((room) => { const incoming = room.creatorId === currentUser.uid || room.adminIds?.includes(currentUser.uid) || room.coAdminIds?.includes(currentUser.uid) || room.moderatorIds?.includes(currentUser.uid); return <article key={room.id} className="flex items-center gap-3 rounded-2xl border border-[#E7E7EC] bg-white p-4 dark:border-[#33333D] dark:bg-[#19191F]"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E43136]/10 font-bold text-[#E43136]">{room.name.slice(0, 2).toUpperCase()}</div><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-[#303039] dark:text-white">{room.name}</p><p className="text-[10px] text-[#858590]">{incoming ? `${room.pendingUserIds?.length || 0} readers waiting for approval` : 'Your join request is pending'}</p></div>{incoming ? <button type="button" onClick={() => { setSelectedRoomId(room.id); setShowRoomSettings(true); }} className="rounded-lg bg-[#E43136] px-3 py-2 text-[10px] font-semibold text-white">Review</button> : <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-[9px] font-semibold text-amber-700 dark:text-amber-300">Pending</span>}</article>; })}{rooms.filter((room) => room.pendingUserIds?.includes(currentUser.uid) || ((room.creatorId === currentUser.uid || room.adminIds?.includes(currentUser.uid) || room.coAdminIds?.includes(currentUser.uid) || room.moderatorIds?.includes(currentUser.uid)) && Boolean(room.pendingUserIds?.length))).length === 0 && <p className="rounded-xl border border-dashed border-[#DDDDE3] p-4 text-xs text-[#858590] dark:border-[#363640]">No pending room requests.</p>}</div></section>
+        </div></div>}
+        {workspaceTab !== 'my-rooms' && workspaceTab !== 'requests' && (activeRoom ? <>
           <header className="h-14 shrink-0 px-3 sm:px-4 border-b border-[#DDDDE3] dark:border-[#2C2C35] flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
               <button type="button" onClick={() => setSelectedRoomId(null)} className="lg:hidden p-1 text-[#777782]" aria-label="Back to rooms"><ArrowLeft className="w-5 h-5" /></button>
@@ -506,12 +576,11 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
               </div>
               <div className="mt-7 flex flex-wrap justify-center gap-2">
                 <button type="button" onClick={() => roomSearchInputRef.current?.focus()} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#DDDDE3] px-4 text-xs font-semibold text-[#45454F] transition hover:border-[#E43136] hover:text-[#E43136] dark:border-[#393943] dark:text-white"><Search className="h-4 w-4" />Explore rooms</button>
-                {workspaceTab === 'my-rooms' && <button type="button" onClick={() => setShowCreateRoom(true)} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#E43136] px-4 text-xs font-semibold text-white transition hover:bg-[#C8282D]"><Plus className="h-4 w-4" />Create a room</button>}
               </div>
               <p className="mt-5 text-[10px] text-[#9696A0]">Public rooms are visible to signed-in readers. You need to join before you can post.</p>
             </div>
           </div>
-        </div>}
+        </div>)}
       </section>
       </div>}
       {showRoomMembers && activeRoom && <div className="absolute inset-0 z-[60] bg-black/35" onClick={() => setShowRoomMembers(false)}>
@@ -536,7 +605,8 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
       </div>}
       {showCreateRoom && workspaceTab === 'my-rooms' && <div className="absolute inset-0 z-[70] grid place-items-center overflow-y-auto bg-black/50 p-3" onClick={() => setShowCreateRoom(false)}><form onSubmit={handleCreate} role="dialog" aria-modal="true" aria-label="Create a room" className="my-auto w-full max-w-lg rounded-2xl border border-[#E4E4EA] bg-white p-4 shadow-2xl dark:border-[#363640] dark:bg-[#19191F]" onClick={(event) => event.stopPropagation()}><div className="mb-4 flex items-start gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E43136]/10 text-[#E43136]"><Plus className="h-5 w-5" /></div><div className="min-w-0 flex-1"><h2 className="text-base font-bold text-[#282831] dark:text-white">Create a Red Bowl room</h2><p className="mt-0.5 text-xs text-[#858590]">Set up a reading community. You can tune its settings and staff after creating it.</p></div><button type="button" onClick={() => setShowCreateRoom(false)} aria-label="Close" className="rounded-lg p-2 text-[#777782] hover:bg-[#F4F4F6] dark:hover:bg-[#292930]"><X className="h-4 w-4" /></button></div><label className="mb-3 block text-[11px] font-semibold text-[#555560] dark:text-[#D4D4DA]">Room name<input ref={roomNameInputRef} autoFocus value={roomName} onChange={(event) => setRoomName(event.target.value)} maxLength={60} placeholder="e.g. Fantasy readers" className="mt-1.5 h-10 w-full rounded-xl border border-[#DDDDE3] bg-transparent px-3 text-xs font-normal outline-none focus:border-[#E43136] dark:border-[#363640]" /></label><label className="mb-3 block text-[11px] font-semibold text-[#555560] dark:text-[#D4D4DA]">Description / topic<textarea value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={180} placeholder="What will readers talk about here?" className="mt-1.5 min-h-20 w-full resize-y rounded-xl border border-[#DDDDE3] bg-transparent px-3 py-2.5 text-xs font-normal outline-none focus:border-[#E43136] dark:border-[#363640]" /></label><label className="mb-4 block text-[11px] font-semibold text-[#555560] dark:text-[#D4D4DA]">Category<select value={category} onChange={(event) => setCategory(event.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-[#DDDDE3] bg-transparent px-3 text-xs font-normal dark:border-[#363640] dark:text-white">{[['general', 'General'], ['book-club', 'Book club'], ['new-releases', 'New releases'], ['fantasy-sci-fi', 'Fantasy & sci-fi'], ['graphic-novels', 'Graphic novels'], ['writers', 'Writers'], ['language', 'Language learning'], ['other', 'Other']].map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label><div className="flex justify-end gap-2 border-t border-[#EEEEF2] pt-3 dark:border-[#303039]"><button type="button" onClick={() => setShowCreateRoom(false)} className="rounded-xl border border-[#DDDDE3] px-4 py-2 text-xs font-semibold dark:border-[#363640]">Cancel</button><button disabled={creating || !roomName.trim()} className="inline-flex items-center gap-2 rounded-xl bg-[#E43136] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}Create room</button></div></form></div>}
       {selectedReaderProfile && <div className="absolute inset-0 z-[75] grid place-items-center bg-black/50 p-3" onClick={() => setSelectedReaderProfile(null)}><section role="dialog" aria-modal="true" aria-label="Red Bowl reader profile" className="w-full max-w-xs rounded-2xl bg-white p-5 text-center shadow-2xl dark:bg-[#19191F]" onClick={(event) => event.stopPropagation()}><div className="mb-3 flex justify-end"><button type="button" onClick={() => setSelectedReaderProfile(null)} aria-label="Close profile"><X className="h-4 w-4" /></button></div><div className="mx-auto mb-3 w-fit"><UserAvatar photoURL={selectedReaderProfile.photoURL} name={selectedReaderProfile.displayName} size="lg" /></div><h3 className="text-sm font-bold text-[#303039] dark:text-white">{selectedReaderProfile.displayName}</h3><p className="mt-1 text-xs text-[#858590]">@{selectedReaderProfile.username}</p><p className="mt-3 text-[10px] text-[#858590]">Red Bowl profile · separate from Redcover</p></section></div>}
-      {showProfileEditor && <div className="absolute inset-0 z-[80] grid place-items-center overflow-y-auto bg-black/50 p-3" onClick={() => setShowProfileEditor(false)}><form onSubmit={handleSaveBowlProfile} role="dialog" aria-modal="true" aria-label="Edit Red Bowl profile" className="my-auto w-full max-w-sm rounded-2xl border border-[#E4E4EA] bg-white p-4 shadow-2xl dark:border-[#363640] dark:bg-[#19191F]" onClick={(event) => event.stopPropagation()}><div className="mb-4 flex items-center justify-between"><div><h2 className="text-sm font-bold text-[#282831] dark:text-white">Red Bowl profile</h2><p className="mt-1 text-[10px] text-[#858590]">Separate name, handle and picture. Your Redcover profile stays private here.</p></div><button type="button" onClick={() => setShowProfileEditor(false)} aria-label="Close"><X className="h-4 w-4" /></button></div><div className="mb-4 flex items-center gap-3"><UserAvatar photoURL={profileAvatar} name={profileName} size="lg" /><label className="cursor-pointer rounded-lg border border-[#DDDDE3] px-3 py-2 text-[11px] font-semibold dark:border-[#363640]">Change picture<input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 250 * 1024) { addToast('Choose an image under 250 KB.', 'error'); return; } const reader = new FileReader(); reader.onload = () => setProfileAvatar(String(reader.result || '')); reader.readAsDataURL(file); }} /></label></div><label className="mb-3 block text-[11px] font-semibold">Display name<input value={profileName} onChange={(event) => setProfileName(event.target.value)} maxLength={36} className="mt-1.5 h-10 w-full rounded-xl border border-[#DDDDE3] bg-transparent px-3 text-xs font-normal dark:border-[#363640]" /></label><label className="mb-4 block text-[11px] font-semibold">Username<input value={profileUsername} onChange={(event) => setProfileUsername(event.target.value.replace(/^@/, ''))} maxLength={20} pattern="[A-Za-z0-9_.]{3,20}" className="mt-1.5 h-10 w-full rounded-xl border border-[#DDDDE3] bg-transparent px-3 text-xs font-normal dark:border-[#363640]" /><span className="mt-1 block text-[10px] font-normal text-[#858590]">3–20 letters, numbers, dots or underscores</span></label><button disabled={savingProfile || !profileName.trim() || !/^[A-Za-z0-9_.]{3,20}$/.test(profileUsername)} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#E43136] text-xs font-semibold text-white disabled:opacity-50">{savingProfile && <Loader2 className="h-4 w-4 animate-spin" />}Save profile</button></form></div>}
+      {profileCropFile && <ImageCropModal file={profileCropFile} kind="avatar" onCancel={() => setProfileCropFile(null)} onSave={handleCroppedBowlAvatar} />}
+      {showProfileEditor && <div className="absolute inset-0 z-[80] grid place-items-center overflow-y-auto bg-black/50 p-3" onClick={() => setShowProfileEditor(false)}><form onSubmit={handleSaveBowlProfile} role="dialog" aria-modal="true" aria-label="Edit Red Bowl profile and privacy" className="my-auto w-full max-w-lg rounded-2xl border border-[#E4E4EA] bg-white p-4 shadow-2xl dark:border-[#363640] dark:bg-[#19191F]" onClick={(event) => event.stopPropagation()}><div className="mb-4 flex items-center justify-between"><div><h2 className="text-sm font-bold text-[#282831] dark:text-white">Red Bowl identity & privacy</h2><p className="mt-1 text-[10px] text-[#858590]">This profile is separate from your Redcover identity.</p></div><button type="button" onClick={() => setShowProfileEditor(false)} aria-label="Close"><X className="h-4 w-4" /></button></div><div className="mb-4 flex items-center gap-3"><UserAvatar photoURL={profileAvatar} name={profileName} size="lg" /><label className="cursor-pointer rounded-lg border border-[#DDDDE3] px-3 py-2 text-[11px] font-semibold dark:border-[#363640]">Change picture<input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (!file.type.startsWith('image/')) { addToast('Choose an image file.', 'error'); return; } if (file.size > 10 * 1024 * 1024) { addToast('Choose an image under 10 MB to crop.' , 'error'); return; } setProfileCropFile(file); }} /></label></div><div className="grid gap-3 sm:grid-cols-2"><label className="block text-[11px] font-semibold">Display name<input value={profileName} onChange={(event) => setProfileName(event.target.value)} maxLength={36} className="mt-1.5 h-10 w-full rounded-xl border border-[#DDDDE3] bg-transparent px-3 text-xs font-normal dark:border-[#363640]" /></label><label className="block text-[11px] font-semibold">Username<input value={profileUsername} onChange={(event) => setProfileUsername(event.target.value.replace(/^@/, ''))} maxLength={20} pattern="(?=.{4,20}$)(?=.*[A-Za-z])[A-Za-z0-9]+([._][A-Za-z0-9]+)*" className="mt-1.5 h-10 w-full rounded-xl border border-[#DDDDE3] bg-transparent px-3 text-xs font-normal dark:border-[#363640]" /><span className="mt-1 block text-[10px] font-normal text-[#858590]">4–20 characters, with letters and optional numbers, dots, or underscores. Up to 3 changes per 14 days.</span></label><label className="block text-[11px] font-semibold sm:col-span-2">Bio<textarea value={profileBio} onChange={(event) => setProfileBio(event.target.value)} maxLength={500} placeholder="Tell readers about yourself" className="mt-1.5 min-h-20 w-full rounded-xl border border-[#DDDDE3] bg-transparent p-3 text-xs font-normal dark:border-[#363640]" /></label><label className="block text-[11px] font-semibold">Country<input value={profileCountry} onChange={(event) => setProfileCountry(event.target.value)} maxLength={64} placeholder="Country" className="mt-1.5 h-10 w-full rounded-xl border border-[#DDDDE3] bg-transparent px-3 text-xs font-normal dark:border-[#363640]" /></label><label className="block text-[11px] font-semibold">Gender<select value={profileGender} onChange={(event) => setProfileGender(event.target.value)} className="mt-1.5 h-10 w-full rounded-xl border border-[#DDDDE3] bg-white px-3 text-xs font-normal dark:border-[#363640] dark:bg-[#19191F]"><option>Prefer not to say</option><option>Woman</option><option>Man</option><option>Non-binary</option></select></label></div><div className="mt-4 space-y-2 rounded-xl border border-[#EEEEF2] p-3 dark:border-[#303039]"><p className="text-[10px] font-bold uppercase tracking-wide text-[#E43136]">Who can contact you?</p><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={allowBowlFriendRequests} onChange={(event) => setAllowBowlFriendRequests(event.target.checked)} />Anyone can send me a friend request</label><label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={allowBowlMessages} onChange={(event) => setAllowBowlMessages(event.target.checked)} />Anyone can message me; otherwise friends only</label></div><button disabled={savingProfile || !profileName.trim() || !/^(?=.{4,20}$)(?=.*[A-Za-z])[A-Za-z0-9]+(?:[._][A-Za-z0-9]+)*$/.test(profileUsername)} className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#E43136] text-xs font-semibold text-white disabled:opacity-50">{savingProfile && <Loader2 className="h-4 w-4 animate-spin" />}Save Red Bowl profile</button></form></div>}
       {showRoomSettings && activeRoom && <GroupRoomAdminModal room={activeRoom} currentUser={bowlUser} users={bowlUsers} isPlatformAdmin={isPlatformAdmin} onClose={() => setShowRoomSettings(false)} addToast={addToast} />}
     </div>
   );

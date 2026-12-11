@@ -1586,6 +1586,12 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    match /redBowlFriendships/{friendshipId} {
+      allow get, list: if isVerified()
+        && (resource.data.requesterId == request.auth.uid || resource.data.receiverId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
     // Public, book-focused group chat rooms. The original invitation-only Groups
     // model remains separate and keeps its existing membership rules.
     match /groupRooms/{roomId} {
@@ -1665,6 +1671,17 @@ service cloud.firestore {
       }
     }
 
+    // Red Bowl one-to-one DMs use their own thread collection and callable-only writes.
+    match /redBowlDMs/{threadId} {
+      allow get, list: if isVerified() && request.auth.uid in resource.data.participantIds;
+      allow create, update, delete: if false;
+      match /messages/{messageId} {
+        allow get, list: if isVerified()
+          && request.auth.uid in get(/databases/$(database)/documents/redBowlDMs/$(threadId)).data.participantIds;
+        allow create, update, delete: if false;
+      }
+    }
+
     match /groupRoomPosts/{postId} {
       allow get, list: if isVerified() && (
         resource.data.isPublic == true
@@ -1674,12 +1691,16 @@ service cloud.firestore {
 
       match /likes/{uid} {
         allow get, list: if isVerified() && request.auth.uid == uid
-          && isGroupRoomMember(get(/databases/$(database)/documents/groupRoomPosts/$(postId)).data.roomId);
+          && (get(/databases/$(database)/documents/groupRoomPosts/$(postId)).data.isPublic == true
+            || isGroupRoomMember(get(/databases/$(database)/documents/groupRoomPosts/$(postId)).data.roomId));
         allow create, update, delete: if false;
       }
 
       match /comments/{commentId} {
-        allow get, list: if isGroupRoomMember(get(/databases/$(database)/documents/groupRoomPosts/$(postId)).data.roomId);
+        allow get, list: if isVerified() && (
+          get(/databases/$(database)/documents/groupRoomPosts/$(postId)).data.isPublic == true
+          || isGroupRoomMember(get(/databases/$(database)/documents/groupRoomPosts/$(postId)).data.roomId)
+        );
         allow create, update, delete: if false;
       }
     }

@@ -1085,6 +1085,8 @@ async function getOrCreateRedBowlProfile(uid) {
     username: `rb_${uid.slice(0, 10).toLowerCase()}`,
     usernameLower: `rb_${uid.slice(0, 10).toLowerCase()}`,
     avatarDataUrl: '',
+    bio: '', country: '', gender: '', allowMessagesFromAnyone: true,
+    allowFriendRequestsFromAnyone: true, usernameChangeTimes: [],
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   };
@@ -1102,7 +1104,12 @@ exports.saveRedBowlProfile = onCall({ region: 'us-central1' }, async (request) =
   const username = String(request.data?.username || '').trim().replace(/^@/, '');
   const usernameLower = username.toLowerCase();
   const avatarDataUrl = String(request.data?.avatarDataUrl || '');
-  if (!displayName || !/^[A-Za-z0-9_.]{3,20}$/.test(username)) fail('invalid-argument', 'Choose a display name and a username with 3–20 letters, numbers, dots, or underscores.');
+  const bio = safeText(request.data?.bio, 500);
+  const country = safeText(request.data?.country, 64);
+  const gender = ['Woman', 'Man', 'Non-binary', 'Prefer not to say', ''].includes(request.data?.gender) ? request.data.gender : '';
+  const allowMessagesFromAnyone = request.data?.allowMessagesFromAnyone !== false;
+  const allowFriendRequestsFromAnyone = request.data?.allowFriendRequestsFromAnyone !== false;
+  if (!displayName || !/^(?=.{4,20}$)(?=.*[A-Za-z])[A-Za-z0-9]+(?:[._][A-Za-z0-9]+)*$/.test(username)) fail('invalid-argument', 'Choose a 4–20 character username with letters and optional numbers, dots, or underscores.');
   if (avatarDataUrl && (avatarDataUrl.length > 360000 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatarDataUrl))) fail('invalid-argument', 'Choose a PNG, JPG, or WebP avatar under 250 KB.');
   const profileRef = db.collection('redBowlProfiles').doc(uid);
   const usernameRef = db.collection('redBowlUsernames').doc(usernameLower);
@@ -1110,15 +1117,19 @@ exports.saveRedBowlProfile = onCall({ region: 'us-central1' }, async (request) =
     const [profileSnap, usernameSnap] = await Promise.all([tx.get(profileRef), tx.get(usernameRef)]);
     if (usernameSnap.exists && usernameSnap.get('uid') !== uid) fail('already-exists', 'That Red Bowl username is already taken.');
     const oldUsername = profileSnap.exists ? String(profileSnap.get('usernameLower') || '') : '';
+    const previous = profileSnap.exists ? profileSnap.data() : {};
+    const recentChanges = (Array.isArray(previous.usernameChangeTimes) ? previous.usernameChangeTimes : []).map(Number).filter((time) => Number.isFinite(time) && time > Date.now() - 14 * 24 * 60 * 60 * 1000);
+    if (oldUsername && oldUsername !== usernameLower && recentChanges.length >= 3) fail('resource-exhausted', 'Username changes are limited to three in each 14-day period.');
+    const nextChangeTimes = oldUsername && oldUsername !== usernameLower ? [...recentChanges, Date.now()] : recentChanges;
     if (oldUsername && oldUsername !== usernameLower) {
       const oldRef = db.collection('redBowlUsernames').doc(oldUsername);
       const oldSnap = await tx.get(oldRef);
       if (oldSnap.exists && oldSnap.get('uid') === uid) tx.delete(oldRef);
     }
     tx.set(usernameRef, { uid, usernameLower, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-    tx.set(profileRef, { uid, displayName, username, usernameLower, avatarDataUrl, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(profileRef, { uid, displayName, username, usernameLower, avatarDataUrl, bio, country, gender, allowMessagesFromAnyone, allowFriendRequestsFromAnyone, usernameChangeTimes: nextChangeTimes, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
-  return { ok: true, uid, displayName, username, avatarDataUrl: avatarDataUrl || '' };
+  return { ok: true, uid, displayName, username, avatarDataUrl: avatarDataUrl || '', bio, country, gender, allowMessagesFromAnyone, allowFriendRequestsFromAnyone };
 });
 
 exports.getRedBowlProfiles = onCall({ region: 'us-central1' }, async (request) => {
@@ -1133,9 +1144,167 @@ exports.getRedBowlProfiles = onCall({ region: 'us-central1' }, async (request) =
     const profile = snap.exists ? snap.data() : {};
     return { uid, displayName: safeText(profile.displayName || `Reader ${uid.slice(-4)}`, 36),
       username: safeText(profile.username || `rb_${uid.slice(0, 10).toLowerCase()}`, 20),
-      avatarDataUrl: safeText(profile.avatarDataUrl || '', 360000) };
+      avatarDataUrl: safeText(profile.avatarDataUrl || '', 360000), bio: safeText(profile.bio || '', 500),
+      country: safeText(profile.country || '', 64), gender: safeText(profile.gender || '', 32),
+      allowMessagesFromAnyone: profile.allowMessagesFromAnyone !== false,
+      allowFriendRequestsFromAnyone: profile.allowFriendRequestsFromAnyone !== false };
   });
   return { profiles };
+});
+
+exports.openRedBowlDM = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before starting a Red Bowl message.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const otherUid = safeId(request.data?.otherUid);
+  if (!otherUid || uid === otherUid) fail('invalid-argument', 'Choose another reader.');
+  await assertGroupRoomAccount(otherUid);
+  const [ownProfile, peerProfile] = await Promise.all([
+    getOrCreateRedBowlProfile(uid), getOrCreateRedBowlProfile(otherUid),
+  ]);
+  const friendshipIds = [safeId(`${uid}_${otherUid}`), safeId(`${otherUid}_${uid}`)];
+  const friendshipSnaps = await Promise.all(friendshipIds.map((id) => db.collection('redBowlFriendships').doc(id).get()));
+  const acceptedFriend = friendshipSnaps.some((snap) => snap.exists && snap.get('status') === 'accepted');
+  const blocked = friendshipSnaps.some((snap) => snap.exists && snap.get('status') === 'blocked');
+  if (blocked) fail('permission-denied', 'This reader is unavailable for messages.');
+  if (peerProfile.allowMessagesFromAnyone === false && !acceptedFriend) {
+    fail('failed-precondition', 'This reader allows messages from friends only. Send a friend request first.');
+  }
+  const participantIds = [uid, otherUid].sort();
+  const id = crypto.createHash('sha256').update(`red-bowl:${participantIds.join(':')}`).digest('hex');
+  const ref = db.collection('redBowlDMs').doc(id);
+  await db.runTransaction(async (tx) => {
+    const existing = await tx.get(ref);
+    if (existing.exists) {
+      if (JSON.stringify(existing.get('participantIds')) !== JSON.stringify(participantIds)) fail('permission-denied', 'This conversation could not be verified.');
+      return;
+    }
+    tx.create(ref, {
+      id, participantIds, lastMessage: '', lastSenderId: '',
+      createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { id };
+});
+
+exports.sendRedBowlFriendRequest = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before sending a Red Bowl friend request.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const targetUid = safeId(request.data?.targetUid);
+  if (!targetUid || targetUid === uid) fail('invalid-argument', 'Choose another Red Bowl reader.');
+  await assertGroupRoomAccount(targetUid);
+  const [sender, recipient] = await Promise.all([getOrCreateRedBowlProfile(uid), getOrCreateRedBowlProfile(targetUid)]);
+  if (recipient.allowFriendRequestsFromAnyone === false) fail('failed-precondition', 'This reader is not accepting friend requests.');
+  const id = safeId(`${uid}_${targetUid}`);
+  const reverseId = safeId(`${targetUid}_${uid}`);
+  const ref = db.collection('redBowlFriendships').doc(id);
+  const reverseRef = db.collection('redBowlFriendships').doc(reverseId);
+  const [ownSnap, reverseSnap] = await Promise.all([ref.get(), reverseRef.get()]);
+  const previous = ownSnap.exists ? ownSnap : reverseSnap;
+  if (previous.exists) {
+    if (previous.get('status') === 'accepted') fail('already-exists', 'You are already Red Bowl friends.');
+    if (previous.get('status') === 'blocked') fail('permission-denied', 'This connection is blocked.');
+    if (previous.get('status') === 'pending') fail('already-exists', previous.get('requesterId') === uid ? 'Your request is already pending.' : 'This reader has already requested you.');
+  }
+  await ref.set({ id, requesterId: uid, receiverId: targetUid, requesterName: safeText(sender.displayName, 36), receiverName: safeText(recipient.displayName, 36), status: 'pending', createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+  return { id, status: 'pending' };
+});
+
+exports.manageRedBowlFriendship = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in to manage Red Bowl connections.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const action = safeId(request.data?.action);
+  const targetUid = safeId(request.data?.targetUid);
+  const id = safeId(request.data?.friendshipId || (action === 'block' && targetUid ? `${uid}_${targetUid}` : ''));
+  if (!id || !['accept', 'reject', 'cancel', 'block', 'unblock', 'remove'].includes(action)) fail('invalid-argument', 'Invalid Red Bowl connection action.');
+  if (action === 'block' && targetUid) await assertGroupRoomAccount(targetUid);
+  const blockProfiles = action === 'block' && targetUid
+    ? await Promise.all([getOrCreateRedBowlProfile(uid), getOrCreateRedBowlProfile(targetUid)])
+    : null;
+  const ref = db.collection('redBowlFriendships').doc(id);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists && action === 'block' && targetUid && targetUid !== uid) {
+      const [own, peer] = blockProfiles;
+      tx.create(ref, { id, requesterId: uid, receiverId: targetUid, requesterName: safeText(own.displayName, 36), receiverName: safeText(peer.displayName, 36), blockerId: uid, status: 'blocked', createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      return;
+    }
+    if (!snap.exists) fail('not-found', 'Red Bowl connection not found.');
+    const data = snap.data();
+    if (![data.requesterId, data.receiverId].includes(uid)) fail('permission-denied', 'This connection does not belong to you.');
+    if (action === 'accept' || action === 'reject') {
+      if (uid !== data.receiverId || data.status !== 'pending') fail('permission-denied', 'Only the recipient can respond to a pending request.');
+      tx.update(ref, { status: action === 'accept' ? 'accepted' : 'rejected', updatedAt: FieldValue.serverTimestamp() });
+    } else if (action === 'cancel') {
+      if (uid !== data.requesterId || data.status !== 'pending') fail('permission-denied', 'Only the sender can cancel a pending request.');
+      tx.delete(ref);
+    } else if (action === 'block') {
+      tx.set(ref, { ...data, blockerId: uid, status: 'blocked', updatedAt: FieldValue.serverTimestamp() });
+    } else if (action === 'unblock') {
+      if (data.status !== 'blocked' || data.blockerId !== uid) fail('permission-denied', 'Only the person who blocked this reader can unblock them.');
+      tx.delete(ref);
+    } else {
+      if (data.status === 'blocked') fail('failed-precondition', 'Unblock this reader first.');
+      tx.delete(ref);
+    }
+  });
+  return { ok: true };
+});
+
+exports.sendRedBowlDM = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before sending a Red Bowl message.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const threadId = safeId(request.data?.threadId);
+  const text = safeText(request.data?.text, 3000);
+  if (!threadId || !text) fail('invalid-argument', 'Write a message first.');
+  const ownProfile = await getOrCreateRedBowlProfile(uid);
+  const threadRef = db.collection('redBowlDMs').doc(threadId);
+  const messageRef = threadRef.collection('messages').doc();
+  await db.runTransaction(async (tx) => {
+    const threadSnap = await tx.get(threadRef);
+    const participants = threadSnap.exists ? threadSnap.get('participantIds') || [] : [];
+    if (!threadSnap.exists || !participants.includes(uid) || participants.length !== 2) fail('permission-denied', 'You are not part of this conversation.');
+    const otherUid = participants.find((id) => id !== uid);
+    const peerProfileRef = db.collection('redBowlProfiles').doc(otherUid);
+    const peerProfileSnap = await tx.get(peerProfileRef);
+    const friendshipRefs = [safeId(`${uid}_${otherUid}`), safeId(`${otherUid}_${uid}`)].map((id) => db.collection('redBowlFriendships').doc(id));
+    const friendshipSnaps = await Promise.all(friendshipRefs.map((ref) => tx.get(ref)));
+    const acceptedFriend = friendshipSnaps.some((snap) => snap.exists && snap.get('status') === 'accepted');
+    const blocked = friendshipSnaps.some((snap) => snap.exists && snap.get('status') === 'blocked');
+    if (blocked || (peerProfileSnap.exists && peerProfileSnap.get('allowMessagesFromAnyone') === false && !acceptedFriend)) fail('failed-precondition', 'This reader now allows messages from friends only.');
+    tx.create(messageRef, {
+      id: messageRef.id, threadId, senderId: uid,
+      senderName: safeText(ownProfile.displayName || `Reader ${uid.slice(-4)}`, 36),
+      senderAvatar: safeText(ownProfile.avatarDataUrl || '', 360000), text,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    tx.update(threadRef, { lastMessage: text.slice(0, 180), lastSenderId: uid, updatedAt: FieldValue.serverTimestamp() });
+  });
+  return { ok: true, id: messageRef.id };
+});
+
+exports.previewRedBowlRoomLink = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in to preview a room link.');
+  await assertGroupRoomAccount(request.auth.uid);
+  const raw = String(request.data?.roomLink || '').trim();
+  if (!raw || raw.length > 2048) fail('invalid-argument', 'Paste a Red Bowl room link.');
+  let roomId = '';
+  try {
+    const url = new URL(raw.startsWith('/') ? `https://redcover.app${raw}` : raw);
+    if (!['redcover.app', 'www.redcover.app', 'redbowl.redcover.app'].includes(url.hostname.toLowerCase())) fail('invalid-argument', 'Paste a Red Bowl room link from Redcover.');
+    roomId = safeId(url.searchParams.get('roomId') || url.pathname.match(/^\/rooms\/([^/]+)/)?.[1] || '');
+  } catch (error) {
+    if (error?.code) throw error;
+    roomId = safeId(raw);
+  }
+  if (!roomId) fail('invalid-argument', 'The pasted link does not contain a Red Bowl room ID.');
+  const snap = await db.collection('groupRooms').doc(roomId).get();
+  if (!snap.exists || snap.get('isPublic') !== true || snap.get('isArchived') === true) fail('not-found', 'This public room could not be found.');
+  const data = snap.data();
+  return { id: roomId, name: safeText(data.name || 'Reading room', 60), description: safeText(data.topic || '', 180), logoDataUrl: safeText(data.logoDataUrl || '', 300000), memberCount: Array.isArray(data.memberIds) ? data.memberIds.length : 0, category: safeText(data.category || 'general', 40), joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open', inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(roomId)}` };
 });
 
 // Idempotent: creates the curated Redcover rooms once and never overwrites an
@@ -1540,23 +1709,51 @@ exports.createGroupRoomPost = onCall({ region: 'us-central1' }, async (request) 
   const uid = request.auth.uid;
   await assertGroupRoomAccount(uid);
   const roomId = safeId(request.data?.roomId);
+  const promotionRoomId = safeId(request.data?.promotionRoomId || '');
   const text = String(request.data?.text || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, 15000);
   if (text.split(/\s+/).filter(Boolean).length > 2000) fail('invalid-argument', 'A post can contain up to 2,000 words.');
   const imageUrl = String(request.data?.imageUrl || '');
   if (imageUrl && (imageUrl.length > 360000 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(imageUrl))) fail('invalid-argument', 'Use a PNG, JPG, or WebP image under 250 KB.');
-  if (!roomId || !text) fail('invalid-argument', 'Choose a room and write a post.');
-  const roomSnap = await db.collection('groupRooms').doc(roomId).get();
-  if (!roomSnap.exists || roomSnap.get('isArchived') === true || !(roomSnap.get('memberIds') || []).includes(uid)
-    || (roomSnap.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'Join an active room before posting.');
+  if ((!roomId && !promotionRoomId && !imageUrl) || (!text && !promotionRoomId && !imageUrl)) fail('invalid-argument', 'Add post text, a photo, or a public room promotion.');
+  let roomSnap = null;
+  if (roomId) {
+    roomSnap = await db.collection('groupRooms').doc(roomId).get();
+    if (!roomSnap.exists || roomSnap.get('isArchived') === true || !(roomSnap.get('memberIds') || []).includes(uid)
+      || (roomSnap.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'Join an active room before posting there.');
+  }
   const bowlProfile = await getOrCreateRedBowlProfile(uid);
+  let promotionRoom = null;
+  if (promotionRoomId) {
+    const promotionSnap = await db.collection('groupRooms').doc(promotionRoomId).get();
+    if (!promotionSnap.exists || promotionSnap.get('isPublic') !== true || promotionSnap.get('isArchived') === true) fail('not-found', 'The promoted room must be an active public Red Bowl room.');
+    const promoted = promotionSnap.data();
+    promotionRoom = {
+      id: promotionRoomId,
+      name: safeText(promoted.name || 'Reading room', 60),
+      description: safeText(promoted.topic || '', 180),
+      logoDataUrl: safeText(promoted.logoDataUrl || '', 300000),
+      memberCount: Array.isArray(promoted.memberIds) ? promoted.memberIds.length : 0,
+      category: safeText(promoted.category || 'general', 40),
+      joinPolicy: promoted.joinPolicy === 'approval' ? 'approval' : 'open',
+      inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(promotionRoomId)}`,
+    };
+  }
   const ref = db.collection('groupRoomPosts').doc();
-  await ref.create({
-    id: ref.id, roomId, roomName: safeText(roomSnap.get('name') || 'Room', 60),
-    isPublic: roomSnap.get('isPublic') === true, authorId: uid,
+  const rateRef = db.collection('redBowlCenterPostRateLimits').doc(uid);
+  await db.runTransaction(async (tx) => {
+    const rateSnap = await tx.get(rateRef);
+    const nowMs = Date.now();
+    const recent = (Array.isArray(rateSnap.get('timestamps')) ? rateSnap.get('timestamps') : []).filter((time) => Number(time) > nowMs - 60_000);
+    if (recent.length >= 5) fail('resource-exhausted', 'You have shared several posts recently. Wait a minute and try again.');
+    tx.create(ref, {
+    id: ref.id, roomId: roomId || '', roomName: roomSnap ? safeText(roomSnap.get('name') || 'Room', 60) : 'Red Bowl Centers',
+    isPublic: true, authorId: uid,
     authorName: safeText(bowlProfile.displayName || `Reader ${uid.slice(-4)}`, 36),
     authorAvatar: safeText(bowlProfile.avatarDataUrl || '', 360000),
-    text, ...(imageUrl ? { imageUrl } : {}), likesCount: 0, commentsCount: 0, isDeleted: false,
+    text, ...(imageUrl ? { imageUrl } : {}), ...(promotionRoom ? { promotionRoom } : {}), likesCount: 0, commentsCount: 0, isDeleted: false,
     createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+    });
+    tx.set(rateRef, { timestamps: [...recent, nowMs], updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
   return { id: ref.id };
 });
@@ -1621,8 +1818,11 @@ exports.toggleGroupRoomPostLike = onCall({ region: 'us-central1' }, async (reque
   return db.runTransaction(async (tx) => {
     const postSnap = await tx.get(postRef);
     if (!postSnap.exists || postSnap.get('isDeleted') === true) fail('not-found', 'This post is no longer available.');
-    const roomSnap = await tx.get(db.collection('groupRooms').doc(postSnap.get('roomId')));
-    if (!roomSnap.exists || !(roomSnap.get('memberIds') || []).includes(uid) || (roomSnap.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'Join the room to react to posts.');
+    const roomId = safeId(postSnap.get('roomId') || '');
+    if (roomId) {
+      const roomSnap = await tx.get(db.collection('groupRooms').doc(roomId));
+      if (!roomSnap.exists || postSnap.get('isPublic') !== true || (roomSnap.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'This room post is unavailable to your account.');
+    } else if (postSnap.get('isPublic') !== true) fail('permission-denied', 'This post is private.');
     const existing = await tx.get(likeRef);
     if (existing.exists) {
       tx.delete(likeRef);
@@ -1645,19 +1845,21 @@ exports.addGroupRoomPostComment = onCall({ region: 'us-central1' }, async (reque
   const postRef = db.collection('groupRoomPosts').doc(postId);
   const postSnap = await postRef.get();
   if (!postSnap.exists || postSnap.get('isDeleted') === true) fail('not-found', 'This post is no longer available.');
-  const roomSnap = await db.collection('groupRooms').doc(postSnap.get('roomId')).get();
-  if (!roomSnap.exists || !(roomSnap.get('memberIds') || []).includes(uid) || (roomSnap.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'Join the room to comment.');
-  const user = await auth.getUser(uid);
-  const profile = await db.collection('users').doc(uid).get();
+  const postRoomId = safeId(postSnap.get('roomId') || '');
+  if (postRoomId) {
+    const roomSnap = await db.collection('groupRooms').doc(postRoomId).get();
+    if (!roomSnap.exists || postSnap.get('isPublic') !== true || (roomSnap.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'This room post is unavailable to your account.');
+  } else if (postSnap.get('isPublic') !== true) fail('permission-denied', 'This post is private.');
+  const bowlProfile = await getOrCreateRedBowlProfile(uid);
   const commentRef = postRef.collection('comments').doc();
   await db.runTransaction(async (tx) => {
     const [latestPost, latestRoom] = await Promise.all([
       tx.get(postRef),
-      tx.get(db.collection('groupRooms').doc(postSnap.get('roomId'))),
+      ...(postRoomId ? [tx.get(db.collection('groupRooms').doc(postRoomId))] : []),
     ]);
     if (!latestPost.exists || latestPost.get('isDeleted') === true) fail('not-found', 'This post is no longer available.');
-    if (!latestRoom.exists || !(latestRoom.get('memberIds') || []).includes(uid) || (latestRoom.get('bannedUserIds') || []).includes(uid)) fail('permission-denied', 'Join the room to comment.');
-    tx.create(commentRef, { id: commentRef.id, postId, authorId: uid, authorName: safeText(profile.get('displayName') || user.displayName || 'Reader', 100), authorAvatar: safeText(profile.get('photoURL') || user.photoURL || '', 5000), text, createdAt: FieldValue.serverTimestamp() });
+    if (postRoomId && (!latestRoom?.exists || latestPost.get('isPublic') !== true || (latestRoom.get('bannedUserIds') || []).includes(uid))) fail('permission-denied', 'This room post is unavailable to your account.');
+    tx.create(commentRef, { id: commentRef.id, postId, authorId: uid, authorName: safeText(bowlProfile.displayName || `Reader ${uid.slice(-4)}`, 36), authorAvatar: safeText(bowlProfile.avatarDataUrl || '', 360000), text, createdAt: FieldValue.serverTimestamp() });
     tx.update(postRef, { commentsCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
   });
   return { id: commentRef.id };

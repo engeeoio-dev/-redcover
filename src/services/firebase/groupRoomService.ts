@@ -38,6 +38,7 @@ export interface GroupRoom {
   lastMessageAt?: string;
   createdAt: string;
   updatedAt: string;
+  kind?: 'room' | 'direct';
 }
 
 export interface GroupRoomMessage {
@@ -63,6 +64,7 @@ export interface GroupRoomDM {
   lastSenderId: string;
   createdAt: string;
   updatedAt: string;
+  kind?: 'room' | 'direct';
 }
 
 export interface GroupRoomDMMessage {
@@ -86,6 +88,16 @@ export interface GroupRoomPost {
   text: string;
   imageUrl?: string;
   inviteUrl?: string;
+  promotionRoom?: {
+    id: string;
+    name: string;
+    description: string;
+    logoDataUrl: string;
+    memberCount: number;
+    category: string;
+    joinPolicy: 'open' | 'approval';
+    inviteUrl: string;
+  };
   likesCount: number;
   commentsCount: number;
   isDeleted: boolean;
@@ -183,14 +195,46 @@ export async function sendGroupRoomDM(threadId: string, text: string): Promise<v
   await send({ threadId, text: text.trim().slice(0, 3000) });
 }
 
+export async function openRedBowlDM(otherUid: string): Promise<string> {
+  const open = httpsCallable<{ otherUid: string }, { id: string }>(functions, 'openRedBowlDM');
+  const result = await open({ otherUid });
+  return result.data.id;
+}
+
+export async function sendRedBowlDM(threadId: string, text: string): Promise<void> {
+  const send = httpsCallable(functions, 'sendRedBowlDM');
+  await send({ threadId, text: text.trim().slice(0, 3000) });
+}
+
+export async function sendRedBowlFriendRequest(targetUid: string): Promise<string> {
+  const send = httpsCallable<{ targetUid: string }, { id: string }>(functions, 'sendRedBowlFriendRequest');
+  const result = await send({ targetUid });
+  return result.data.id;
+}
+
+export async function manageRedBowlFriendship(friendshipId: string, action: 'accept' | 'reject' | 'cancel' | 'block' | 'unblock' | 'remove'): Promise<void> {
+  const manage = httpsCallable(functions, 'manageRedBowlFriendship');
+  await manage({ friendshipId, action });
+}
+
+export async function blockRedBowlUser(targetUid: string): Promise<void> {
+  const manage = httpsCallable(functions, 'manageRedBowlFriendship');
+  await manage({ targetUid, action: 'block' });
+}
+
 export interface RedBowlProfile {
   uid: string;
   displayName: string;
   username: string;
   avatarDataUrl: string;
+  bio?: string;
+  country?: string;
+  gender?: string;
+  allowMessagesFromAnyone?: boolean;
+  allowFriendRequestsFromAnyone?: boolean;
 }
 
-export async function saveRedBowlProfile(profile: Pick<RedBowlProfile, 'displayName' | 'username' | 'avatarDataUrl'>): Promise<void> {
+export async function saveRedBowlProfile(profile: Pick<RedBowlProfile, 'displayName' | 'username' | 'avatarDataUrl'> & Partial<Pick<RedBowlProfile, 'bio' | 'country' | 'gender' | 'allowMessagesFromAnyone' | 'allowFriendRequestsFromAnyone'>>): Promise<void> {
   const save = httpsCallable(functions, 'saveRedBowlProfile');
   await save(profile);
 }
@@ -201,9 +245,17 @@ export async function getRedBowlProfiles(uids: string[]): Promise<RedBowlProfile
   return result.data.profiles || [];
 }
 
-export async function createGroupRoomPost(roomId: string, text: string, options: { imageUrl?: string; inviteUrl?: string } = {}): Promise<void> {
+export type RedBowlRoomPreview = NonNullable<GroupRoomPost['promotionRoom']>;
+
+export async function previewRedBowlRoomLink(roomLink: string): Promise<RedBowlRoomPreview> {
+  const preview = httpsCallable<{ roomLink: string }, RedBowlRoomPreview>(functions, 'previewRedBowlRoomLink');
+  const result = await preview({ roomLink: roomLink.trim().slice(0, 2048) });
+  return result.data;
+}
+
+export async function createGroupRoomPost(roomId: string | null, text: string, options: { imageUrl?: string; promotionRoomId?: string } = {}): Promise<void> {
   const create = httpsCallable(functions, 'createGroupRoomPost');
-  await create({ roomId, text: text.trim().slice(0, 15000), ...options });
+  await create({ roomId: roomId || '', text: text.trim().slice(0, 15000), ...options });
 }
 
 export async function manageGroupRoomPost(postId: string, action: 'edit' | 'delete', text?: string): Promise<void> {

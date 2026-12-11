@@ -5,7 +5,7 @@ import { db } from '../../services/firebase/firebaseConfig';
 import { toIsoString } from '../../services/firebase/storageService';
 import { Friendship, UserProfile } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
-import { GroupRoom, GroupRoomDM, GroupRoomDMMessage, openGroupRoomDM, sendGroupRoomDM } from '../../services/firebase/groupRoomService';
+import { GroupRoom, GroupRoomDM, GroupRoomDMMessage, openGroupRoomDM, sendGroupRoomDM, openRedBowlDM, sendRedBowlDM } from '../../services/firebase/groupRoomService';
 
 interface Props {
   currentUser: UserProfile;
@@ -33,7 +33,8 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [section, setSection] = useState<'conversations' | 'requests' | 'friends' | 'blocked'>('conversations');
+  const [profileUser, setProfileUser] = useState<UserProfile | null>(null);
+  const [section, setSection] = useState<'conversations' | 'people' | 'requests' | 'friends' | 'blocked'>('conversations');
   const userMap = useMemo(() => new Map(users.map((user) => [user.uid, user])), [users]);
   const thread = threads.find((item) => item.id === selectedId) || null;
   const peerId = thread?.participantIds.find((uid) => uid !== currentUser.uid) || '';
@@ -44,9 +45,16 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
     const snapshotsByRoom = new Map<string, GroupRoomDM[]>();
     const waitingFor = new Set(memberRooms.map((room) => room.id));
     let active = true;
-    setLoading(memberRooms.length > 0);
+    setLoading(true);
     setThreads([]);
-    if (!memberRooms.length) return () => { active = false; };
+    const directThreads: GroupRoomDM[] = [];
+    const publish = () => {
+      if (!active) return;
+      const all = [...[...snapshotsByRoom.values()].flat(), ...directThreads];
+      all.sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime());
+      setThreads(all);
+      setLoading(waitingFor.size > 0);
+    };
     const unsubscribers = memberRooms.map((room) => onSnapshot(
       query(collection(db, 'groupRoomDMs'), where('roomId', '==', room.id), where('participantIds', 'array-contains', currentUser.uid)),
       (snap) => {
@@ -58,21 +66,26 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
         } satisfies GroupRoomDM));
         snapshotsByRoom.set(room.id, next);
         waitingFor.delete(room.id);
-        if (!active) return;
-        const all = [...snapshotsByRoom.values()].flat();
-        all.sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime());
-        setThreads(all);
-        setLoading(waitingFor.size > 0);
+        publish();
       },
       (error) => {
         console.warn('Room DM list subscription failed:', error);
         waitingFor.delete(room.id);
         if (active) {
-          setLoading(waitingFor.size > 0);
-          addToast('Could not load room DMs. Check Firestore rules deployment.', 'error');
+          publish();
+          addToast('Could not load some conversations. Please refresh and retry.', 'error');
         }
       },
     ));
+    unsubscribers.push(onSnapshot(query(collection(db, 'redBowlDMs'), where('participantIds', 'array-contains', currentUser.uid)), (snap) => {
+      directThreads.splice(0, directThreads.length, ...snap.docs.map((item) => ({
+        id: item.id, roomId: '', roomName: 'Direct message', kind: 'direct' as const,
+        participantIds: Array.isArray(item.data().participantIds) ? item.data().participantIds : [],
+        lastMessage: String(item.data().lastMessage || ''), lastSenderId: String(item.data().lastSenderId || ''),
+        createdAt: toIsoString(item.data().createdAt), updatedAt: toIsoString(item.data().updatedAt),
+      })));
+      publish();
+    }, (error) => { console.warn('Red Bowl DM subscription failed:', error); if (active) addToast('Could not load Red Bowl messages. Please retry.', 'error'); }));
     return () => { active = false; unsubscribers.forEach((unsubscribe) => unsubscribe()); };
   }, [rooms, currentUser.uid, addToast]);
 
@@ -81,7 +94,8 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
       setMessages([]);
       return;
     }
-    return onSnapshot(query(collection(db, 'groupRoomDMs', thread.id, 'messages'), orderBy('createdAt', 'asc')), (snap) => {
+    const messagesCollection = thread.kind === 'direct' ? collection(db, 'redBowlDMs', thread.id, 'messages') : collection(db, 'groupRoomDMs', thread.id, 'messages');
+    return onSnapshot(query(messagesCollection, orderBy('createdAt', 'asc')), (snap) => {
       setMessages(snap.docs.map((item) => ({
         id: item.id, threadId: thread.id, senderId: String(item.data().senderId || ''),
         senderName: String(item.data().senderName || 'Reader'), senderAvatar: String(item.data().senderAvatar || ''),
@@ -103,6 +117,13 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
     }
   };
 
+  const startDirectDM = async (otherUid: string) => {
+    setBusy(true);
+    try { const id = await openRedBowlDM(otherUid); setSelectedId(id); setSection('conversations'); }
+    catch (error) { addToast((error as { message?: string })?.message || 'Could not open this conversation. This reader may require a friendship first.', 'error'); }
+    finally { setBusy(false); }
+  };
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!thread || !text.trim() || busy) return;
@@ -110,11 +131,12 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
     setText('');
     setBusy(true);
     try {
-      await sendGroupRoomDM(thread.id, outgoing);
+      if (thread.kind === 'direct') await sendRedBowlDM(thread.id, outgoing);
+      else await sendGroupRoomDM(thread.id, outgoing);
     } catch (error) {
       console.error('Room DM send failed:', error);
       setText(outgoing);
-      addToast('Message could not be sent. You may have left the room.', 'error');
+      addToast((error as { message?: string })?.message || 'Message could not be sent. Please retry.', 'error');
     } finally {
       setBusy(false);
     }
@@ -122,19 +144,23 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
 
   const contacts = rooms.filter((room) => room.memberIds.includes(currentUser.uid) && !room.isArchived).flatMap((room) => room.memberIds.filter((uid) => uid !== currentUser.uid).map((uid) => ({ room, uid, user: userMap.get(uid) }))).filter((item) => item.user && `${item.user.displayName} ${item.user.username} ${item.room.name}`.toLowerCase().includes(search.toLowerCase()));
   const incomingRequests = friendships.filter((item) => item.status === 'pending' && item.receiverId === currentUser.uid);
-  const myBlocks = friendships.filter((item) => item.status === 'blocked' && item.requesterId === currentUser.uid);
+  const outgoingRequests = friendships.filter((item) => item.status === 'pending' && item.requesterId === currentUser.uid);
+  const myBlocks = friendships.filter((item) => item.status === 'blocked' && (item as Friendship & { blockerId?: string }).blockerId === currentUser.uid);
+  const people = users.filter((user) => user.uid !== currentUser.uid && `${user.displayName} ${user.username}`.toLowerCase().includes(search.toLowerCase())).slice(0, 100);
 
   return <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white dark:bg-[#16161A]">
-    <nav aria-label="Messages sections" className="flex shrink-0 gap-1 overflow-x-auto border-b border-[#DDDDE3] bg-white px-3 py-2 dark:border-[#2C2C35] dark:bg-[#111116]">{([['conversations', 'Room DMs'], ['requests', `Requests${incomingRequests.length ? ` · ${incomingRequests.length}` : ''}`], ['friends', 'Friends'], ['blocked', 'Blocked']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => { setSection(id); setSelectedId(null); }} className={`shrink-0 rounded-lg px-3 py-2 text-[11px] font-semibold ${section === id ? 'bg-[#E43136] text-white' : 'text-[#6F6F79] hover:bg-[#F4F4F6] dark:text-[#C4C4CC] dark:hover:bg-[#24242B]'}`}>{label}</button>)}</nav>
+    <nav aria-label="Messages sections" className="flex shrink-0 gap-1 overflow-x-auto border-b border-[#DDDDE3] bg-white px-3 py-2 dark:border-[#2C2C35] dark:bg-[#111116]">{([['conversations', 'Messages'], ['people', 'Find people'], ['requests', `Requests${incomingRequests.length + outgoingRequests.length ? ` · ${incomingRequests.length + outgoingRequests.length}` : ''}`], ['friends', 'Friends'], ['blocked', 'Blocked']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => { setSection(id); setSelectedId(null); }} className={`shrink-0 rounded-lg px-3 py-2 text-[11px] font-semibold ${section === id ? 'bg-[#E43136] text-white' : 'text-[#6F6F79] hover:bg-[#F4F4F6] dark:text-[#C4C4CC] dark:hover:bg-[#24242B]'}`}>{label}</button>)}</nav>
     <div className="flex min-h-0 flex-1 overflow-hidden">
     <aside className={`${selectedId ? 'hidden md:flex' : 'flex'} w-full min-h-0 flex-col border-r border-[#DDDDE3] dark:border-[#2C2C35] md:w-[34%] md:min-w-[280px] md:max-w-[400px]`}>
-      <div className="border-b border-[#DDDDE3] p-4 dark:border-[#2C2C35]"><p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E43136]">Red Bowl · Messages</p><h2 className="mt-1 text-base font-bold text-[#202027] dark:text-white">{section === 'conversations' ? 'Room DMs' : section === 'requests' ? 'Friend requests' : section === 'friends' ? 'Friends' : 'Blocked readers'}</h2>{section !== 'requests' && <label className="mt-3 flex h-10 items-center gap-2 rounded-xl border border-[#DDDDE3] px-3 text-[#858590] dark:border-[#363640]"><Search className="h-4 w-4" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a member or room" className="min-w-0 flex-1 bg-transparent text-xs outline-none" /></label>}</div>
+      <div className="border-b border-[#DDDDE3] p-4 dark:border-[#2C2C35]"><p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#E43136]">Red Bowl · Messages</p><h2 className="mt-1 text-base font-bold text-[#202027] dark:text-white">{section === 'conversations' ? 'Messages' : section === 'people' ? 'Find Red Bowl readers' : section === 'requests' ? 'Friend requests' : section === 'friends' ? 'Friends' : 'Blocked readers'}</h2>{section !== 'requests' && <label className="mt-3 flex h-10 items-center gap-2 rounded-xl border border-[#DDDDE3] px-3 text-[#858590] dark:border-[#363640]"><Search className="h-4 w-4" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={section === 'people' ? 'Search all real Red Bowl users' : 'Find a member or room'} className="min-w-0 flex-1 bg-transparent text-xs outline-none" /></label>}</div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {section === 'requests' && incomingRequests.map((request) => { const person = userMap.get(request.requesterId); return <div key={request.id} className="flex items-center gap-2 border-b border-[#F0F0F3] px-3 py-3 dark:border-[#292930]"><UserAvatar photoURL={person?.photoURL || ''} name={person?.displayName || 'Red Bowl reader'} size="md" /><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{person?.displayName || 'Red Bowl reader'}</p><p className="text-[10px] text-[#858590]">@{person?.username || 'reader'} sent a friend request</p></div><button type="button" onClick={() => void updateFriendshipStatus(request.id, 'accepted')} className="rounded-lg bg-[#E43136] px-2.5 py-1.5 text-[10px] font-semibold text-white">Accept</button><button type="button" onClick={() => void updateFriendshipStatus(request.id, 'rejected')} className="rounded-lg px-2 py-1.5 text-[10px] text-[#777782]">Decline</button></div>; })}
         {section === 'requests' && incomingRequests.length === 0 && <p className="p-5 text-center text-xs text-[#858590]">No pending friend requests.</p>}
+        {section === 'requests' && outgoingRequests.map((request) => { const person = userMap.get(request.receiverId); return <div key={request.id} className="flex items-center gap-2 border-b border-[#F0F0F3] px-3 py-3 dark:border-[#292930]"><UserAvatar photoURL={person?.photoURL || ''} name={person?.displayName || 'Red Bowl reader'} size="md" /><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{person?.displayName || 'Red Bowl reader'}</p><p className="text-[10px] text-[#858590]">Friend request sent · waiting for reply</p></div><span className="rounded-full bg-amber-500/10 px-2 py-1 text-[9px] font-semibold text-amber-700 dark:text-amber-300">Pending</span></div>; })}
+        {section === 'people' && people.map((person) => { const relation = friendships.find((item) => [item.requesterId, item.receiverId].includes(person.uid) && [item.requesterId, item.receiverId].includes(currentUser.uid)); const canRequest = (person as any).redBowlAllowFriendRequestsFromAnyone !== false; const canMessage = (person as any).redBowlAllowMessagesFromAnyone !== false || relation?.status === 'accepted'; return <div key={person.uid} className="flex items-center gap-2 border-b border-[#F0F0F3] px-3 py-3 dark:border-[#292930]"><UserAvatar photoURL={person.photoURL || ''} name={person.displayName} size="md" /><button type="button" onClick={() => setProfileUser(person)} className="min-w-0 flex-1 text-left"><span className="block truncate text-xs font-semibold">{person.displayName}</span><span className="text-[10px] text-[#858590]">@{person.username}</span></button>{!relation && canRequest && <button type="button" disabled={busy} onClick={() => void sendFriendRequest(person)} className="rounded-lg border border-[#E43136]/30 px-2.5 py-1.5 text-[10px] font-semibold text-[#E43136]">Add friend</button>}{relation?.status === 'pending' && <span className="text-[9px] text-[#858590]">{relation.requesterId === currentUser.uid ? 'Pending' : 'Requested you'}</span>}<button type="button" disabled={busy || !canMessage} title={canMessage ? 'Open direct message' : 'Friend first'} onClick={() => void startDirectDM(person.uid)} className="rounded-lg bg-[#E43136] px-2.5 py-1.5 text-[10px] font-semibold text-white disabled:bg-[#A7A7AE]">{canMessage ? 'Message' : 'Friend first'}</button></div>; })}
         {section === 'friends' && acceptedFriends.filter((user) => `${user.displayName} ${user.username}`.toLowerCase().includes(search.toLowerCase())).map((person) => <div key={person.uid} className="flex items-center gap-2 border-b border-[#F0F0F3] px-3 py-3 dark:border-[#292930]"><UserAvatar photoURL={person.photoURL} name={person.displayName} size="md" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{person.displayName}</span><span className="text-[10px] text-[#858590]">@{person.username}</span></span></div>)}
         {section === 'friends' && acceptedFriends.length === 0 && <p className="p-5 text-center text-xs text-[#858590]">Your Redcover friends will appear here.</p>}
-        {section === 'blocked' && myBlocks.map((item) => { const person = userMap.get(item.receiverId); return <div key={item.id} className="flex items-center gap-2 border-b border-[#F0F0F3] px-3 py-3 dark:border-[#292930]"><UserAvatar photoURL={person?.photoURL || ''} name={person?.displayName || 'Red Bowl reader'} size="md" /><span className="min-w-0 flex-1 truncate text-xs font-semibold">{person?.displayName || 'Red Bowl reader'}</span><button type="button" onClick={() => void removeFriendship(item.id)} className="rounded-lg border border-[#E43136]/30 px-2.5 py-1.5 text-[10px] font-semibold text-[#E43136]">Unblock</button></div>; })}
+        {section === 'blocked' && myBlocks.map((item) => { const otherUid = item.requesterId === currentUser.uid ? item.receiverId : item.requesterId; const person = userMap.get(otherUid); return <div key={item.id} className="flex items-center gap-2 border-b border-[#F0F0F3] px-3 py-3 dark:border-[#292930]"><UserAvatar photoURL={person?.photoURL || ''} name={person?.displayName || 'Red Bowl reader'} size="md" /><span className="min-w-0 flex-1 truncate text-xs font-semibold">{person?.displayName || 'Red Bowl reader'}</span><button type="button" onClick={() => void removeFriendship(item.id)} className="rounded-lg border border-[#E43136]/30 px-2.5 py-1.5 text-[10px] font-semibold text-[#E43136]">Unblock</button></div>; })}
         {section === 'blocked' && myBlocks.length === 0 && <p className="p-5 text-center text-xs text-[#858590]">No readers blocked by you.</p>}
         {section === 'conversations' && <>
         <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-[#858590]">Conversations</div>
@@ -150,10 +176,10 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
     </aside>
     <section className={`${selectedId ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col`}>
       {thread ? <>
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[#DDDDE3] px-3 dark:border-[#2C2C35]"><button type="button" onClick={() => setSelectedId(null)} className="md:hidden" aria-label="Back to DMs"><ArrowLeft className="h-4 w-4" /></button><UserAvatar photoURL={peer?.photoURL} name={peer?.displayName || 'Reader'} size="sm" /><div className="min-w-0"><p className="truncate text-xs font-bold text-[#303039] dark:text-white">{peer?.displayName || 'Room reader'}</p><p className="truncate text-[10px] text-[#858590]">Private DM · {thread.roomName}</p></div></header>
-        <div className="flex-1 space-y-3 overflow-y-auto p-3 sm:p-5">{messages.length ? messages.map((message) => <div key={message.id} className={`flex items-end gap-2 ${message.senderId === currentUser.uid ? 'justify-end' : 'justify-start'}`}>{message.senderId !== currentUser.uid && <UserAvatar photoURL={userMap.get(message.senderId)?.photoURL || ''} name={userMap.get(message.senderId)?.displayName || 'Red Bowl reader'} size="sm" />}<div className={`max-w-[84%] rounded-2xl px-3 py-2 ${message.senderId === currentUser.uid ? 'rounded-br-sm bg-[#E43136] text-white' : 'rounded-bl-sm bg-[#F1F1F4] text-[#202027] dark:bg-[#24242C] dark:text-white'}`}><p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.text}</p><time className="mt-1 block text-right text-[9px] opacity-60">{time(message.createdAt)}</time></div>{message.senderId === currentUser.uid && <UserAvatar photoURL={currentUser.photoURL} name={currentUser.displayName} size="sm" />}</div>) : <div className="flex h-full flex-col items-center justify-center text-center"><MessageCircle className="mb-2 h-9 w-9 text-[#E43136]" /><p className="text-sm font-semibold text-[#303039] dark:text-white">Start a private chat</p><p className="mt-1 text-xs text-[#858590]">Only these two members can read this DM while both remain in the room.</p></div>}</div>
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-[#DDDDE3] px-3 dark:border-[#2C2C35]"><button type="button" onClick={() => setSelectedId(null)} className="md:hidden" aria-label="Back to DMs"><ArrowLeft className="h-4 w-4" /></button><UserAvatar photoURL={peer?.photoURL} name={peer?.displayName || 'Reader'} size="sm" /><div className="min-w-0"><p className="truncate text-xs font-bold text-[#303039] dark:text-white">{peer?.displayName || 'Room reader'}</p><p className="truncate text-[10px] text-[#858590]">{thread.kind === 'direct' ? 'Red Bowl direct message' : 'Room DM'}</p></div></header>
+        <div className="flex-1 space-y-3 overflow-y-auto p-3 sm:p-5">{messages.length ? messages.map((message) => <div key={message.id} className={`flex items-end gap-2 ${message.senderId === currentUser.uid ? 'justify-end' : 'justify-start'}`}>{message.senderId !== currentUser.uid && <UserAvatar photoURL={userMap.get(message.senderId)?.photoURL || ''} name={userMap.get(message.senderId)?.displayName || 'Red Bowl reader'} size="sm" />}<div className={`max-w-[84%] rounded-2xl px-3 py-2 ${message.senderId === currentUser.uid ? 'rounded-br-sm bg-[#E43136] text-white' : 'rounded-bl-sm bg-[#F1F1F4] text-[#202027] dark:bg-[#24242C] dark:text-white'}`}><p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.text}</p><time className="mt-1 block text-right text-[9px] opacity-60">{time(message.createdAt)}</time></div>{message.senderId === currentUser.uid && <UserAvatar photoURL={currentUser.photoURL} name={currentUser.displayName} size="sm" />}</div>) : <div className="flex h-full flex-col items-center justify-center text-center"><MessageCircle className="mb-2 h-9 w-9 text-[#E43136]" /><p className="text-sm font-semibold text-[#303039] dark:text-white">Start a private chat</p><p className="mt-1 text-xs text-[#858590]">Only you and this reader can access this private conversation.</p></div>}</div>
         <form onSubmit={submit} className="flex shrink-0 gap-2 border-t border-[#DDDDE3] p-3 dark:border-[#2C2C35]"><input value={text} onChange={(event) => setText(event.target.value)} maxLength={3000} placeholder={`Message ${peer?.displayName || 'reader'}…`} className="min-w-0 flex-1 rounded-xl border border-[#DDDDE3] bg-[#F7F7F9] px-3 py-2.5 text-xs outline-none focus:border-[#E43136] dark:border-[#363640] dark:bg-[#1B1B22]" /><button type="submit" disabled={busy || !text.trim()} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#E43136] text-white disabled:opacity-50">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}</button></form>
-      </> : <div className="flex flex-1 flex-col items-center justify-center p-6 text-center"><Users className="mb-3 h-10 w-10 text-[#E43136]" /><h3 className="text-sm font-bold text-[#303039] dark:text-white">Your room DMs</h3><p className="mt-1 max-w-sm text-xs text-[#858590]">Private messages are separate from Hub chats and only work between current members of the same room.</p></div>}
+      </> : <div className="flex flex-1 flex-col items-center justify-center p-6 text-center"><Users className="mb-3 h-10 w-10 text-[#E43136]" /><h3 className="text-sm font-bold text-[#303039] dark:text-white">Your Red Bowl messages</h3><p className="mt-1 max-w-sm text-xs text-[#858590]">Search Red Bowl readers or open a conversation from one of your rooms.</p></div>}
     </section>
-  </div></div>;
+    {profileUser && <div className="fixed inset-0 z-[100] grid place-items-center bg-black/50 p-4" onClick={() => setProfileUser(null)}><section role="dialog" aria-modal="true" aria-label="Red Bowl profile" className="w-full max-w-sm rounded-2xl border border-[#E7E7EC] bg-white p-5 shadow-2xl dark:border-[#33333D] dark:bg-[#19191F]" onClick={(event) => event.stopPropagation()}><div className="mb-4 flex justify-end"><button type="button" onClick={() => setProfileUser(null)} aria-label="Close profile">×</button></div><div className="flex items-center gap-3"><UserAvatar photoURL={profileUser.photoURL} name={profileUser.displayName} size="lg" /><div className="min-w-0"><h3 className="truncate text-base font-bold text-[#282831] dark:text-white">{profileUser.displayName}</h3><p className="text-xs text-[#858590]">@{profileUser.username}</p></div></div><p className="mt-4 whitespace-pre-wrap break-words text-sm text-[#50505A] dark:text-[#D6D6DC]">{profileUser.bio || 'This reader has not added a bio yet.'}</p><p className="mt-2 text-xs text-[#858590]">{(profileUser as any).country || 'Country not shared'}{(profileUser as any).gender ? ` · ${(profileUser as any).gender}` : ''}</p><div className="mt-5 flex flex-wrap gap-2"><button type="button" onClick={() => void sendFriendRequest(profileUser)} disabled={(profileUser as any).redBowlAllowFriendRequestsFromAnyone === false} className="rounded-lg border border-[#E43136]/30 px-3 py-2 text-xs font-semibold text-[#E43136] disabled:opacity-50">Add friend</button><button type="button" onClick={() => void startDirectDM(profileUser.uid)} disabled={(profileUser as any).redBowlAllowMessagesFromAnyone === false} className="rounded-lg bg-[#E43136] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Message</button><button type="button" onClick={() => void blockUser(profileUser)} className="rounded-lg border border-[#DDDDE3] px-3 py-2 text-xs dark:border-[#363640]">Block</button></div></section></div>}  </div></div>;
 };
