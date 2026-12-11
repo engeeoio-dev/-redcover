@@ -51,6 +51,21 @@ function formatTime(value?: string): string {
   return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
+function formatActivityAge(value?: string, now = Date.now()): string {
+  if (!value) return '';
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return '';
+  const elapsed = Math.max(0, now - timestamp);
+  if (elapsed < 45_000) return 'a few seconds ago';
+  if (elapsed < 60_000) return 'just now';
+  const minutes = Math.floor(elapsed / 60_000);
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+}
+
 const ROOM_LOGO_GRADIENTS: [string, string][] = [
   ['#FF5570', '#B51F56'], ['#FF9A3D', '#D84E28'], ['#B65CFF', '#6335C9'],
   ['#43A5FF', '#3D55D9'], ['#2CD6B0', '#148579'], ['#F3C84B', '#D87923'],
@@ -303,6 +318,10 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
       return matchesText && matchesCategory && matchesWorkspace && availableInDiscover;
     });
   }, [rooms, roomSearch, categoryFilter, workspaceTab, currentUser.uid, isPlatformAdmin]);
+  const joinedRoomsSorted = useMemo(() => rooms
+    .filter((room) => room.memberIds.includes(currentUser.uid))
+    .sort((a, b) => new Date(b.lastMessageAt || b.createdAt).getTime() - new Date(a.lastMessageAt || a.createdAt).getTime()), [rooms, currentUser.uid]);
+  const sidebarRooms = workspaceTab === 'discover' ? joinedRoomsSorted : filteredRooms;
   const myCreatedRooms = useMemo(() => filteredRooms.filter((room) => room.creatorId === currentUser.uid), [filteredRooms, currentUser.uid]);
   const myJoinedRooms = useMemo(() => filteredRooms.filter((room) => room.creatorId !== currentUser.uid && room.memberIds.includes(currentUser.uid)), [filteredRooms, currentUser.uid]);
 
@@ -539,8 +558,8 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
         <div className="border-b border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#111116]">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#E43136]">{workspaceTab === 'discover' ? 'Discover' : workspaceTab === 'requests' ? 'Invitations & requests' : 'Red Ball'}</p>
-              <h2 className="mt-0.5 text-sm font-bold text-[#202020] dark:text-white">{workspaceTab === 'discover' ? 'Rooms' : workspaceTab === 'requests' ? 'Requests' : 'Reader lounge'}</h2>
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#E43136]">{workspaceTab === 'discover' ? 'Your communities' : workspaceTab === 'requests' ? 'Invitations & requests' : 'Red Ball'}</p>
+              <h2 className="mt-0.5 text-sm font-bold text-[#202020] dark:text-white">{workspaceTab === 'discover' ? 'Joined rooms' : workspaceTab === 'requests' ? 'Requests' : 'Reader lounge'}</h2>
             </div>
           </div>
           {workspaceTab !== 'discover' && <label className="mb-3 flex h-10 items-center gap-2 rounded-xl border border-[#DDDDE3] bg-white px-3 text-[#777782] shadow-sm focus-within:border-[#E43136] dark:border-[#33333D] dark:bg-[#111116]">
@@ -548,31 +567,31 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
             <input ref={roomSearchInputRef} value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)} placeholder="Search rooms or topics" aria-label="Search group rooms" className="min-w-0 flex-1 bg-transparent text-xs text-[#202020] outline-none placeholder:text-[#9999A3] dark:text-white" />
             {roomSearch && <button type="button" onClick={() => setRoomSearch('')} aria-label="Clear room search" className="rounded-full p-1 hover:bg-black/5 dark:hover:bg-white/10"><X className="h-3.5 w-3.5" /></button>}
           </label>}
-          {workspaceTab === 'discover' && <div className="mt-3 flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-            {[['all', 'All'], ['official', 'Official'], ['book-club', 'Book clubs'], ['new-releases', 'New'], ['fantasy-sci-fi', 'Fantasy'], ['graphic-novels', 'Graphic'], ['writers', 'Writers']].map(([id, label]) => <button key={id} type="button" onClick={() => setCategoryFilter(id)} className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${categoryFilter === id ? 'border-[#E43136] bg-[#E43136] text-white' : 'border-[#E4E4EA] bg-white/60 text-[#74747F] hover:border-[#E43136]/50 dark:border-[#373740] dark:bg-[#17171D] dark:text-[#C4C4CC]'}`}>{label}</button>)}
-          </div>}
-          <div className="mt-2 flex items-center justify-between px-0.5 text-[10px] text-[#858590]"><span>{roomSearch || categoryFilter !== 'all' || workspaceTab !== 'discover' ? `${filteredRooms.length} matching rooms` : 'Explore reader communities'}</span><span>{filteredRooms.length} shown</span></div>
-          {isPlatformAdmin && workspaceTab === 'discover' && <button type="button" disabled={busyRoomId === 'official-seed'} onClick={() => void handleSeedOfficialRooms()} className="mt-2 w-full rounded-lg border border-[#E43136]/25 px-3 py-2 text-left text-[10px] font-semibold text-[#E43136] hover:bg-[#FFF3F4] disabled:opacity-50 dark:hover:bg-[#E43136]/10">{busyRoomId === 'official-seed' ? 'Preparing official rooms…' : 'Initialize 4 Redcover official rooms'}</button>}
+          <div className="mt-2 flex items-center justify-between px-0.5 text-[10px] text-[#858590]"><span>{workspaceTab === 'discover' ? 'Latest activity first' : roomSearch || categoryFilter !== 'all' || workspaceTab !== 'discover' ? `${filteredRooms.length} matching rooms` : 'Explore reader communities'}</span><span>{sidebarRooms.length}</span></div>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#F1F1F4] dark:divide-[#2C2C35]">
-          {filteredRooms.length === 0 ? (
+          {sidebarRooms.length === 0 ? (
             <div className="mx-3 mt-4 rounded-2xl border border-dashed border-[#DDDDE3] p-5 text-center dark:border-[#33333D]">
               <BookOpen className="mx-auto mb-2 h-8 w-8 text-[#E43136]" />
-              <p className="text-xs font-semibold text-[#202020] dark:text-white">{workspaceTab === 'requests' ? 'No pending room requests' : 'No rooms found'}</p>
-              <p className="mt-1 text-[11px] text-[#777782]">{workspaceTab === 'requests' ? 'Join requests you send or receive will appear here.' : 'Try another search, category, or create a room.'}</p>
+              <p className="text-xs font-semibold text-[#202020] dark:text-white">{workspaceTab === 'requests' ? 'No pending room requests' : workspaceTab === 'discover' ? 'No joined rooms yet' : 'No rooms found'}</p>
+              <p className="mt-1 text-[11px] text-[#777782]">{workspaceTab === 'requests' ? 'Join requests you send or receive will appear here.' : workspaceTab === 'discover' ? 'Join a room from the Rooms list to see it here.' : 'Try another search, category, or create a room.'}</p>
             </div>
-          ) : filteredRooms.map((room) => {
+          ) : sidebarRooms.map((room) => {
             const joined = room.memberIds.includes(currentUser.uid);
             const requested = room.pendingUserIds?.includes(currentUser.uid) || false;
             const banned = room.bannedUserIds?.includes(currentUser.uid) || false;
             const selected = room.id === selectedRoomId;
+            const lastActivityMs = room.lastMessageAt ? new Date(room.lastMessageAt).getTime() : 0;
+            const activityElapsed = lastActivityMs > 0 ? Math.max(0, clockNow - lastActivityMs) : Number.POSITIVE_INFINITY;
+            const recentActivity = activityElapsed <= 10 * 60 * 1000;
+            const unread = Boolean(lastActivityMs && room.lastSenderId !== currentUser.uid && (lastReadByRoom[room.id] || 0) < lastActivityMs);
             return (
               <div key={room.id} className={`group flex items-center gap-2.5 px-3.5 py-3 transition-colors ${selected ? 'bg-[#FFF3F4] dark:bg-[#E43136]/15 border-l-[3px] border-[#E43136]' : 'hover:bg-[#FAFAFB] dark:hover:bg-[#1D1D24]'}`}>
                 <div style={!room.logoDataUrl ? getRoomLogoStyle(room) : undefined} className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#E43136]/10 text-sm font-bold text-white">{room.logoDataUrl ? <img src={room.logoDataUrl} alt="" className="h-full w-full object-cover" /> : room.name.slice(0, 1).toUpperCase()}</div>
                 <button type="button" onClick={() => { setSelectedRoomId(room.id); markRoomRead(room); }} className="min-w-0 flex-1 text-left">
                   <span className="flex items-center gap-1.5"><span className="truncate text-xs font-bold text-[#202020] dark:text-white">{room.name}</span>{room.isOfficial && <span className="shrink-0 rounded-full bg-[#E43136]/10 px-1.5 py-0.5 text-[9px] font-bold text-[#E43136]">Official</span>}{room.isArchived && <span className="rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300">Archived</span>}{joined && <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700 dark:text-emerald-400">Joined</span>}</span>
-                  {(() => { const unread = Boolean(room.lastMessageAt && room.lastSenderId !== currentUser.uid && (lastReadByRoom[room.id] || 0) < new Date(room.lastMessageAt).getTime()); const freshUnread = unread && clockNow - new Date(room.lastMessageAt || 0).getTime() <= 5 * 60 * 1000; return <span className={`mt-0.5 flex items-center gap-1.5 truncate text-[11px] ${freshUnread ? 'font-semibold text-blue-600 dark:text-sky-300' : unread ? 'font-semibold text-fuchsia-700 dark:text-fuchsia-300' : 'text-[#777782]'}`}>{room.lastMessage ? `${room.lastSenderId === currentUser.uid ? 'You' : usersById.get(room.lastSenderId)?.displayName || 'Red Bowl reader'}: ${room.lastMessage}` : room.topic || `Started by ${usersById.get(room.creatorId)?.displayName || 'Red Bowl reader'}`}{unread && <span className={`h-2 w-2 shrink-0 rounded-full ring-2 ${freshUnread ? 'bg-blue-500 ring-blue-100 dark:ring-blue-400/20' : 'bg-fuchsia-500 ring-fuchsia-100 dark:ring-fuchsia-400/20'}`} title={freshUnread ? 'New unread message (under 5 minutes)' : 'Unseen message'} />}</span>; })()}
-                  <span className="mt-1 flex items-center justify-between gap-2 text-[10px] text-[#92929C]"><span className="truncate">{room.memberIds.length} {room.memberIds.length === 1 ? 'reader' : 'readers'} · {(room.category || 'general').replaceAll('-', ' ')}</span><span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${room.lastMessageAt && (lastReadByRoom[room.id] || 0) < new Date(room.lastMessageAt).getTime() ? 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-400/15 dark:text-fuchsia-300' : 'bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300'}`}>{room.lastMessageAt ? <>{(lastReadByRoom[room.id] || 0) < new Date(room.lastMessageAt).getTime() ? 'UNSEEN' : 'SEEN'} · {formatTime(room.lastMessageAt)}</> : ''}</span></span>
+                  <span className={`mt-0.5 flex items-center gap-1.5 truncate text-[11px] ${recentActivity ? unread ? 'font-semibold text-blue-700 dark:text-sky-300' : 'text-sky-700 dark:text-sky-300' : unread ? 'font-semibold text-fuchsia-700 dark:text-fuchsia-300' : 'text-[#777782]'}`}>{room.lastMessage ? `${room.lastSenderId === currentUser.uid ? 'You' : usersById.get(room.lastSenderId)?.displayName || 'Red Bowl reader'}: ${room.lastMessage}` : room.topic || `Started by ${usersById.get(room.creatorId)?.displayName || 'Red Bowl reader'}`}{unread && <span className={`h-2 w-2 shrink-0 rounded-full ring-2 ${recentActivity ? 'bg-blue-500 ring-blue-100 dark:ring-blue-400/20' : 'bg-fuchsia-500 ring-fuchsia-100 dark:ring-fuchsia-400/20'}`} title={recentActivity ? 'Unread message from the last 10 minutes' : 'Unseen message'} />}</span>
+                  <span className="mt-1 flex items-center justify-between gap-2 text-[10px]"><span className="truncate text-[#92929C]">{room.memberIds.length} {room.memberIds.length === 1 ? 'reader' : 'readers'} · {(room.category || 'general').replaceAll('-', ' ')}</span><span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${recentActivity ? 'bg-sky-100 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300' : unread ? 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-400/15 dark:text-fuchsia-300' : 'bg-[#F1F1F4] text-[#777782] dark:bg-[#26262E] dark:text-[#C4C4CC]'}`}>{lastActivityMs ? <>{formatActivityAge(room.lastMessageAt, clockNow)} · {unread ? 'UNREAD' : 'SEEN'}</> : 'No messages yet'}</span></span>
                 </button>
                 {workspaceTab === 'requests' && (room.creatorId === currentUser.uid || room.adminIds?.includes(currentUser.uid) || room.coAdminIds?.includes(currentUser.uid) || room.moderatorIds?.includes(currentUser.uid)) && Boolean(room.pendingUserIds?.length) ? (
                   <button type="button" onClick={() => { setSelectedRoomId(room.id); setShowRoomSettings(true); }} className="rounded-lg border border-[#E43136]/30 px-2.5 py-1.5 text-[10px] font-semibold text-[#E43136]">{room.pendingUserIds?.length} review</button>
@@ -652,11 +671,16 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
               <div className="mt-3 flex gap-2 overflow-x-auto pb-1 no-scrollbar">{[['all','All rooms'],['official','Official'],['book-club','Book clubs'],['new-releases','New'],['fantasy-sci-fi','Fantasy'],['graphic-novels','Graphic'],['writers','Writers']].map(([id,label]) => <button key={id} type="button" onClick={() => setCategoryFilter(id)} className={`shrink-0 rounded-full border px-3 py-1.5 text-[10px] font-semibold transition ${categoryFilter === id ? 'border-[#6D54D8] bg-[#6D54D8] text-white shadow-sm' : 'border-[#E2DFEA] bg-white/80 text-[#686477] hover:border-[#A47BEE] dark:border-[#383842] dark:bg-[#17171D] dark:text-[#C4C4CC]'}`}>{label}</button>)}</div>
             </section>
 
+            {!roomSearch.trim() && <section aria-label="Your joined rooms" className="rounded-2xl border border-white/70 bg-white/75 p-3 shadow-sm backdrop-blur-lg dark:border-white/10 dark:bg-[#19191F]/80 lg:hidden">
+              <div className="mb-2.5 flex items-center justify-between gap-2"><div><p className="text-[9px] font-bold uppercase tracking-[.15em] text-[#6D54D8]">Your rooms</p><h3 className="mt-0.5 text-sm font-bold text-[#292932] dark:text-white">Joined rooms</h3></div><span className="rounded-full bg-[#F0EAFE] px-2.5 py-1 text-[9px] font-bold text-[#7654C7] dark:bg-[#302744] dark:text-[#D3C3FF]">{joinedRoomsSorted.length}</span></div>
+              {joinedRoomsSorted.length ? <div className="flex snap-x gap-2.5 overflow-x-auto pb-1 no-scrollbar">{joinedRoomsSorted.map((room) => { const lastAt = room.lastMessageAt ? new Date(room.lastMessageAt).getTime() : 0; const elapsed = lastAt ? Math.max(0, clockNow - lastAt) : Number.POSITIVE_INFINITY; const recent = elapsed <= 10 * 60 * 1000; const unread = Boolean(lastAt && room.lastSenderId !== currentUser.uid && (lastReadByRoom[room.id] || 0) < lastAt); return <button key={room.id} type="button" onClick={() => { markRoomRead(room); setSelectedRoomId(room.id); }} className="flex w-[min(82vw,280px)] shrink-0 snap-start items-center gap-3 rounded-xl border border-[#E7E4F0] bg-white/90 p-3 text-left shadow-sm transition active:scale-[.98] dark:border-[#363640] dark:bg-[#202027]"><div style={!room.logoDataUrl ? getRoomLogoStyle(room) : undefined} className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl text-sm font-extrabold text-white">{room.logoDataUrl ? <img src={room.logoDataUrl} alt="" className="h-full w-full object-cover" /> : room.name.slice(0, 2).toUpperCase()}</div><span className="min-w-0 flex-1"><span className="flex items-center gap-1.5"><span className="truncate text-xs font-bold text-[#292932] dark:text-white">{room.name}</span>{unread && <span className={`h-2 w-2 shrink-0 rounded-full ${recent ? 'bg-blue-500' : 'bg-fuchsia-500'}`} />}</span><span className={`mt-1 block truncate text-[10px] ${recent ? 'text-blue-700 dark:text-sky-300' : unread ? 'text-fuchsia-700 dark:text-fuchsia-300' : 'text-[#777782]'}`}>{room.lastMessage ? `${room.lastSenderId === currentUser.uid ? 'You' : usersById.get(room.lastSenderId)?.displayName || 'Reader'}: ${room.lastMessage}` : room.topic || 'Start the conversation'}</span><span className={`mt-1 block text-[9px] font-semibold ${recent ? 'text-sky-600 dark:text-sky-300' : 'text-[#92929C]'}`}>{formatActivityAge(room.lastMessageAt, clockNow) || 'No messages yet'}{unread ? ' · Unread' : ''}</span></span></button>; })}</div> : <p className="rounded-xl bg-white/75 px-3 py-3 text-[11px] text-[#777782] dark:bg-[#202027] dark:text-[#B6B6C0]">Join a room below and it will appear here, sorted by its latest message.</p>}
+            </section>}
+
             {(() => { const publicRooms = rooms.filter((room) => room.isPublic && !room.isArchived && (!roomSearch.trim() || `${room.name} ${room.topic} ${room.creatorName} ${room.category || ''}`.toLocaleLowerCase().includes(roomSearch.trim().toLocaleLowerCase()))); const leadingRoom = [...publicRooms].sort((a, b) => b.memberIds.length - a.memberIds.length || new Date(b.lastMessageAt || b.createdAt).getTime() - new Date(a.lastMessageAt || a.createdAt).getTime())[0]; const officialRooms = publicRooms.filter((room) => room.isOfficial).sort((a, b) => (a.officialOrder || 99) - (b.officialOrder || 99)); const communityRooms = publicRooms.filter((room) => !room.isOfficial); const renderRoomCard = (room: GroupRoom) => {
               const member = room.memberIds.includes(currentUser.uid);
               const pending = room.pendingUserIds?.includes(currentUser.uid);
               const unread = Boolean(room.lastMessageAt && room.lastSenderId !== currentUser.uid && (lastReadByRoom[room.id] || 0) < new Date(room.lastMessageAt).getTime());
-              const freshUnread = unread && clockNow - new Date(room.lastMessageAt || 0).getTime() <= 5 * 60 * 1000;
+              const recentActivity = Boolean(room.lastMessageAt && clockNow - new Date(room.lastMessageAt).getTime() <= 10 * 60 * 1000);
               const managerName = usersById.get(room.creatorId)?.displayName || room.creatorName || 'Reader';
               return <article key={room.id} className="group relative min-h-[190px] overflow-hidden rounded-3xl border border-white/80 bg-white/90 shadow-[0_18px_52px_-38px_rgba(66,67,142,.32)] transition hover:-translate-y-0.5 hover:shadow-[0_24px_62px_-38px_rgba(94,70,174,.45)] dark:border-white/10 dark:bg-[#19191F]/95 sm:min-h-[230px]">
                 <div style={{ backgroundImage: `linear-gradient(180deg, ${getRoomGradientColors(room)[0]}, ${getRoomGradientColors(room)[1]})` }} className="absolute inset-y-0 left-0 w-1.5" />
@@ -666,11 +690,11 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2"><h4 className="truncate text-lg font-extrabold tracking-tight text-[#292932] dark:text-white sm:text-xl">{room.name}</h4>{room.isOfficial && <span className="rounded-full bg-[#E43136]/10 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide text-[#E43136]">Official room</span>}</div>
                       <p className="mt-1.5 line-clamp-2 max-w-3xl text-[11px] leading-relaxed text-[#686873] dark:text-[#B8B8C2] sm:mt-2 sm:line-clamp-3 sm:text-[13px]">{room.topic || 'A reader community on Red Bowl. Join the conversation and meet readers.'}</p>
-                      {member && room.lastMessage && <p className={`mt-2 truncate text-[11px] ${freshUnread ? 'font-semibold text-blue-600 dark:text-sky-300' : unread ? 'font-semibold text-fuchsia-700 dark:text-fuchsia-300' : 'text-[#858590]'}`}>{room.lastSenderId === currentUser.uid ? 'You' : usersById.get(room.lastSenderId)?.displayName || 'Reader'}: {room.lastMessage}</p>}
+                      {member && room.lastMessage && <p className={`mt-2 truncate text-[11px] ${recentActivity ? unread ? 'font-semibold text-blue-700 dark:text-sky-300' : 'text-sky-700 dark:text-sky-300' : unread ? 'font-semibold text-fuchsia-700 dark:text-fuchsia-300' : 'text-[#858590]'}`}>{room.lastSenderId === currentUser.uid ? 'You' : usersById.get(room.lastSenderId)?.displayName || 'Reader'}: {room.lastMessage}</p>}
                       <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[9px] sm:mt-4 sm:gap-2 sm:text-[10px]">
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-2.5 py-1.5 font-semibold text-[#555560] dark:bg-[#25252D] dark:text-[#D4D4DB]"><Users className="h-3.5 w-3.5 text-[#E43136]" />{room.memberIds.length} readers</span>
                         <span className="rounded-full border border-[#E9E9EE] px-2.5 py-1.5 capitalize text-[#777782] dark:border-[#383842] dark:text-[#B6B6BF]">{(room.category || 'general').replaceAll('-', ' ')}</span>
-                        <span className="truncate text-[#858590]">Managed by <strong className="font-semibold text-[#5E5E68] dark:text-[#D0D0D6]">{managerName}</strong></span>{room.lastMessageAt && <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-bold ${freshUnread ? 'bg-blue-100 text-blue-700 dark:bg-blue-400/15 dark:text-sky-300' : unread ? 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-400/15 dark:text-fuchsia-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'}`}><span className={`h-1.5 w-1.5 rounded-full ${freshUnread ? 'bg-blue-500' : unread ? 'bg-fuchsia-500' : 'bg-emerald-500'}`} />{unread ? 'UNSEEN' : 'SEEN'} · {formatTime(room.lastMessageAt)}</span>}
+                        <span className="truncate text-[#858590]">Managed by <strong className="font-semibold text-[#5E5E68] dark:text-[#D0D0D6]">{managerName}</strong></span>{room.lastMessageAt && <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 font-bold ${recentActivity ? 'bg-blue-100 text-blue-700 dark:bg-blue-400/15 dark:text-sky-300' : unread ? 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-400/15 dark:text-fuchsia-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300'}`}><span className={`h-1.5 w-1.5 rounded-full ${recentActivity ? 'bg-blue-500' : unread ? 'bg-fuchsia-500' : 'bg-emerald-500'}`} />{unread ? 'UNSEEN' : 'SEEN'} · {formatActivityAge(room.lastMessageAt, clockNow)}</span>}
                       </div>
                     </div>
                   </div>
