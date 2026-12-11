@@ -84,10 +84,13 @@ export interface GroupRoomPost {
   authorName: string;
   authorAvatar: string;
   text: string;
+  imageUrl?: string;
+  inviteUrl?: string;
   likesCount: number;
   commentsCount: number;
   isDeleted: boolean;
   createdAt: string;
+  editedAt?: string;
 }
 
 export interface GroupRoomPostComment {
@@ -180,9 +183,37 @@ export async function sendGroupRoomDM(threadId: string, text: string): Promise<v
   await send({ threadId, text: text.trim().slice(0, 3000) });
 }
 
-export async function createGroupRoomPost(roomId: string, text: string): Promise<void> {
+export interface RedBowlProfile {
+  uid: string;
+  displayName: string;
+  username: string;
+  avatarDataUrl: string;
+}
+
+export async function saveRedBowlProfile(profile: Pick<RedBowlProfile, 'displayName' | 'username' | 'avatarDataUrl'>): Promise<void> {
+  const save = httpsCallable(functions, 'saveRedBowlProfile');
+  await save(profile);
+}
+
+export async function getRedBowlProfiles(uids: string[]): Promise<RedBowlProfile[]> {
+  const getProfiles = httpsCallable<{ uids: string[] }, { profiles: RedBowlProfile[] }>(functions, 'getRedBowlProfiles');
+  const result = await getProfiles({ uids: [...new Set(uids)].slice(0, 100) });
+  return result.data.profiles || [];
+}
+
+export async function createGroupRoomPost(roomId: string, text: string, options: { imageUrl?: string; inviteUrl?: string } = {}): Promise<void> {
   const create = httpsCallable(functions, 'createGroupRoomPost');
-  await create({ roomId, text: text.trim().slice(0, 2000) });
+  await create({ roomId, text: text.trim().slice(0, 15000), ...options });
+}
+
+export async function manageGroupRoomPost(postId: string, action: 'edit' | 'delete', text?: string): Promise<void> {
+  const manage = httpsCallable(functions, 'manageGroupRoomPost');
+  await manage({ postId, action, text: text?.trim().slice(0, 15000) });
+}
+
+export async function reportGroupRoomPost(postId: string, reason: string): Promise<void> {
+  const report = httpsCallable(functions, 'reportGroupRoomPost');
+  await report({ postId, reason: reason.trim().slice(0, 240) });
 }
 
 export async function toggleGroupRoomPostLike(postId: string): Promise<void> {

@@ -21,6 +21,7 @@ import {
   X,
   Info,
   Mail,
+  MessageCircle,
 } from 'lucide-react';
 import { useRedcover } from '../../contexts/RedcoverContext';
 import { ReadingInvitation, TogetherServer } from '../../models/types';
@@ -201,13 +202,12 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             <span>Redcover</span>
           </Link>
 
-          {/* Desktop Navigation Links (Strictly Home, Explore, Hub, Create) */}
+          {/* Primary navigation; Hub opens from the dedicated messages control. */}
           <nav aria-label="Primary navigation" className={`${isAuthPage ? 'hidden' : 'hidden md:flex'} items-center gap-1 rounded-full border border-white/35 bg-white/55 px-1.5 py-1 text-sm font-medium text-[#6E6E77] shadow-sm shadow-black/5 backdrop-blur-xl dark:border-white/10 dark:bg-white/5 dark:text-[#9E9EA8]`}>
             {[
               { to: '/', label: 'Home', end: true },
               { to: '/explore', label: 'Explore', end: false },
-              { to: '/rooms', label: 'Red Ball', end: false },
-              { to: '/hub', label: 'Hub', end: false },
+              { to: '/rooms', label: 'Red Bowl', end: false },
               { to: '/create', label: 'Create', end: false },
             ].map((item) => (
               <NavLink
@@ -223,12 +223,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                 }
               >
                 <span>{item.label}</span>
-                {item.to === '/hub' && totalUnreadDirectMessages > 0 && (
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#E43136]"></span>
-                  </span>
-                )}
               </NavLink>
             ))}
           </nav>
@@ -243,6 +237,11 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               className="p-2 rounded-lg text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#202020] dark:hover:text-white hover:bg-[#F1F1F4] dark:hover:bg-[#121217] transition-colors cursor-pointer"
             >
               <Search className="w-4 h-4" />
+            </button>
+
+            <button type="button" onClick={() => navigate('/hub')} aria-label="Messages" title="Messages" className="relative rounded-lg p-2 text-[#6E6E77] transition-colors hover:bg-[#F1F1F4] hover:text-[#202020] dark:text-[#9E9EA8] dark:hover:bg-[#121217] dark:hover:text-white">
+              <MessageCircle className="h-4 w-4" />
+              {totalUnreadDirectMessages > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-[#E43136] px-1 text-center text-[9px] font-bold leading-4 text-white">{totalUnreadDirectMessages > 9 ? '9+' : totalUnreadDirectMessages}</span>}
             </button>
 
             {/* Instant Theme Switcher (Light / Black Dark Mode) */}
@@ -541,7 +540,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           }
         >
           <Users className="w-4 h-4" />
-          <span>Red Ball</span>
+          <span>Red Bowl</span>
         </NavLink>
         <NavLink
           to="/hub"
@@ -552,7 +551,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           }
         >
           <div className="relative">
-            <Users className="w-4 h-4" />
+            <MessageCircle className="w-4 h-4" />
             {totalUnreadDirectMessages > 0 && (
               <span className="absolute -top-1 -right-1 flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
@@ -560,7 +559,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               </span>
             )}
           </div>
-          <span>Hub</span>
+          <span>Messages</span>
         </NavLink>
         <NavLink
           to={currentUser ? `/profile/${currentUser.uid}` : '/auth'}

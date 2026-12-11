@@ -1576,6 +1576,16 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Red Bowl has its own public identity, separate from the Redcover profile.
+    // Profile reads and updates go through callables. Public aliases contain no
+    // email or Redcover profile fields; UID values are used only for app routing.
+    match /redBowlProfiles/{uid} {
+      allow get: if isVerified() && request.auth.uid == uid;
+      allow list: if false;
+      // Profile validation and username uniqueness are enforced by the callable.
+      allow create, update, delete: if false;
+    }
+
     // Public, book-focused group chat rooms. The original invitation-only Groups
     // model remains separate and keeps its existing membership rules.
     match /groupRooms/{roomId} {
@@ -1584,7 +1594,8 @@ service cloud.firestore {
         || (resource.data.memberIds is list && resource.data.memberIds.hasAny([request.auth.uid]))
         || resource.data.isPublic == true
       );
-      allow list: if isVerified() && resource.data.isPublic == true;
+      allow list: if isVerified() && (resource.data.isPublic == true
+        || (resource.data.memberIds is list && resource.data.memberIds.hasAny([request.auth.uid])));
       allow create: if isVerified()
         && isValidId(roomId)
         && isValidGroupRoom(incoming())
