@@ -60,6 +60,7 @@ import { ConversationList } from '../components/chat/ConversationList';
 import { SocialHubTab } from '../components/social/SocialHubTab';
 import { GroupChatView } from '../components/groups/GroupChatView';
 import { CreateGroupModal } from '../components/groups/CreateGroupModal';
+import { GroupRoomsView } from '../components/groups/GroupRoomsView';
 import { SharedReadingSessionView } from '../components/reading/SharedReadingSessionView';
 import { TogetherServersView } from '../components/together/TogetherServersView';
 import { TOGETHER_SERVERS_ENABLED } from '../config/featureFlags';
@@ -362,6 +363,7 @@ const AuthenticatedHubPage: React.FC<{
 
   const activeHubSection = useMemo(() => {
     if (TOGETHER_SERVERS_ENABLED && location.pathname.includes('/hub/servers')) return 'servers';
+    if (location.pathname.includes('/hub/group-rooms')) return 'group-rooms';
     if (location.pathname.includes('/hub/groups')) return 'groups';
     if (location.pathname.includes('/hub/reading')) return 'reading';
     if (location.pathname.includes('/hub/books')) return 'books';
@@ -1174,6 +1176,13 @@ const AuthenticatedHubPage: React.FC<{
               icon: Users,
               badge: groupInvitations.filter((g) => g.status === 'pending').length || null,
             },
+            {
+              id: 'group-rooms',
+              to: '/hub/group-rooms',
+              label: 'Group Rooms',
+              icon: MessageSquare,
+              badge: null,
+            },
             ...(TOGETHER_SERVERS_ENABLED
               ? [{
                   id: 'servers',
@@ -1281,6 +1290,10 @@ const AuthenticatedHubPage: React.FC<{
 
       {TOGETHER_SERVERS_ENABLED && activeHubSection === 'servers' && currentUser && (
         <TogetherServersView currentUser={currentUser} />
+      )}
+
+      {activeHubSection === 'group-rooms' && currentUser && (
+        <GroupRoomsView currentUser={currentUser} books={books} addToast={addToast} />
       )}
 
       {/* 1. DIRECT CHATS (Two-Panel Instagram Web DM Layout) */}
