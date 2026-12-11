@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, onSnapshot, or, query, where } from 'firebase/firestore';
 import { Activity, ArrowLeft, BookOpen, Check, Copy, Crown, Info, Loader2, MoreHorizontal, Pin, Plus, Search, Settings, Shield, Share2, UserRound, Users, X, Volume2, VolumeX } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../../services/firebase/firebaseConfig';
@@ -73,6 +73,9 @@ function parseGroupRoom(item: { id: string; data: () => Record<string, any> }): 
 export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, users, books, friendships, acceptedFriends, updateFriendshipStatus, sendFriendRequest, blockUser, removeFriendship, isPlatformAdmin, addToast }) => {
   const navigate = useNavigate();
   const [rooms, setRooms] = useState<GroupRoom[]>([]);
+  const [roomsLoadError, setRoomsLoadError] = useState('');
+  const [requestsLoadError, setRequestsLoadError] = useState('');
+  const [listenerRetryVersion, setListenerRetryVersion] = useState(0);
   const [redBowlFriendships, setRedBowlFriendships] = useState<Friendship[]>([]);
   const [messages, setMessages] = useState<GroupRoomMessage[]>([]);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('roomId'));
@@ -182,26 +185,37 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
     };
     const failSubscription = (error: unknown) => {
       console.warn('Group rooms subscription failed:', error);
-      addToast('Could not load rooms. Check your connection and try again.', 'error');
+      const code = String((error as { code?: string })?.code || '');
+      const message = code.includes('permission-denied')
+        ? 'Red Bowl room access was denied. Check the signed-in account and deploy the current Firestore rules to the Red Bowl database.'
+        : code.includes('failed-precondition')
+          ? 'Red Bowl rooms need a Firestore index. Open the Firebase error details and create the suggested index.'
+          : code.includes('unavailable')
+            ? 'Red Bowl rooms are temporarily unreachable. Check your connection and retry.'
+            : 'Could not load rooms. Retry in a moment.';
+      setRoomsLoadError(message);
     };
-    const stopPublic = onSnapshot(publicRoomsQuery, (snapshot) => { publicRooms.clear(); snapshot.docs.forEach((item) => publicRooms.set(item.id, parseGroupRoom(item))); publishRooms(); }, failSubscription);
-    const stopMember = onSnapshot(memberRoomsQuery, (snapshot) => { memberRooms.clear(); snapshot.docs.forEach((item) => memberRooms.set(item.id, parseGroupRoom(item))); publishRooms(); }, failSubscription);
+    const stopPublic = onSnapshot(publicRoomsQuery, (snapshot) => { setRoomsLoadError(''); publicRooms.clear(); snapshot.docs.forEach((item) => publicRooms.set(item.id, parseGroupRoom(item))); publishRooms(); }, failSubscription);
+    const stopMember = onSnapshot(memberRoomsQuery, (snapshot) => { setRoomsLoadError(''); memberRooms.clear(); snapshot.docs.forEach((item) => memberRooms.set(item.id, parseGroupRoom(item))); publishRooms(); }, failSubscription);
     return () => { stopPublic(); stopMember(); };
-  }, [addToast, currentUser.uid]);
+  }, [currentUser.uid, listenerRetryVersion]);
 
   useEffect(() => {
-    const byQuery = new Map<string, Friendship[]>();
-    const publish = () => setRedBowlFriendships([...new Map([...byQuery.values()].flat().map((item) => [item.id, item])).values()]);
-    const stopRequester = onSnapshot(query(collection(db, 'redBowlFriendships'), where('requesterId', '==', currentUser.uid)), (snapshot) => {
-      byQuery.set('requester', snapshot.docs.map((item) => ({ id: item.id, requesterId: String(item.data().requesterId || ''), receiverId: String(item.data().receiverId || ''), requesterName: String(item.data().requesterName || ''), receiverName: String(item.data().receiverName || ''), requesterAvatar: '', receiverAvatar: '', blockerId: String(item.data().blockerId || ''), status: item.data().status as Friendship['status'], createdAt: toIsoString(item.data().createdAt), updatedAt: toIsoString(item.data().updatedAt) })));
-      publish();
-    }, (error) => { console.warn('Red Bowl connections subscription failed:', error); addToast('Could not load Red Bowl requests. Please retry.', 'error'); });
-    const stopReceiver = onSnapshot(query(collection(db, 'redBowlFriendships'), where('receiverId', '==', currentUser.uid)), (snapshot) => {
-      byQuery.set('receiver', snapshot.docs.map((item) => ({ id: item.id, requesterId: String(item.data().requesterId || ''), receiverId: String(item.data().receiverId || ''), requesterName: String(item.data().requesterName || ''), receiverName: String(item.data().receiverName || ''), requesterAvatar: '', receiverAvatar: '', blockerId: String(item.data().blockerId || ''), status: item.data().status as Friendship['status'], createdAt: toIsoString(item.data().createdAt), updatedAt: toIsoString(item.data().updatedAt) })));
-      publish();
-    }, (error) => { console.warn('Red Bowl connections subscription failed:', error); addToast('Could not load Red Bowl requests. Please retry.', 'error'); });
-    return () => { stopRequester(); stopReceiver(); };
-  }, [currentUser.uid, addToast]);
+    const requestsQuery = query(collection(db, 'redBowlFriendships'), or(
+      where('requesterId', '==', currentUser.uid),
+      where('receiverId', '==', currentUser.uid),
+    ));
+    return onSnapshot(requestsQuery, (snapshot) => {
+      setRequestsLoadError('');
+      setRedBowlFriendships(snapshot.docs.map((item) => ({ id: item.id, requesterId: String(item.data().requesterId || ''), receiverId: String(item.data().receiverId || ''), requesterName: String(item.data().requesterName || ''), receiverName: String(item.data().receiverName || ''), requesterAvatar: '', receiverAvatar: '', blockerId: String(item.data().blockerId || ''), status: item.data().status as Friendship['status'], createdAt: toIsoString(item.data().createdAt), updatedAt: toIsoString(item.data().updatedAt) })));
+    }, (error) => {
+      console.warn('Red Bowl connections subscription failed:', error);
+      const code = String((error as { code?: string })?.code || '');
+      setRequestsLoadError(code.includes('permission-denied')
+        ? 'Red Bowl requests were blocked by Firestore rules. Deploy the current rules, then reload this page.'
+        : code.includes('unavailable') ? 'Red Bowl requests are temporarily unreachable. Check your connection and retry.' : 'Could not load Red Bowl requests. Retry in a moment.');
+    });
+  }, [currentUser.uid, listenerRetryVersion]);
 
   const sendBowlFriendRequest = async (target: UserProfile) => { await sendRedBowlFriendRequest(target.uid); };
   const updateBowlFriendship = async (id: string, status: Friendship['status']) => { await manageRedBowlFriendship(id, status === 'accepted' ? 'accept' : 'reject'); };
@@ -453,6 +467,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
           {profileMenuOpen && <><button type="button" aria-label="Close profile menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setProfileMenuOpen(false)} /><section className="absolute right-0 top-11 z-50 w-64 overflow-hidden rounded-2xl border border-[#E4E4EA] bg-white p-2 shadow-2xl dark:border-[#363640] dark:bg-[#19191F]"><div className="flex items-center gap-2.5 border-b border-[#EEEEF2] px-2 py-2.5 dark:border-[#303039]"><UserAvatar photoURL={bowlUser.photoURL} name={bowlUser.displayName} size="md" /><div className="min-w-0"><p className="truncate text-xs font-bold text-[#272730] dark:text-white">{bowlUser.displayName}</p><p className="truncate text-[10px] text-[#858590]">@{bowlUser.username}</p></div></div><button type="button" onClick={() => { setProfileName(bowlUser.displayName); setProfileUsername(bowlUser.username); setProfileAvatar(bowlUser.photoURL); setProfileMenuOpen(false); setShowProfileEditor(true); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#474751] hover:bg-[#FFF3F4] hover:text-[#E43136] dark:text-[#D1D1D8] dark:hover:bg-[#2A1C20]"><UserRound className="h-4 w-4" />Manage Red Bowl profile</button>{[[Settings, 'Settings', '/settings'], [Activity, 'Activities', `/profile/${currentUser.uid}?tab=activity`], [Shield, 'Privacy', '/settings'], [Crown, 'Become a member', '/membership']].map(([Icon, label, path]: any) => <button key={label} type="button" onClick={() => { setProfileMenuOpen(false); if (label === 'Become a member') navigate(path); else setShowProfileEditor(true); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#474751] hover:bg-[#FFF3F4] hover:text-[#E43136] dark:text-[#D1D1D8] dark:hover:bg-[#2A1C20]"><Icon className="h-4 w-4" />{label}</button>)}<button type="button" onClick={() => { setRoomSoundsEnabled((enabled) => { localStorage.setItem('redball:sounds-muted', String(enabled)); return !enabled; }); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-[#474751] hover:bg-[#FFF3F4] dark:text-[#D1D1D8] dark:hover:bg-[#2A1C20]">{roomSoundsEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}{roomSoundsEnabled ? 'Mute room sounds' : 'Enable room sounds'}</button></section></>}
         </div>
       </header>
+      {(roomsLoadError || (workspaceTab === 'requests' && requestsLoadError)) && <div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-800 dark:border-red-950 dark:bg-red-950/30 dark:text-red-200"><span>{workspaceTab === 'requests' && requestsLoadError ? requestsLoadError : roomsLoadError}</span><button type="button" onClick={() => { setRoomsLoadError(''); setRequestsLoadError(''); setListenerRetryVersion((version) => version + 1); }} className="shrink-0 rounded-lg border border-current/20 px-3 py-1.5 font-semibold">Retry</button></div>}
       {workspaceTab === 'room-dms' ? <GroupRoomDMsView currentUser={bowlUser} users={bowlUsers} rooms={rooms} friendships={redBowlFriendships} acceptedFriends={acceptedBowlFriends} updateFriendshipStatus={updateBowlFriendship} sendFriendRequest={sendBowlFriendRequest} blockUser={blockBowlUser} removeFriendship={removeBowlFriendship} addToast={addToast} /> : workspaceTab === 'community' ? <GroupRoomCommunityView currentUser={bowlUser} users={bowlUsers} rooms={rooms} addToast={addToast} /> : <div className="flex min-h-0 flex-1 overflow-hidden">
       {workspaceTab !== 'my-rooms' && <aside className={`${selectedRoomId ? 'hidden lg:flex' : 'flex'} w-full lg:w-[31%] lg:min-w-[290px] lg:max-w-[380px] min-h-0 flex-col border-r border-[#DDDDE3] dark:border-[#2C2C35]`}>
         <div className="border-b border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#111116]">
