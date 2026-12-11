@@ -723,7 +723,10 @@ service cloud.firestore {
         'id', 'name', 'topic', 'creatorId', 'creatorName', 'memberIds',
         'isPublic', 'lastMessage', 'lastSenderId', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
-        'id', 'name', 'topic', 'creatorId', 'creatorName', 'memberIds', 'isPublic',
+        'id', 'name', 'topic', 'category', 'creatorId', 'creatorName', 'memberIds',
+        'adminIds', 'moderatorIds', 'pendingUserIds', 'bannedUserIds', 'isPublic',
+        'isOfficial', 'officialOrder', 'joinPolicy', 'allowBookSharing', 'memberLimit',
+        'slowModeSeconds', 'isArchived', 'pinnedMessageId', 'pinnedMessageText', 'pinnedBy',
         'lastMessage', 'lastSenderId', 'lastMessageAt', 'createdAt', 'updatedAt'
       ])
         && isValidId(data.id)
@@ -731,9 +734,24 @@ service cloud.firestore {
         && data.topic is string && data.topic.size() <= 180
         && isValidId(data.creatorId)
         && data.creatorName is string && data.creatorName.size() <= 100
-        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 500
+        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 1000
         && data.memberIds.hasAny([data.creatorId])
         && data.isPublic == true
+        && (!('category' in data) || data.category in ['general', 'book-club', 'new-releases', 'fantasy-sci-fi', 'graphic-novels', 'writers', 'language', 'other'])
+        && (!('adminIds' in data) || (data.adminIds is list && data.adminIds.size() <= 50 && data.adminIds.hasAny([data.creatorId]) && data.adminIds.hasOnly(data.memberIds)))
+        && (!('moderatorIds' in data) || ('adminIds' in data && data.moderatorIds is list && data.moderatorIds.size() <= 100 && data.moderatorIds.hasOnly(data.memberIds) && !data.moderatorIds.hasAny(data.adminIds)))
+        && (!('pendingUserIds' in data) || (data.pendingUserIds is list && data.pendingUserIds.size() <= 1000))
+        && (!('bannedUserIds' in data) || (data.bannedUserIds is list && data.bannedUserIds.size() <= 5000))
+        && (!('isOfficial' in data) || data.isOfficial is bool)
+        && (!('officialOrder' in data) || (data.officialOrder is int && data.officialOrder >= 1 && data.officialOrder <= 10))
+        && (!('joinPolicy' in data) || data.joinPolicy in ['open', 'approval'])
+        && (!('allowBookSharing' in data) || data.allowBookSharing is bool)
+        && (!('memberLimit' in data) || (data.memberLimit is int && data.memberLimit >= 2 && data.memberLimit <= 1000 && data.memberIds.size() <= data.memberLimit))
+        && (!('slowModeSeconds' in data) || data.slowModeSeconds in [0, 5, 10, 30, 60])
+        && (!('isArchived' in data) || data.isArchived is bool)
+        && (!('pinnedMessageId' in data) || (data.pinnedMessageId is string && data.pinnedMessageId.size() <= 128))
+        && (!('pinnedMessageText' in data) || (data.pinnedMessageText is string && data.pinnedMessageText.size() <= 300))
+        && (!('pinnedBy' in data) || isValidId(data.pinnedBy))
         && data.lastMessage is string && data.lastMessage.size() <= 200
         && isValidId(data.lastSenderId)
         && (!('lastMessageAt' in data) || data.lastMessageAt is timestamp)
@@ -745,7 +763,7 @@ service cloud.firestore {
         'id', 'roomId', 'senderId', 'senderName', 'senderAvatar', 'text', 'createdAt'
       ]) && data.keys().hasOnly([
         'id', 'roomId', 'senderId', 'senderName', 'senderAvatar', 'text', 'createdAt',
-        'replyTo', 'bookAttachment'
+        'replyTo', 'bookAttachment', 'isDeletedForEveryone', 'deletedAt'
       ])
         && isValidId(data.id) && isValidId(data.roomId) && isValidId(data.senderId)
         && data.senderName is string && data.senderName.size() <= 100
@@ -753,7 +771,34 @@ service cloud.firestore {
         && data.text is string && data.text.size() <= 3000
         && data.createdAt is timestamp
         && (!('replyTo' in data) || data.replyTo is map)
-        && (!('bookAttachment' in data) || data.bookAttachment is map);
+        && (!('bookAttachment' in data) || data.bookAttachment is map)
+        && (!('isDeletedForEveryone' in data) || data.isDeletedForEveryone is bool)
+        && (!('deletedAt' in data) || data.deletedAt is timestamp);
+    }
+
+    function isGroupRoomMember(roomId) {
+      return isVerified()
+        && exists(/databases/$(database)/documents/groupRooms/$(roomId))
+        && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.memberIds.hasAny([request.auth.uid])
+        && (!('bannedUserIds' in get(/databases/$(database)/documents/groupRooms/$(roomId)).data)
+          || !get(/databases/$(database)/documents/groupRooms/$(roomId)).data.bannedUserIds.hasAny([request.auth.uid]));
+    }
+
+    function isGroupRoomAdmin(roomId) {
+      return isVerified() && exists(/databases/$(database)/documents/groupRooms/$(roomId)) && (
+        isAdmin()
+        || get(/databases/$(database)/documents/groupRooms/$(roomId)).data.creatorId == request.auth.uid
+        || (get(/databases/$(database)/documents/groupRooms/$(roomId)).data.adminIds is list
+          && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.adminIds.hasAny([request.auth.uid]))
+      );
+    }
+
+    function isGroupRoomModerator(roomId) {
+      return isGroupRoomAdmin(roomId) || (
+        isGroupRoomMember(roomId)
+        && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.moderatorIds is list
+        && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.moderatorIds.hasAny([request.auth.uid])
+      );
     }
 
     function isValidNotification(data) {
@@ -1528,13 +1573,23 @@ service cloud.firestore {
     // Public, book-focused group chat rooms. The original invitation-only Groups
     // model remains separate and keeps its existing membership rules.
     match /groupRooms/{roomId} {
-      allow get, list: if isVerified() && resource.data.isPublic == true;
+      allow get: if isVerified() && (
+        resource.data.creatorId == request.auth.uid
+        || (resource.data.memberIds is list && resource.data.memberIds.hasAny([request.auth.uid]))
+        || resource.data.isPublic == true
+      );
+      allow list: if isVerified() && resource.data.isPublic == true;
       allow create: if isVerified()
         && isValidId(roomId)
         && isValidGroupRoom(incoming())
         && incoming().id == roomId
         && incoming().creatorId == request.auth.uid
         && incoming().memberIds == [request.auth.uid]
+        && incoming().adminIds == [request.auth.uid]
+        && incoming().moderatorIds == []
+        && incoming().pendingUserIds == []
+        && incoming().bannedUserIds == []
+        && incoming().isOfficial == false
         && incoming().lastSenderId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -1544,24 +1599,32 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().creatorId == existing().creatorId
         && incoming().creatorName == existing().creatorName
-        && incoming().name == existing().name
-        && incoming().topic == existing().topic
         && incoming().isPublic == existing().isPublic
+        && ((!('isOfficial' in existing()) && !('isOfficial' in incoming()))
+          || (('isOfficial' in existing()) && incoming().isOfficial == existing().isOfficial))
+        && ((!('officialOrder' in existing()) && !('officialOrder' in incoming()))
+          || (('officialOrder' in existing()) && incoming().officialOrder == existing().officialOrder))
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (existing().memberIds.hasAny([request.auth.uid])
-            && incoming().memberIds == existing().memberIds
-            && incoming().lastSenderId == request.auth.uid
-            && incoming().lastMessageAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'lastMessage', 'lastSenderId', 'lastMessageAt', 'updatedAt'
-            ]))
-          || (!existing().memberIds.hasAny([request.auth.uid])
+          (!existing().memberIds.hasAny([request.auth.uid])
+            && (!('bannedUserIds' in existing()) || !existing().bannedUserIds.hasAny([request.auth.uid]))
+            && (!('joinPolicy' in existing()) || existing().joinPolicy == 'open')
+            && existing().isPublic == true
             && incoming().memberIds.hasAny([request.auth.uid])
             && incoming().memberIds.hasAll(existing().memberIds)
             && incoming().memberIds.size() == existing().memberIds.size() + 1
+            && incoming().memberIds.size() <= (('memberLimit' in existing()) ? existing().memberLimit : 1000)
             && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt']))
+          || (!existing().memberIds.hasAny([request.auth.uid])
+            && (!('bannedUserIds' in existing()) || !existing().bannedUserIds.hasAny([request.auth.uid]))
+            && existing().isPublic == true
+            && existing().joinPolicy == 'approval'
+            && incoming().memberIds == existing().memberIds
+            && incoming().pendingUserIds.hasAny([request.auth.uid])
+            && incoming().pendingUserIds.hasAll(existing().pendingUserIds)
+            && incoming().pendingUserIds.size() == existing().pendingUserIds.size() + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['pendingUserIds', 'updatedAt']))
           || (existing().memberIds.hasAny([request.auth.uid])
             && request.auth.uid != existing().creatorId
             && !incoming().memberIds.hasAny([request.auth.uid])
@@ -1573,18 +1636,19 @@ service cloud.firestore {
       allow delete: if false;
 
       match /messages/{messageId} {
-        allow get, list: if isVerified()
-          && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.memberIds.hasAny([request.auth.uid]);
-        allow create: if isVerified()
-          && isValidId(roomId)
-          && isValidId(messageId)
-          && isValidGroupRoomMessage(incoming())
-          && incoming().id == messageId
-          && incoming().roomId == roomId
-          && incoming().senderId == request.auth.uid
-          && incoming().createdAt == request.time
-          && get(/databases/$(database)/documents/groupRooms/$(roomId)).data.memberIds.hasAny([request.auth.uid]);
+        allow get, list: if isGroupRoomMember(roomId);
+        // Messages are created and moderated by verified callables so slow mode,
+        // room membership, bans, and published-book checks cannot be bypassed.
         allow update, delete: if false;
+      }
+
+      match /moderationLog/{entryId} {
+        allow get, list: if isGroupRoomModerator(roomId);
+        allow create, update, delete: if false;
+      }
+
+      match /rateLimits/{userId} {
+        allow read, write: if false;
       }
     }
 

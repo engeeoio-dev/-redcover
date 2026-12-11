@@ -1,24 +1,29 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { ArrowLeft, BookOpen, Loader2, Plus, Search, Users, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, Loader2, Pin, Plus, Search, Settings, Users, X } from 'lucide-react';
 import { db } from '../../services/firebase/firebaseConfig';
 import { toIsoString } from '../../services/firebase/storageService';
 import { Book, ChatMessageReply, UserProfile } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
 import { RedCodeCard } from '../books/RedCodeCard';
 import { ChatComposer } from '../chat/ChatComposer';
+import { GroupRoomAdminModal } from './GroupRoomAdminModal';
 import {
   createGroupRoom,
   GroupRoom,
   GroupRoomMessage,
   joinGroupRoom,
   leaveGroupRoom,
+  manageGroupRoom,
+  seedOfficialGroupRooms,
   sendGroupRoomMessage,
 } from '../../services/firebase/groupRoomService';
 
 interface GroupRoomsViewProps {
   currentUser: UserProfile;
+  users: UserProfile[];
   books: Book[];
+  isPlatformAdmin: boolean;
   addToast: (message: string, type?: any) => void;
 }
 
@@ -29,13 +34,16 @@ function formatTime(value?: string): string {
   return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
-export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, books, addToast }) => {
+export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, users, books, isPlatformAdmin, addToast }) => {
   const [rooms, setRooms] = useState<GroupRoom[]>([]);
   const [messages, setMessages] = useState<GroupRoomMessage[]>([]);
-  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('roomId'));
   const [roomName, setRoomName] = useState('');
   const [topic, setTopic] = useState('');
+  const [category, setCategory] = useState('general');
   const [roomSearch, setRoomSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [showRoomSettings, setShowRoomSettings] = useState(false);
   const [creating, setCreating] = useState(false);
   const [busyRoomId, setBusyRoomId] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<ChatMessageReply | null>(null);
@@ -55,7 +63,21 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
           creatorId: String(data.creatorId || ''),
           creatorName: String(data.creatorName || 'Reader'),
           memberIds: Array.isArray(data.memberIds) ? data.memberIds : [],
+          adminIds: Array.isArray(data.adminIds) ? data.adminIds : [],
+          moderatorIds: Array.isArray(data.moderatorIds) ? data.moderatorIds : [],
+          pendingUserIds: Array.isArray(data.pendingUserIds) ? data.pendingUserIds : [],
+          bannedUserIds: Array.isArray(data.bannedUserIds) ? data.bannedUserIds : [],
           isPublic: data.isPublic === true,
+          isOfficial: data.isOfficial === true,
+          officialOrder: Number(data.officialOrder || 0) || undefined,
+          category: String(data.category || 'general'),
+          joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open',
+          allowBookSharing: data.allowBookSharing !== false,
+          memberLimit: Number(data.memberLimit || 1000),
+          slowModeSeconds: Number(data.slowModeSeconds || 0),
+          isArchived: data.isArchived === true,
+          pinnedMessageId: String(data.pinnedMessageId || ''),
+          pinnedMessageText: String(data.pinnedMessageText || ''),
           lastMessage: String(data.lastMessage || ''),
           lastSenderId: String(data.lastSenderId || ''),
           lastMessageAt: toIsoString(data.lastMessageAt),
@@ -63,7 +85,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
           updatedAt: toIsoString(data.updatedAt),
         } satisfies GroupRoom;
       });
-      next.sort((a, b) => new Date(b.lastMessageAt || b.createdAt).getTime() - new Date(a.lastMessageAt || a.createdAt).getTime());
+      next.sort((a, b) => Number(Boolean(b.isOfficial)) - Number(Boolean(a.isOfficial)) || (a.officialOrder || 999) - (b.officialOrder || 999) || new Date(b.lastMessageAt || b.createdAt).getTime() - new Date(a.lastMessageAt || a.createdAt).getTime());
       setRooms(next);
     }, (error) => {
       console.warn('Group rooms subscription failed:', error);
@@ -74,17 +96,20 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
   const activeRoom = useMemo(() => rooms.find((room) => room.id === selectedRoomId) || null, [rooms, selectedRoomId]);
   const isMember = Boolean(activeRoom?.memberIds.includes(currentUser.uid));
   const isCreator = activeRoom?.creatorId === currentUser.uid;
+  const isRoomAdmin = Boolean(activeRoom && (isPlatformAdmin || isCreator || activeRoom.adminIds?.includes(currentUser.uid)));
+  const isRoomModerator = Boolean(isRoomAdmin || activeRoom?.moderatorIds?.includes(currentUser.uid));
   const shareableBooks = useMemo(() => books.filter((book) => book.status === 'published'), [books]);
   const filteredRooms = useMemo(() => {
     const term = roomSearch.trim().toLocaleLowerCase();
-    if (!term) return rooms;
-    return rooms.filter((room) =>
-      `${room.name} ${room.topic} ${room.creatorName}`.toLocaleLowerCase().includes(term)
-    );
-  }, [rooms, roomSearch]);
+    return rooms.filter((room) => {
+      const matchesText = !term || `${room.name} ${room.topic} ${room.creatorName} ${room.category || ''}`.toLocaleLowerCase().includes(term);
+      const matchesCategory = categoryFilter === 'all' || (categoryFilter === 'official' ? room.isOfficial : room.category === categoryFilter);
+      return matchesText && matchesCategory;
+    });
+  }, [rooms, roomSearch, categoryFilter]);
 
   useEffect(() => {
-    if (!activeRoom) {
+    if (!activeRoom || !isMember) {
       setMessages([]);
       return;
     }
@@ -101,6 +126,8 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
           createdAt: toIsoString(data.createdAt),
           replyTo: data.replyTo,
           bookAttachment: data.bookAttachment,
+          isDeletedForEveryone: data.isDeletedForEveryone === true,
+          deletedAt: data.deletedAt ? toIsoString(data.deletedAt) : undefined,
         } satisfies GroupRoomMessage;
       });
       next.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
@@ -109,7 +136,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
       console.warn('Group room messages subscription failed:', error);
       addToast('Could not load room messages. Please retry.', 'error');
     });
-  }, [activeRoom?.id, addToast]);
+  }, [activeRoom?.id, isMember, addToast]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -120,10 +147,11 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
     if (creating || !roomName.trim()) return;
     setCreating(true);
     try {
-      const id = await createGroupRoom(roomName, topic, currentUser);
+      const id = await createGroupRoom(roomName, topic, category, currentUser);
       setSelectedRoomId(id);
       setRoomName('');
       setTopic('');
+      setCategory('general');
       addToast('Room created. Invite readers by sharing its name.', 'success');
     } catch (error) {
       console.error('Create group room failed:', error);
@@ -142,14 +170,42 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
   const handleJoin = async (room: GroupRoom) => {
     setBusyRoomId(room.id);
     try {
-      await joinGroupRoom(room.id, currentUser.uid);
-      setSelectedRoomId(room.id);
-      addToast(`Joined ${room.name}.`, 'success');
+      const status = await joinGroupRoom(room.id, currentUser.uid);
+      if (status === 'joined') {
+        setSelectedRoomId(room.id);
+        addToast(`Joined ${room.name}.`, 'success');
+      } else {
+        addToast(`Join request sent to ${room.name} moderators.`, 'success');
+      }
     } catch (error) {
       console.error('Join group room failed:', error);
       addToast('Could not join this room. Please refresh and retry.', 'error');
     } finally {
       setBusyRoomId(null);
+    }
+  };
+
+  const handleSeedOfficialRooms = async () => {
+    setBusyRoomId('official-seed');
+    try {
+      const result = await seedOfficialGroupRooms();
+      addToast(`${result.created.length} official rooms created${result.existing.length ? `; ${result.existing.length} already existed` : ''}.`, 'success');
+    } catch (error) {
+      console.error('Seed official rooms failed:', error);
+      addToast('Could not create official rooms. Sign in with the provisioned owner account and deploy the Functions update.', 'error');
+    } finally {
+      setBusyRoomId(null);
+    }
+  };
+
+  const handleMessageAction = async (action: 'message.pin' | 'message.unpin' | 'message.delete', message: GroupRoomMessage) => {
+    if (!activeRoom) return;
+    try {
+      await manageGroupRoom(activeRoom.id, action, { messageId: message.id });
+      addToast(action === 'message.pin' ? 'Message pinned.' : action === 'message.unpin' ? 'Pinned message removed.' : 'Message removed.', 'success');
+    } catch (error) {
+      console.error('Room message action failed:', error);
+      addToast('Could not update that message. Check your room role and Functions deployment.', 'error');
     }
   };
 
@@ -188,6 +244,9 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
           <form onSubmit={handleCreate} className="rounded-xl border border-[#E8E8ED] bg-white/80 p-2.5 dark:border-[#33333D] dark:bg-[#111116]/80">
             <div className="mb-2 text-[11px] font-semibold text-[#4F4F59] dark:text-[#D4D4DA]">Start a room</div>
             <input ref={roomNameInputRef} value={roomName} onChange={(event) => setRoomName(event.target.value)} maxLength={60} placeholder="Give your room a name" className="mb-2 h-9 w-full rounded-lg border border-[#DDDDE3] bg-transparent px-3 text-xs outline-none focus:border-[#E43136] dark:border-[#33333D]" />
+            <select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Room category" className="mb-2 h-9 w-full rounded-lg border border-[#DDDDE3] bg-transparent px-3 text-xs text-[#555560] outline-none focus:border-[#E43136] dark:border-[#33333D] dark:text-white">
+              {[['general', 'General'], ['book-club', 'Book club'], ['new-releases', 'New releases'], ['fantasy-sci-fi', 'Fantasy & sci-fi'], ['graphic-novels', 'Graphic novels'], ['writers', 'Writers'], ['language', 'Language learning'], ['other', 'Other']].map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
             <div className="flex gap-2">
               <input value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={180} placeholder="Topic (optional)" className="h-9 min-w-0 flex-1 rounded-lg border border-[#DDDDE3] bg-transparent px-3 text-xs outline-none focus:border-[#E43136] dark:border-[#33333D]" />
               <button disabled={creating || !roomName.trim()} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#E43136] px-3 text-xs font-semibold text-white transition hover:bg-[#C8282D] disabled:opacity-50">
@@ -195,7 +254,11 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
               </button>
             </div>
           </form>
-          <div className="mt-3 flex items-center justify-between px-0.5 text-[10px] text-[#858590]"><span>{roomSearch ? `${filteredRooms.length} matches` : 'Open to all readers'}</span><span>{rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}</span></div>
+          <div className="mt-3 flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+            {[['all', 'All'], ['official', 'Official'], ['book-club', 'Book clubs'], ['new-releases', 'New'], ['fantasy-sci-fi', 'Fantasy'], ['graphic-novels', 'Graphic'], ['writers', 'Writers']].map(([id, label]) => <button key={id} type="button" onClick={() => setCategoryFilter(id)} className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${categoryFilter === id ? 'border-[#E43136] bg-[#E43136] text-white' : 'border-[#E4E4EA] bg-white/60 text-[#74747F] hover:border-[#E43136]/50 dark:border-[#373740] dark:bg-[#17171D] dark:text-[#C4C4CC]'}`}>{label}</button>)}
+          </div>
+          <div className="mt-2 flex items-center justify-between px-0.5 text-[10px] text-[#858590]"><span>{roomSearch || categoryFilter !== 'all' ? `${filteredRooms.length} matching rooms` : 'Explore reader communities'}</span><span>{rooms.length} total</span></div>
+          {isPlatformAdmin && <button type="button" disabled={busyRoomId === 'official-seed'} onClick={() => void handleSeedOfficialRooms()} className="mt-2 w-full rounded-lg border border-[#E43136]/25 px-3 py-2 text-left text-[10px] font-semibold text-[#E43136] hover:bg-[#FFF3F4] disabled:opacity-50 dark:hover:bg-[#E43136]/10">{busyRoomId === 'official-seed' ? 'Preparing official rooms…' : 'Initialize 5 Redcover official rooms'}</button>}
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#F1F1F4] dark:divide-[#2C2C35]">
           {rooms.length === 0 ? (
@@ -212,19 +275,21 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
             </div>
           ) : filteredRooms.map((room) => {
             const joined = room.memberIds.includes(currentUser.uid);
+            const requested = room.pendingUserIds?.includes(currentUser.uid) || false;
+            const banned = room.bannedUserIds?.includes(currentUser.uid) || false;
             const selected = room.id === selectedRoomId;
             return (
               <div key={room.id} className={`group flex items-center gap-2.5 px-3.5 py-3 transition-colors ${selected ? 'bg-[#FFF3F4] dark:bg-[#E43136]/15 border-l-[3px] border-[#E43136]' : 'hover:bg-[#FAFAFB] dark:hover:bg-[#1D1D24]'}`}>
                 <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#FFE4E6] to-[#FFF7F7] text-sm font-bold text-[#E43136] dark:from-[#4A2025] dark:to-[#27181A]">{room.name.slice(0, 1).toUpperCase()}</div>
                 <button type="button" onClick={() => joined && setSelectedRoomId(room.id)} disabled={!joined} className="min-w-0 flex-1 text-left disabled:cursor-default">
-                  <span className="flex items-center gap-1.5"><span className="truncate text-xs font-bold text-[#202020] dark:text-white">{room.name}</span>{joined && <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700 dark:text-emerald-400">Joined</span>}</span>
+                  <span className="flex items-center gap-1.5"><span className="truncate text-xs font-bold text-[#202020] dark:text-white">{room.name}</span>{room.isOfficial && <span className="shrink-0 rounded-full bg-[#E43136]/10 px-1.5 py-0.5 text-[9px] font-bold text-[#E43136]">Official</span>}{joined && <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700 dark:text-emerald-400">Joined</span>}</span>
                   <span className="mt-0.5 block truncate text-[11px] text-[#777782]">{room.topic || room.lastMessage || `Started by ${room.creatorName}`}</span>
-                  <span className="mt-1 block text-[10px] text-[#92929C]">{room.memberIds.length} {room.memberIds.length === 1 ? 'reader' : 'readers'}{room.lastMessageAt ? ` · Active ${formatTime(room.lastMessageAt)}` : ''}</span>
+                  <span className="mt-1 block text-[10px] text-[#92929C]">{room.memberIds.length} {room.memberIds.length === 1 ? 'reader' : 'readers'} · {(room.category || 'general').replaceAll('-', ' ')}{room.lastMessageAt ? ` · Active ${formatTime(room.lastMessageAt)}` : ''}</span>
                 </button>
                 {joined ? (
                   <button type="button" onClick={() => setSelectedRoomId(room.id)} className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-[#E43136] hover:bg-[#E43136]/10">Open</button>
                 ) : (
-                  <button type="button" disabled={busyRoomId === room.id} onClick={() => void handleJoin(room)} className="rounded-lg bg-[#E43136] px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">{busyRoomId === room.id ? 'Joining…' : 'Join'}</button>
+                  <button type="button" disabled={busyRoomId === room.id || requested || banned} onClick={() => void handleJoin(room)} className="rounded-lg bg-[#E43136] px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">{banned ? 'Blocked' : requested ? 'Requested' : busyRoomId === room.id ? 'Joining…' : room.joinPolicy === 'approval' ? 'Request' : 'Join'}</button>
                 )}
               </div>
             );
@@ -238,13 +303,14 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
             <div className="flex min-w-0 items-center gap-2.5">
               <button type="button" onClick={() => setSelectedRoomId(null)} className="lg:hidden p-1 text-[#777782]" aria-label="Back to rooms"><ArrowLeft className="w-5 h-5" /></button>
               <div className="w-9 h-9 rounded-xl bg-[#E43136]/10 text-[#E43136] grid place-items-center"><Users className="w-4 h-4" /></div>
-              <div className="min-w-0"><h3 className="text-sm font-bold truncate text-[#202020] dark:text-white">{activeRoom.name}</h3><p className="text-[10px] text-[#777782] truncate">{activeRoom.topic || `${activeRoom.memberIds.length} readers · book chat room`}</p></div>
+              <div className="min-w-0"><h3 className="flex items-center gap-1.5 truncate text-sm font-bold text-[#202020] dark:text-white">{activeRoom.name}{activeRoom.isOfficial && <span className="shrink-0 rounded-full bg-[#E43136]/10 px-1.5 py-0.5 text-[9px] font-bold text-[#E43136]">Redcover Official</span>}</h3><p className="text-[10px] text-[#777782] truncate">{activeRoom.topic || `${activeRoom.memberIds.length} readers · ${(activeRoom.category || 'general').replaceAll('-', ' ')}`}</p></div>
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-[#777782] shrink-0"><Users className="w-3.5 h-3.5" />{activeRoom.memberIds.length}{isMember && !isCreator ? <button type="button" onClick={() => void handleLeave()} className="ml-1 text-[#E43136]">Leave</button> : null}</div>
+            <div className="flex items-center gap-1.5 text-[11px] text-[#777782] shrink-0"><Users className="w-3.5 h-3.5" />{activeRoom.memberIds.length}{isRoomModerator && <button type="button" onClick={() => setShowRoomSettings(true)} title="Room admin settings" className="ml-1 rounded-lg p-2 hover:bg-[#E43136]/10 hover:text-[#E43136]"><Settings className="h-4 w-4" /></button>}{isMember && !isCreator ? <button type="button" onClick={() => void handleLeave()} className="ml-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-[#E43136] hover:bg-[#E43136]/10">Leave</button> : null}</div>
           </header>
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5">
             <div className="mx-auto w-full max-w-3xl space-y-3">
-              {messages.length === 0 && <div className="py-16 text-center"><BookOpen className="mx-auto mb-2 w-10 h-10 text-[#E43136]" /><p className="text-sm font-semibold text-[#202020] dark:text-white">Welcome to {activeRoom.name}</p><p className="mt-1 text-xs text-[#777782]">Share a book or start chatting with the room.</p></div>}
+              {activeRoom.pinnedMessageText && <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#F0D4D6] bg-[#FFF8F8] p-3 dark:border-[#51282E] dark:bg-[#27191D]"><Pin className="mt-0.5 h-4 w-4 shrink-0 text-[#E43136]" /><div className="min-w-0 flex-1"><p className="text-[9px] font-bold uppercase tracking-wide text-[#E43136]">Pinned message</p><p className="mt-0.5 whitespace-pre-wrap break-words text-xs text-[#42424B] dark:text-white">{activeRoom.pinnedMessageText}</p></div>{isRoomModerator && <button type="button" onClick={() => void manageGroupRoom(activeRoom.id, 'message.unpin').then(() => addToast('Pinned message removed.', 'success')).catch(() => addToast('Could not unpin this message.', 'error'))} className="text-[10px] font-semibold text-[#E43136]">Unpin</button>}</div>}
+              {messages.length === 0 && isMember && <div className="py-16 text-center"><BookOpen className="mx-auto mb-2 w-10 h-10 text-[#E43136]" /><p className="text-sm font-semibold text-[#202020] dark:text-white">Welcome to {activeRoom.name}</p><p className="mt-1 text-xs text-[#777782]">Share a book or start chatting with the room.</p></div>}
               {messages.map((message) => {
                 const own = message.senderId === currentUser.uid;
                 return <div key={message.id} className={`flex items-end gap-2 ${own ? 'justify-end' : 'justify-start'}`}>
@@ -253,8 +319,9 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
                     {!own && <div className="mb-1 text-[10px] font-semibold opacity-70">{message.senderName}</div>}
                     {message.replyTo && <div className="mb-1 border-l-2 border-[#E43136] pl-2 text-[10px] opacity-75">{message.replyTo.senderName}: {message.replyTo.text}</div>}
                     {message.bookAttachment && <div className="mb-2"><RedCodeCard bookId={message.bookAttachment.id || message.bookAttachment.bookId || ''} title={message.bookAttachment.title} author={message.bookAttachment.author || message.bookAttachment.authorName || 'Author'} coverURL={message.bookAttachment.coverURL} description={message.bookAttachment.description} redCode={message.bookAttachment.redCode} /></div>}
-                    {message.text && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.text}</p>}
+                    {message.isDeletedForEveryone ? <p className="text-xs italic opacity-70">Message removed by room staff.</p> : message.text && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.text}</p>}
                     <div className="mt-1 text-right text-[9px] opacity-60">{formatTime(message.createdAt)}</div>
+                    {!message.isDeletedForEveryone && <div className="mt-1 flex justify-end gap-2 opacity-80"><button type="button" onClick={() => setReplyingTo({ id: message.id, text: message.text || `Shared ${message.bookAttachment?.title || 'a book'}`, senderName: message.senderName, senderId: message.senderId })} className="text-[9px] hover:underline">Reply</button>{isRoomModerator && <button type="button" onClick={() => void handleMessageAction(activeRoom.pinnedMessageId === message.id ? 'message.unpin' : 'message.pin', message)} className="text-[9px] hover:underline">{activeRoom.pinnedMessageId === message.id ? 'Unpin' : 'Pin'}</button>}{(own || isRoomModerator) && <button type="button" onClick={() => void handleMessageAction('message.delete', message)} className="text-[9px] hover:underline">Remove</button>}</div>}
                   </div>
                   {own && <UserAvatar photoURL={currentUser.photoURL} name={currentUser.displayName} size="sm" />}
                 </div>;
@@ -262,7 +329,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
               <div ref={messagesEndRef} />
             </div>
           </div>
-          {isMember ? <ChatComposer key={activeRoom.id} chatId={`group-room_${activeRoom.id}`} allBooks={shareableBooks} replyingTo={replyingTo} onCancelReply={() => setReplyingTo(null)} onDropReply={setReplyingTo} onSendMessage={(text, options) => sendGroupRoomMessage(activeRoom, currentUser, text, options)} /> : <div className="border-t border-[#DDDDE3] dark:border-[#2C2C35] p-3 text-center text-xs text-[#777782]">Join this room to chat and share books.</div>}
+          {isMember ? <ChatComposer key={activeRoom.id} chatId={`group-room_${activeRoom.id}`} allBooks={shareableBooks} replyingTo={replyingTo} onCancelReply={() => setReplyingTo(null)} onDropReply={setReplyingTo} onSendMessage={(text, options) => sendGroupRoomMessage(activeRoom, currentUser, text, options)} /> : <div className="border-t border-[#DDDDE3] p-3 text-center dark:border-[#2C2C35]"><p className="mb-2 text-xs text-[#777782]">{activeRoom.joinPolicy === 'approval' ? 'Ask a room moderator to join before you can read and post.' : 'Join the room to see the conversation and share books.'}</p><button type="button" disabled={busyRoomId === activeRoom.id || activeRoom.bannedUserIds?.includes(currentUser.uid) || activeRoom.pendingUserIds?.includes(currentUser.uid)} onClick={() => void handleJoin(activeRoom)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#E43136] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{activeRoom.pendingUserIds?.includes(currentUser.uid) ? <><Check className="h-3.5 w-3.5" />Request sent</> : busyRoomId === activeRoom.id ? 'Joining…' : activeRoom.joinPolicy === 'approval' ? 'Request to join' : 'Join room'}</button></div>}
         </> : <div className="relative flex-1 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#FFF3F4] via-white to-white dark:from-[#29191C] dark:via-[#16161A] dark:to-[#16161A]">
           <div className="mx-auto flex min-h-full max-w-3xl items-center justify-center p-5 sm:p-10">
             <div className="w-full rounded-3xl border border-[#EEE6E7] bg-white/85 p-6 text-center shadow-[0_24px_80px_-48px_rgba(80,20,30,0.4)] backdrop-blur sm:p-10 dark:border-[#393035] dark:bg-[#1C1A20]/90">
@@ -286,6 +353,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, boo
           </div>
         </div>}
       </section>
+      {showRoomSettings && activeRoom && <GroupRoomAdminModal room={activeRoom} currentUser={currentUser} users={users} isPlatformAdmin={isPlatformAdmin} onClose={() => setShowRoomSettings(false)} addToast={addToast} />}
     </div>
   );
 };

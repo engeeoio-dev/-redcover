@@ -1293,7 +1293,7 @@ const AuthenticatedHubPage: React.FC<{
       )}
 
       {activeHubSection === 'group-rooms' && currentUser && (
-        <GroupRoomsView currentUser={currentUser} books={books} addToast={addToast} />
+        <GroupRoomsView currentUser={currentUser} users={users} books={books} isPlatformAdmin={isAdmin} addToast={addToast} />
       )}
 
       {/* 1. DIRECT CHATS (Two-Panel Instagram Web DM Layout) */}

@@ -1051,3 +1051,259 @@ exports.hqListSecurityEvents = onCall({ region: 'us-central1' }, async (request)
   const denied = await db.collection('hqSecurityEvents').count().get().catch(() => null);
   return { events: snap.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: d.get('createdAt')?.toDate?.().toISOString() || '' })), total: denied?.data().count ?? null };
 });
+
+const OFFICIAL_GROUP_ROOMS = [
+  { id: 'rc_official_book_club', name: 'Redcover Book Club', topic: 'Read together, share your current book, and meet fellow readers.', category: 'book-club', order: 1 },
+  { id: 'rc_official_new_releases', name: 'Redcover New Releases', topic: 'Discover and discuss newly published books on Redcover.', category: 'new-releases', order: 2 },
+  { id: 'rc_official_fantasy_scifi', name: 'Redcover Fantasy & Sci-Fi', topic: 'Worlds, quests, mysteries, and ideas beyond our own.', category: 'fantasy-sci-fi', order: 3 },
+  { id: 'rc_official_graphic_novels', name: 'Redcover Graphic Novel Lounge', topic: 'Talk visual storytelling, graphic novels, and series.', category: 'graphic-novels', order: 4 },
+  { id: 'rc_official_writers', name: 'Redcover Writers Corner', topic: 'A welcoming space for authors to share craft and works in progress.', category: 'writers', order: 5 },
+];
+
+async function assertGroupRoomAccount(uid) {
+  const [user, accountControl, platform] = await Promise.all([
+    auth.getUser(uid),
+    db.collection('hqAccountControls').doc(uid).get(),
+    db.collection('hqConfig').doc('platform').get(),
+  ]);
+  const isOwner = user.customClaims?.hqRole === 'owner';
+  if (user.disabled || user.emailVerified !== true || accountControl.get('suspended') === true
+    || (!isOwner && platform.get('maintenanceMode') === true)) {
+    fail('permission-denied', 'This account is not currently allowed to use group rooms.');
+  }
+  return user;
+}
+
+// Idempotent: creates the curated Redcover rooms once and never overwrites an
+// existing room or its messages/settings.
+exports.seedOfficialGroupRooms = onCall({ region: 'us-central1' }, async (request) => {
+  const actor = await principal(request, 'rooms:seed');
+  if (!actor.isOwner) fail('permission-denied', 'Only the Redcover owner can initialize official rooms.');
+  const created = [];
+  const existing = [];
+  for (const room of OFFICIAL_GROUP_ROOMS) {
+    const ref = db.collection('groupRooms').doc(room.id);
+    const snap = await ref.get();
+    if (snap.exists) {
+      if (snap.get('isOfficial') !== true) fail('already-exists', `Room ID ${room.id} is already used by a non-official room.`);
+      existing.push(room.id);
+      continue;
+    }
+    await ref.create({
+      id: room.id,
+      name: room.name,
+      topic: room.topic,
+      category: room.category,
+      creatorId: actor.uid,
+      creatorName: 'Redcover Official',
+      memberIds: [actor.uid],
+      adminIds: [actor.uid],
+      moderatorIds: [],
+      pendingUserIds: [],
+      bannedUserIds: [],
+      isPublic: true,
+      isOfficial: true,
+      officialOrder: room.order,
+      joinPolicy: 'open',
+      allowBookSharing: true,
+      memberLimit: 1000,
+      lastMessage: 'Welcome to the room! Keep it kind and share books you love.',
+      lastSenderId: actor.uid,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    created.push(room.id);
+  }
+  await writeAudit(actor, 'group_rooms.official_seeded', 'groupRooms', 'redcover-official', null, { created, existing });
+  return { created, existing };
+});
+
+exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before managing a room.');
+  const uid = request.auth.uid;
+  const roomId = safeId(request.data?.roomId);
+  const action = safeId(request.data?.action);
+  if (!roomId) fail('invalid-argument', 'A room ID is required.');
+  const roomRef = db.collection('groupRooms').doc(roomId);
+  const actorProfile = await assertGroupRoomAccount(uid);
+  const actorClaims = actorProfile.customClaims || {};
+  const isGlobalOwner = actorClaims.hqRole === 'owner';
+  const payload = request.data?.payload && typeof request.data.payload === 'object' ? request.data.payload : {};
+
+  return db.runTransaction(async (tx) => {
+    const roomSnap = await tx.get(roomRef);
+    if (!roomSnap.exists) fail('not-found', 'Room not found.');
+    const room = roomSnap.data();
+    const isCreator = room.creatorId === uid;
+    const adminIds = Array.isArray(room.adminIds) ? room.adminIds : [];
+    const moderatorIds = Array.isArray(room.moderatorIds) ? room.moderatorIds : [];
+    const isRoomAdmin = isGlobalOwner || isCreator || adminIds.includes(uid);
+    const isRoomModerator = isRoomAdmin || moderatorIds.includes(uid);
+    const targetId = safeId(payload.uid || payload.userId);
+    const messageId = safeId(payload.messageId);
+    const now = FieldValue.serverTimestamp();
+    let auditTarget = targetId || messageId || roomId;
+    let changes = {};
+
+    if (action === 'settings.update') {
+      if (!isRoomAdmin) fail('permission-denied', 'Only room admins can change room settings.');
+      const category = safeId(payload.category || room.category || 'general');
+      const joinPolicy = payload.joinPolicy || room.joinPolicy || 'open';
+      const memberLimit = Number(payload.memberLimit ?? room.memberLimit ?? 1000);
+      const slowModeSeconds = Number(payload.slowModeSeconds ?? room.slowModeSeconds ?? 0);
+      const allowedCategories = ['general', 'book-club', 'new-releases', 'fantasy-sci-fi', 'graphic-novels', 'writers', 'language', 'other'];
+      if (!allowedCategories.includes(category) || !['open', 'approval'].includes(joinPolicy)
+        || !Number.isInteger(memberLimit) || memberLimit < 2 || memberLimit > 1000
+        || ![0, 5, 10, 30, 60].includes(slowModeSeconds)) {
+        fail('invalid-argument', 'One or more room settings are invalid.');
+      }
+      if (memberLimit < (room.memberIds || []).length) fail('failed-precondition', 'Member limit cannot be lower than the current room size.');
+      changes = {
+        name: safeText(payload.name ?? room.name, 60),
+        topic: safeText(payload.topic ?? room.topic, 180),
+        category,
+        joinPolicy,
+        allowBookSharing: payload.allowBookSharing === true,
+        memberLimit,
+        slowModeSeconds,
+        updatedAt: now,
+      };
+      if (!changes.name) fail('invalid-argument', 'Room name cannot be empty.');
+    } else if (action === 'admin.add' || action === 'admin.remove') {
+      if (!isGlobalOwner && !isCreator) fail('permission-denied', 'Only the room creator can assign room admins.');
+      if (!targetId || targetId === room.creatorId) fail('invalid-argument', 'Choose a different valid account.');
+      if (action === 'admin.add' && !(room.memberIds || []).includes(targetId)) fail('failed-precondition', 'The reader must join this room before becoming an admin.');
+      await auth.getUser(targetId).catch(() => fail('not-found', 'That Redcover account was not found.'));
+      changes = { adminIds: action === 'admin.add' ? FieldValue.arrayUnion(targetId) : FieldValue.arrayRemove(targetId),
+        moderatorIds: FieldValue.arrayRemove(targetId), updatedAt: now };
+    } else if (action === 'moderator.add' || action === 'moderator.remove') {
+      if (!isRoomAdmin) fail('permission-denied', 'Only room admins can manage moderators.');
+      if (!targetId || targetId === room.creatorId || adminIds.includes(targetId)) fail('invalid-argument', 'Choose a regular room member.');
+      if (action === 'moderator.add' && !(room.memberIds || []).includes(targetId)) fail('failed-precondition', 'Moderators must first join the room.');
+      changes = { moderatorIds: action === 'moderator.add' ? FieldValue.arrayUnion(targetId) : FieldValue.arrayRemove(targetId), updatedAt: now };
+    } else if (action === 'join.approve') {
+      if (!isRoomModerator) fail('permission-denied', 'Only room moderators can approve join requests.');
+      if (!targetId || !(room.pendingUserIds || []).includes(targetId)) fail('not-found', 'Join request not found.');
+      if ((room.memberIds || []).length >= Number(room.memberLimit || 1000)) fail('resource-exhausted', 'This room is full.');
+      changes = { memberIds: FieldValue.arrayUnion(targetId), pendingUserIds: FieldValue.arrayRemove(targetId), updatedAt: now };
+    } else if (action === 'member.ban' || action === 'member.unban' || action === 'member.kick') {
+      if (!isRoomModerator) fail('permission-denied', 'Only room moderators can manage members.');
+      if (!targetId || targetId === room.creatorId || adminIds.includes(targetId)
+        || (!isRoomAdmin && moderatorIds.includes(targetId))) fail('permission-denied', 'This member has higher room permissions.');
+      if (action === 'member.ban') changes = {
+        memberIds: FieldValue.arrayRemove(targetId), pendingUserIds: FieldValue.arrayRemove(targetId),
+        moderatorIds: FieldValue.arrayRemove(targetId), bannedUserIds: FieldValue.arrayUnion(targetId), updatedAt: now,
+      };
+      if (action === 'member.unban') changes = { bannedUserIds: FieldValue.arrayRemove(targetId), updatedAt: now };
+      if (action === 'member.kick') changes = {
+        memberIds: FieldValue.arrayRemove(targetId), pendingUserIds: FieldValue.arrayRemove(targetId),
+        moderatorIds: FieldValue.arrayRemove(targetId), updatedAt: now,
+      };
+    } else if (action === 'message.delete') {
+      if (!messageId) fail('invalid-argument', 'A message ID is required.');
+      const messageRef = roomRef.collection('messages').doc(messageId);
+      const messageSnap = await tx.get(messageRef);
+      if (!messageSnap.exists) fail('not-found', 'Message not found.');
+      if (!isRoomModerator && messageSnap.get('senderId') !== uid) fail('permission-denied', 'You can remove only your own message.');
+      tx.update(messageRef, { text: '[Message removed by a room moderator]', isDeletedForEveryone: true, deletedAt: now });
+      changes = { updatedAt: now };
+    } else if (action === 'message.pin') {
+      if (!isRoomModerator || !messageId) fail('permission-denied', 'Only room moderators can pin messages.');
+      const messageRef = roomRef.collection('messages').doc(messageId);
+      const messageSnap = await tx.get(messageRef);
+      if (!messageSnap.exists) fail('not-found', 'Message not found.');
+      const message = messageSnap.data();
+      changes = { pinnedMessageId: messageId, pinnedMessageText: safeText(message.text || `Shared ${message.bookAttachment?.title || 'a book'}`, 300), pinnedBy: uid, updatedAt: now };
+    } else if (action === 'message.unpin') {
+      if (!isRoomModerator) fail('permission-denied', 'Only room moderators can unpin messages.');
+      changes = { pinnedMessageId: FieldValue.delete(), pinnedMessageText: FieldValue.delete(), pinnedBy: FieldValue.delete(), updatedAt: now };
+    } else if (action === 'room.archive') {
+      if (!isRoomAdmin) fail('permission-denied', 'Only room admins can archive a room.');
+      changes = { isArchived: true, isPublic: false, updatedAt: now };
+    } else {
+      fail('invalid-argument', 'Unsupported room management action.');
+    }
+
+    tx.update(roomRef, changes);
+    const logRef = roomRef.collection('moderationLog').doc();
+    tx.create(logRef, {
+      id: logRef.id, action, actorId: uid, targetId: auditTarget,
+      createdAt: now,
+    });
+    return { ok: true, action };
+  });
+});
+
+exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before sending a room message.');
+  const uid = request.auth.uid;
+  const user = await assertGroupRoomAccount(uid);
+  const roomId = safeId(request.data?.roomId);
+  const text = safeText(request.data?.text, 3000);
+  const options = request.data?.options && typeof request.data.options === 'object' ? request.data.options : {};
+  if (!roomId || (!text && !options.bookAttachment)) fail('invalid-argument', 'Write a message or attach a book.');
+  const roomRef = db.collection('groupRooms').doc(roomId);
+  const roomSnap = await roomRef.get();
+  if (!roomSnap.exists) fail('not-found', 'Room not found.');
+  const room = roomSnap.data();
+  if (room.isArchived === true) fail('failed-precondition', 'This room is archived.');
+  if (!(room.memberIds || []).includes(uid) || (room.bannedUserIds || []).includes(uid)) {
+    fail('permission-denied', 'Join this room before sending messages.');
+  }
+  let bookAttachment;
+  if (options.bookAttachment) {
+    if (room.allowBookSharing === false) fail('failed-precondition', 'Book sharing is disabled in this room.');
+    const bookId = safeId(options.bookAttachment.id || options.bookAttachment.bookId);
+    if (!bookId) fail('invalid-argument', 'Choose a valid published book.');
+    let bookSnap = await db.collection('books').doc(bookId).get();
+    if (!bookSnap.exists) bookSnap = await defaultDb.collection('books').doc(bookId).get();
+    if (!bookSnap.exists || bookSnap.get('status') !== 'published') fail('permission-denied', 'Only published books can be shared in rooms.');
+    const book = bookSnap.data();
+    bookAttachment = {
+      id: bookId,
+      title: safeText(book.title || 'Book', 200),
+      author: safeText(book.authorName || book.author || 'Author', 120),
+      coverURL: safeText(book.coverURL || '', 5000),
+      description: safeText(book.shortDescription || book.description || '', 300),
+      redCode: safeText(book.redCode || '', 12),
+    };
+  }
+  const profileSnap = await db.collection('users').doc(uid).get().catch(() => null);
+  const senderName = safeText(profileSnap?.get('displayName') || user.displayName || 'Reader', 100);
+  const senderAvatar = safeText(profileSnap?.get('photoURL') || user.photoURL || '', 5000);
+  const reply = options.replyTo && typeof options.replyTo === 'object' ? {
+    id: safeId(options.replyTo.id),
+    text: safeText(options.replyTo.text || 'Message', 500),
+    senderName: safeText(options.replyTo.senderName || 'Reader', 100),
+    senderId: safeId(options.replyTo.senderId),
+  } : null;
+  const messageRef = roomRef.collection('messages').doc();
+  const rateRef = roomRef.collection('rateLimits').doc(uid);
+  const preview = bookAttachment ? `📚 Shared book: ${bookAttachment.title}` : text;
+  const nowMs = Date.now();
+  await db.runTransaction(async (tx) => {
+    const [latestRoom, rateSnap] = await Promise.all([tx.get(roomRef), tx.get(rateRef)]);
+    if (!latestRoom.exists || latestRoom.get('isArchived') === true) fail('failed-precondition', 'This room is no longer available.');
+    const currentRoom = latestRoom.data();
+    if (!(currentRoom.memberIds || []).includes(uid) || (currentRoom.bannedUserIds || []).includes(uid)) {
+      fail('permission-denied', 'You do not have permission to post in this room.');
+    }
+    const slowModeSeconds = Number(currentRoom.slowModeSeconds || 0);
+    const lastAt = Number(rateSnap.get('lastMessageAtMs') || 0);
+    const remainingMs = slowModeSeconds * 1000 - (nowMs - lastAt);
+    if (remainingMs > 0) fail('resource-exhausted', `Slow mode is on. Wait ${Math.ceil(remainingMs / 1000)} seconds.`);
+    const message = {
+      id: messageRef.id, roomId, senderId: uid, senderName, senderAvatar,
+      text, createdAt: FieldValue.serverTimestamp(),
+      ...(reply?.id ? { replyTo: reply } : {}),
+      ...(bookAttachment ? { bookAttachment } : {}),
+    };
+    tx.create(messageRef, message);
+    tx.set(rateRef, { userId: uid, lastMessageAtMs: nowMs }, { merge: true });
+    tx.update(roomRef, {
+      lastMessage: preview.slice(0, 200), lastSenderId: uid,
+      lastMessageAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { ok: true, id: messageRef.id };
+});
