@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { BookOpen, ExternalLink, ImagePlus, Loader2, MessageCircle, MoreHorizontal, Search, Send, ThumbsUp, Users, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { db } from '../../services/firebase/firebaseConfig';
 import { toIsoString } from '../../services/firebase/storageService';
 import { UserProfile } from '../../models/types';
