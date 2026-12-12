@@ -5,7 +5,7 @@ import {
   set,
   serverTimestamp as rtdbServerTimestamp,
 } from 'firebase/database';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, onSnapshot as onFirestoreSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { rtdb, db } from './firebaseConfig';
 
 export interface UserPresenceState {
@@ -16,6 +16,8 @@ export interface UserPresenceState {
 const presenceCache = new Map<string, UserPresenceState>();
 const listeners = new Map<string, Set<(presence: UserPresenceState) => void>>();
 const presenceUnsubs = new Map<string, () => void>();
+const firestorePresenceUnsubs = new Map<string, () => void>();
+const rtdbPresenceKnown = new Set<string>();
 
 /**
  * Initializes real-time presence monitoring using Firebase Realtime Database
@@ -92,29 +94,44 @@ export function subscribeUserPresence(
   }
   listeners.get(uid)!.add(callback);
 
+  // Deliver a known state immediately while the live listeners attach.
+  const cached = presenceCache.get(uid);
+  if (cached) callback(cached);
+
   if (rtdb && !presenceUnsubs.has(uid)) {
     const userStatusRtdbRef = ref(rtdb, `/status/${uid}`);
     const unsubRtdb = onValue(userStatusRtdbRef, (snap) => {
       const val = snap.val();
-      const state: UserPresenceState = {
-        state: val?.state === 'online' ? 'online' : 'offline',
-        lastChanged:
-          typeof val?.lastChanged === 'number'
-            ? val.lastChanged
-            : presenceCache.get(uid)?.lastChanged ?? 0,
-      };
-      presenceCache.set(uid, state);
-      listeners.get(uid)?.forEach((cb) => cb(state));
+      if (snap.exists()) {
+        rtdbPresenceKnown.add(uid);
+        const state: UserPresenceState = {
+          state: val?.state === 'online' ? 'online' : 'offline',
+          lastChanged: typeof val?.lastChanged === 'number' ? val.lastChanged : presenceCache.get(uid)?.lastChanged ?? 0,
+        };
+        presenceCache.set(uid, state);
+        listeners.get(uid)?.forEach((cb) => cb(state));
+      }
     }, (error) => {
       console.warn('RTDB presence subscription warning for', uid, error);
+      // Keep the Firestore live fallback active when RTDB rules or connectivity block the read.
+    });
+    presenceUnsubs.set(uid, unsubRtdb);
+  }
+
+  // Every signed-in client already mirrors presence into this users/{uid} document.
+  // This live fallback also handles projects where RTDB is not configured for web clients.
+  if (!firestorePresenceUnsubs.has(uid)) {
+    const unsubFirestore = onFirestoreSnapshot(doc(db, 'users', uid), (snapshot) => {
+      if (rtdbPresenceKnown.has(uid) || !snapshot.exists()) return;
+      const data = snapshot.data();
       const state: UserPresenceState = {
-        state: 'offline',
-        lastChanged: presenceCache.get(uid)?.lastChanged ?? 0,
+        state: data.showOnlineStatus !== false && data.isOnline === true ? 'online' : 'offline',
+        lastChanged: typeof data.updatedAt?.toMillis === 'function' ? data.updatedAt.toMillis() : presenceCache.get(uid)?.lastChanged ?? 0,
       };
       presenceCache.set(uid, state);
       listeners.get(uid)?.forEach((cb) => cb(state));
-    });
-    presenceUnsubs.set(uid, unsubRtdb);
+    }, (error) => console.warn('Firestore presence fallback warning for', uid, error));
+    firestorePresenceUnsubs.set(uid, unsubFirestore);
   }
 
   return () => {
@@ -123,6 +140,9 @@ export function subscribeUserPresence(
       listeners.delete(uid);
       presenceUnsubs.get(uid)?.();
       presenceUnsubs.delete(uid);
+      firestorePresenceUnsubs.get(uid)?.();
+      firestorePresenceUnsubs.delete(uid);
+      rtdbPresenceKnown.delete(uid);
     }
   };
 }

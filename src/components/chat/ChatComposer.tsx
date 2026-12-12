@@ -19,6 +19,7 @@ import { EmojiPickerTray } from './EmojiPickerTray';
 
 interface ChatComposerProps {
   compact?: boolean;
+  maxWords?: number;
   chatId: string;
   onSendMessage: (
     text: string,
@@ -66,6 +67,18 @@ function formatTimer(seconds: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
+function limitWordCount(value: string, maxWords?: number): string {
+  if (!maxWords) return value;
+  const words = /\S+/g;
+  let match: RegExpExecArray | null;
+  let count = 0;
+  while ((match = words.exec(value))) {
+    count += 1;
+    if (count > maxWords) return value.slice(0, match.index).trimEnd();
+  }
+  return value;
+}
+
 async function compressImage(file: File): Promise<{ dataUrl: string; sizeStr: string }> {
   return new Promise((resolve) => {
     const reader = new FileReader();
@@ -107,6 +120,7 @@ async function compressImage(file: File): Promise<{ dataUrl: string; sizeStr: st
 
 export const ChatComposer: React.FC<ChatComposerProps> = ({
   compact = false,
+  maxWords,
   chatId,
   onSendMessage,
   replyingTo,
@@ -223,7 +237,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const clean = text.trim();
+    const clean = limitWordCount(text, maxWords).trim();
     if (isSubmittingRef.current || (!clean && !attachedBook && !pendingMedia) || disabled || isUploadingMedia) {
       return;
     }
@@ -691,7 +705,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         <div className="absolute bottom-full left-3 mb-2 z-40">
           <EmojiPickerTray
             onSelectEmoji={(emoji) => {
-              setText((prev) => prev + emoji);
+              setText((prev) => limitWordCount(prev + emoji, maxWords));
               textareaRef.current?.focus();
             }}
             onClose={() => setShowEmojiPicker(false)}
@@ -946,7 +960,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               rows={1}
               value={text}
               onChange={(e) => {
-                const nextText = e.target.value;
+                const nextText = limitWordCount(e.target.value, maxWords);
                 setText(nextText);
                 const cursor = e.target.selectionStart;
                 const beforeCursor = nextText.slice(0, cursor);
@@ -958,7 +972,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               disabled={isSending}
               style={{ fontSize: `${textScale}px` }}
               placeholder={compact ? 'Message the room…' : 'Message or RedCode...'}
-              maxLength={2000}
+              maxLength={maxWords ? 20000 : 2000}
               className="w-full bg-transparent text-[#202020] dark:text-[#F4F4F6] outline-none resize-none leading-relaxed max-h-32 placeholder:text-[#9E9EA8] overflow-y-auto no-scrollbar py-1"
             />
           </div>
@@ -971,7 +985,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               const before = text.slice(0, start).replace(/(?:^|\s)@[\w.]*$/, (match) => `${match.startsWith(' ') ? ' ' : ''}`);
               const after = text.slice(start);
               const insert = `@${person.username} `;
-              const next = `${before}${insert}${after}`;
+              const next = limitWordCount(`${before}${insert}${after}`, maxWords);
               setText(next);
               setMentionUids((prev) => prev.includes(person.uid) ? prev : [...prev, person.uid]);
               setMentionQuery(null);

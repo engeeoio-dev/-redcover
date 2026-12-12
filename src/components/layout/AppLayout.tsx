@@ -555,25 +555,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           <span>Red Bowl</span>
         </NavLink>
         <NavLink
-          to="/hub"
-          className={({ isActive }) =>
-            `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-medium transition-colors ${
-              isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
-            }`
-          }
-        >
-          <div className="relative">
-            <MessageCircle className="w-4 h-4" />
-            {totalUnreadDirectMessages > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#E43136]"></span>
-              </span>
-            )}
-          </div>
-          <span>Messages</span>
-        </NavLink>
-        <NavLink
           to={currentUser ? `/profile/${currentUser.uid}` : '/auth'}
           className={({ isActive }) =>
             `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-medium transition-colors ${
