@@ -204,6 +204,8 @@ export interface RedBowlProfile {
   allowMessagesFromAnyone?: boolean;
   allowFriendRequestsFromAnyone?: boolean;
   visitorsLabel?: string;
+  activeSeconds?: number;
+  level?: number;
 }
 
 export async function saveRedBowlProfile(profile: Pick<RedBowlProfile, 'displayName' | 'username' | 'avatarDataUrl'> & Partial<Pick<RedBowlProfile, 'bio' | 'country' | 'gender' | 'allowMessagesFromAnyone' | 'allowFriendRequestsFromAnyone'>>): Promise<void> {
@@ -221,6 +223,12 @@ export async function recordRedBowlProfileView(targetUid: string): Promise<strin
   const record = httpsCallable<{ targetUid: string }, { visitorsLabel: string }>(functions, 'recordRedBowlProfileView');
   const result = await record({ targetUid });
   return result.data.visitorsLabel || '0';
+}
+
+export async function recordRedBowlActiveTime(seconds: number): Promise<{ activeSeconds: number; level: number }> {
+  const record = httpsCallable<{ seconds: number }, { activeSeconds: number; level: number }>(functions, 'recordRedBowlActiveTime');
+  const result = await record({ seconds: Math.max(1, Math.min(90, Math.floor(seconds))) });
+  return result.data;
 }
 
 export type RedBowlRoomPreview = NonNullable<GroupRoomPost['promotionRoom']>;

@@ -85,7 +85,9 @@ export const RedBowlRoomInviteCard: React.FC<CardProps> = ({ room: suppliedRoom,
         navigate(`/rooms?roomId=${encodeURIComponent(room.id)}`);
       } else {
         onNotice?.('Join request sent to the room moderators.', 'success');
-        setError('Request sent. A room moderator must approve it.');
+        // Keep the destination consistent for open, join, and approval-based invites.
+        // The room view keeps messages hidden until a moderator approves membership.
+        navigate(`/rooms?roomId=${encodeURIComponent(room.id)}`);
       }
     } catch (reason) {
       const message = (reason as { message?: string })?.message || 'Could not join this room.';

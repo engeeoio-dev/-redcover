@@ -1157,9 +1157,36 @@ exports.getRedBowlProfiles = onCall({ region: 'us-central1' }, async (request) =
       country: safeText(profile.country || '', 64), gender: safeText(profile.gender || '', 32),
       allowMessagesFromAnyone: profile.allowMessagesFromAnyone !== false,
       allowFriendRequestsFromAnyone: profile.allowFriendRequestsFromAnyone !== false,
+      activeSeconds: Math.max(0, Number(profile.activeSeconds) || 0),
+      level: Math.max(0, Number(profile.level) || 0),
       visitorsLabel: Number(profile.profileViewsCount || 0) >= 100 ? '100+' : Number(profile.profileViewsCount || 0) >= 50 ? '50+' : Number(profile.profileViewsCount || 0) >= 10 ? '10+' : Number(profile.profileViewsCount || 0) > 0 ? '1–9' : '0' };
   });
   return { profiles };
+});
+
+exports.recordRedBowlActiveTime = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in to record Red Bowl activity.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const seconds = Math.floor(Number(request.data?.seconds) || 0);
+  if (seconds < 1 || seconds > 90) fail('invalid-argument', 'Activity updates must contain between 1 and 90 seconds.');
+  const profileRef = db.collection('redBowlProfiles').doc(uid);
+  const result = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(profileRef);
+    const activeSeconds = Math.max(0, Number(snap.get('activeSeconds')) || 0) + seconds;
+    const milestones = [2, 4, 8, 10, 12, 16, 20, 24, 30, 36].map((hours) => hours * 3600);
+    let level = 0;
+    for (let index = 0; index < milestones.length; index += 1) {
+      if (activeSeconds >= milestones[index]) level = index + 1;
+      else break;
+    }
+    if (activeSeconds >= milestones[milestones.length - 1]) {
+      level = 10 + Math.floor((activeSeconds - milestones[milestones.length - 1]) / (36 * 3600));
+    }
+    tx.set(profileRef, { uid, activeSeconds, level, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return { activeSeconds, level };
+  });
+  return result;
 });
 
 exports.recordRedBowlProfileView = onCall({ region: 'us-central1' }, async (request) => {
@@ -1580,9 +1607,24 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
       const messageSnap = await tx.get(messageRef);
       if (!messageSnap.exists) fail('not-found', 'Message not found.');
       if (!isRoomModerator && messageSnap.get('senderId') !== uid) fail('permission-denied', 'You can remove only your own message.');
-      tx.update(messageRef, { text: '[Message removed by a room moderator]', isDeletedForEveryone: true, deletedAt: now });
-      auditDetails = { senderId: messageSnap.get('senderId') || '', messagePreview: safeText(messageSnap.get('text') || '', 300) };
-      changes = { updatedAt: now };
+      tx.update(messageRef, {
+        text: '', bookAttachment: FieldValue.delete(), roomAttachment: FieldValue.delete(),
+        replyTo: FieldValue.delete(), mentions: FieldValue.delete(), imageUrl: FieldValue.delete(),
+        audioUrl: FieldValue.delete(), fileUrl: FieldValue.delete(), attachments: FieldValue.delete(),
+        mediaAttachments: FieldValue.delete(), isDeletedForEveryone: true, deletedAt: now,
+        deletedBy: uid,
+      });
+      tx.delete(roomRef.collection('pinnedMessages').doc(messageId));
+      const removedText = String(messageSnap.get('text') || '');
+      auditDetails = {
+        senderId: messageSnap.get('senderId') || '',
+        removedRoomInvite: Boolean(messageSnap.get('roomAttachment') || /(?:https?:\/\/[^\s]+)?\/rooms\?[^\s]*roomId=/i.test(removedText)),
+        removedBook: Boolean(messageSnap.get('bookAttachment')),
+        removedMedia: /^\[attachment:(?:image|file|voice):/i.test(removedText),
+      };
+      changes = room.pinnedMessageId === messageId
+        ? { pinnedMessageId: FieldValue.delete(), pinnedMessageText: FieldValue.delete(), pinnedBy: FieldValue.delete(), updatedAt: now }
+        : { updatedAt: now };
     } else if (action === 'message.mention.remove') {
       if (!messageId) fail('invalid-argument', 'A message ID is required.');
       const messageRef = roomRef.collection('messages').doc(messageId);

@@ -5,7 +5,7 @@ import { db } from '../../services/firebase/firebaseConfig';
 import { toIsoString } from '../../services/firebase/storageService';
 import { Friendship, UserProfile } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
-import { GroupRoom, GroupRoomDM, GroupRoomDMMessage, openGroupRoomDM, sendGroupRoomDM, openRedBowlDM, sendRedBowlDM } from '../../services/firebase/groupRoomService';
+import { GroupRoom, GroupRoomDM, GroupRoomDMMessage, sendGroupRoomDM, openRedBowlDM, sendRedBowlDM } from '../../services/firebase/groupRoomService';
 import { RedBowlRoomLinkPreviews, textWithoutRedBowlRoomLinks } from './RedBowlRoomInviteCard';
 
 interface Props {
@@ -35,11 +35,22 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [profileUser, setProfileUser] = useState<UserProfile | null>(null);
+  const [mentionedByIds, setMentionedByIds] = useState<string[]>([]);
+  const [sentMentionIds] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem(`redball:recent-mentions:${currentUser.uid}`) || '[]').filter((uid: unknown) => typeof uid === 'string'); }
+    catch { return []; }
+  });
   const [section, setSection] = useState<'conversations' | 'people' | 'requests' | 'friends' | 'blocked'>('conversations');
   const userMap = useMemo(() => new Map(users.map((user) => [user.uid, user])), [users]);
   const thread = threads.find((item) => item.id === selectedId) || null;
   const peerId = thread?.participantIds.find((uid) => uid !== currentUser.uid) || '';
   const peer = userMap.get(peerId);
+
+  useEffect(() => onSnapshot(
+    query(collection(db, 'notifications'), where('recipientId', '==', currentUser.uid)),
+    (snap) => setMentionedByIds([...new Set(snap.docs.filter((item) => item.data().type === 'red_bowl_mention').map((item) => String(item.data().actorId || '')).filter(Boolean))]),
+    (error) => console.warn('Could not load Red Bowl mention history for suggestions:', error),
+  ), [currentUser.uid]);
 
   useEffect(() => {
     const memberRooms = rooms.filter((room) => room.memberIds.includes(currentUser.uid) && !room.isArchived);
@@ -105,19 +116,6 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
     }, () => addToast('This room DM is unavailable. Both people must remain room members.', 'error'));
   }, [thread?.id, addToast]);
 
-  const startDM = async (room: GroupRoom, otherUid: string) => {
-    setBusy(true);
-    try {
-      const id = await openGroupRoomDM(room.id, otherUid);
-      setSelectedId(id);
-    } catch (error) {
-      console.error('Could not open room DM:', error);
-      addToast('Could not start a DM. Both readers must still belong to that room.', 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const startDirectDM = async (otherUid: string) => {
     setBusy(true);
     try { const id = await openRedBowlDM(otherUid); setSelectedId(id); setSection('conversations'); }
@@ -143,7 +141,10 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
     }
   };
 
-  const contacts = rooms.filter((room) => room.memberIds.includes(currentUser.uid) && !room.isArchived).flatMap((room) => room.memberIds.filter((uid) => uid !== currentUser.uid).map((uid) => ({ room, uid, user: userMap.get(uid) }))).filter((item) => item.user && `${item.user.displayName} ${item.user.username} ${item.room.name}`.toLowerCase().includes(search.toLowerCase()));
+  const suggestedUsers = useMemo(() => {
+    const interactedIds = new Set([...threads.flatMap((item) => item.participantIds.filter((uid) => uid !== currentUser.uid)), ...mentionedByIds, ...sentMentionIds]);
+    return [...users].filter((user) => user.uid !== currentUser.uid && interactedIds.has(user.uid)).sort(() => Math.random() - 0.5).slice(0, Math.random() < 0.5 ? 5 : 6);
+  }, [users, threads, mentionedByIds, sentMentionIds, currentUser.uid]);
   const incomingRequests = friendships.filter((item) => item.status === 'pending' && item.receiverId === currentUser.uid);
   const outgoingRequests = friendships.filter((item) => item.status === 'pending' && item.requesterId === currentUser.uid);
   const myBlocks = friendships.filter((item) => item.status === 'blocked' && (item as Friendship & { blockerId?: string }).blockerId === currentUser.uid);
@@ -170,8 +171,9 @@ export const GroupRoomDMsView: React.FC<Props> = ({ currentUser, users, rooms, f
           return <button key={item.id} type="button" onClick={() => setSelectedId(item.id)} className={`flex w-full items-center gap-2.5 border-b border-[#F0F0F3] px-3 py-3 text-left dark:border-[#292930] ${selectedId === item.id ? 'bg-[#FFF1F2] dark:bg-[#2B191D]' : 'hover:bg-[#FAFAFB] dark:hover:bg-[#1D1D24]'}`}><UserAvatar photoURL={other?.photoURL} name={other?.displayName || 'Reader'} size="md" /><span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-[#303039] dark:text-white">{other?.displayName || 'Room reader'}</span><span className="block truncate text-[10px] text-[#8B8B95]">{item.roomName} · {item.lastMessage || 'Start a conversation'}</span></span></button>;
         })}
         {!loading && threads.length === 0 && <p className="px-4 py-3 text-[11px] text-[#858590]">No room DMs yet. Start one from a room member list below.</p>}
-        <div className="mt-3 border-t border-[#E8E8ED] px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-[#858590] dark:border-[#303039]">Members in your rooms</div>
-        {contacts.map(({ room, uid, user }) => { const relation = friendships.find((item) => [item.requesterId, item.receiverId].includes(uid) && [item.requesterId, item.receiverId].includes(currentUser.uid)); return <div key={`${room.id}:${uid}`} className="flex items-center gap-2 border-b border-[#F0F0F3] px-3 py-2 dark:border-[#292930]"><UserAvatar photoURL={user?.photoURL} name={user?.displayName || 'Reader'} size="sm" /><span className="min-w-0 flex-1"><span className="block truncate text-[11px] font-medium text-[#303039] dark:text-white">{user?.displayName || 'Reader'}</span><span className="block truncate text-[9px] text-[#8B8B95]">@{user?.username} · {room.name}</span></span><button type="button" disabled={busy} onClick={() => void startDM(room, uid)} className="rounded-lg border border-[#E43136]/25 px-2 py-1 text-[9px] font-semibold text-[#E43136] disabled:opacity-50">DM</button>{user && !relation && <button type="button" onClick={() => void sendFriendRequest(user)} className="rounded-lg px-2 py-1 text-[9px] font-semibold text-[#666670]">Add friend</button>}{user && !relation && <button type="button" onClick={() => void blockUser(user)} className="rounded-lg px-2 py-1 text-[9px] font-semibold text-red-600">Block</button>}</div>})}
+        <div className="mt-3 border-t border-[#E8E8ED] px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-[#858590] dark:border-[#303039]">Readers you may know</div>
+        {suggestedUsers.map((user) => <button key={user.uid} type="button" onClick={() => setProfileUser(user)} className="flex w-full items-center gap-2.5 border-b border-[#F0F0F3] px-3 py-2.5 text-left hover:bg-[#FAFAFB] dark:border-[#292930] dark:hover:bg-[#1D1D24]"><UserAvatar photoURL={user.photoURL || ''} name={user.displayName} size="sm" /><span className="min-w-0 flex-1"><span className="block truncate text-[11px] font-medium text-[#303039] dark:text-white">{user.displayName}</span><span className="block truncate text-[9px] text-[#8B8B95]">@{user.username} · recent chat or room mention</span></span><span className="text-[9px] font-semibold text-[#E43136]">View</span></button>)}
+        {suggestedUsers.length === 0 && <p className="px-3 py-3 text-[10px] text-[#858590]">Readers you have chatted with or who mentioned you in a room will appear here.</p>}
         </>}
       </div>
     </aside>
