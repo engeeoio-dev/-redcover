@@ -1,12 +1,5 @@
-import {
-  ref,
-  onValue,
-  onDisconnect,
-  set,
-  serverTimestamp as rtdbServerTimestamp,
-} from 'firebase/database';
-import { doc, onSnapshot as onFirestoreSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { rtdb, db } from './firebaseConfig';
+import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { db } from './firebaseConfig';
 
 export interface UserPresenceState {
   state: 'online' | 'offline';
@@ -16,122 +9,75 @@ export interface UserPresenceState {
 const presenceCache = new Map<string, UserPresenceState>();
 const listeners = new Map<string, Set<(presence: UserPresenceState) => void>>();
 const presenceUnsubs = new Map<string, () => void>();
-const firestorePresenceUnsubs = new Map<string, () => void>();
-const rtdbPresenceKnown = new Set<string>();
+const staleTimers = new Map<string, number>();
+const HEARTBEAT_MS = 25_000;
+const STALE_AFTER_MS = 75_000;
 
-/**
- * Initializes real-time presence monitoring using Firebase Realtime Database
- * and gracefully synchronizes with Firestore.
- */
-export function initUserPresence(uid: string, showOnlineStatus: boolean = true): () => void {
-  if (!rtdb || !uid) return () => {};
+function publish(uid: string, presence: UserPresenceState) {
+  presenceCache.set(uid, presence);
+  listeners.get(uid)?.forEach((callback) => callback(presence));
+}
 
-  const userStatusRtdbRef = ref(rtdb, `/status/${uid}`);
-  const connectedRef = ref(rtdb, '.info/connected');
+async function writePresence(uid: string, online: boolean) {
+  try {
+    await setDoc(doc(db, 'userPresence', uid), {
+      uid,
+      state: online ? 'online' : 'offline',
+      updatedAt: serverTimestamp(),
+    }, { merge: true });
+  } catch (error) {
+    console.warn('Live user presence write failed:', error);
+  }
+}
 
-  const unsubConnected = onValue(connectedRef, async (snapshot) => {
-    if (snapshot.val() === false) {
-      return;
-    }
-
-    try {
-      const disconnectRef = onDisconnect(userStatusRtdbRef);
-      await disconnectRef.set({
-        state: 'offline',
-        lastChanged: rtdbServerTimestamp(),
-      });
-
-      await set(userStatusRtdbRef, {
-        state: showOnlineStatus ? 'online' : 'offline',
-        lastChanged: Date.now(),
-      });
-
-      // Synchronize to Firestore for offline queries
-      updateDoc(doc(db, 'users', uid), {
-        isOnline: showOnlineStatus,
-        updatedAt: serverTimestamp(),
-      }).catch(() => {
-        // Ignore offline or transient firestore update error
-      });
-    } catch (e) {
-      console.warn('Presence sync warning:', e);
-      updateDoc(doc(db, 'users', uid), {
-        isOnline: false,
-        updatedAt: serverTimestamp(),
-      }).catch(() => {});
-    }
-  });
+/** Keeps presence in a dedicated, rules-protected Firestore document. */
+export function initUserPresence(uid: string, showOnlineStatus = true): () => void {
+  if (!uid) return () => {};
+  const update = () => void writePresence(uid, showOnlineStatus && document.visibilityState === 'visible');
+  const markOffline = () => void writePresence(uid, false);
+  update();
+  const heartbeat = window.setInterval(update, HEARTBEAT_MS);
+  document.addEventListener('visibilitychange', update);
+  window.addEventListener('pagehide', markOffline);
 
   return () => {
-    unsubConnected();
-    // Set offline on cleanup
-    try {
-      set(userStatusRtdbRef, {
-        state: 'offline',
-        lastChanged: Date.now(),
-      }).catch(() => {});
-      updateDoc(doc(db, 'users', uid), {
-        isOnline: false,
-        updatedAt: serverTimestamp(),
-      }).catch(() => {});
-    } catch {
-      // Ignore
-    }
+    window.clearInterval(heartbeat);
+    document.removeEventListener('visibilitychange', update);
+    window.removeEventListener('pagehide', markOffline);
+    markOffline();
   };
 }
 
-/**
- * Subscribe to real-time presence of a specific user.
- */
-export function subscribeUserPresence(
-  uid: string,
-  callback: (presence: UserPresenceState) => void
-): () => void {
+/** Subscribes to one user's live Firestore presence record. */
+export function subscribeUserPresence(uid: string, callback: (presence: UserPresenceState) => void): () => void {
   if (!uid) return () => {};
-
-  if (!listeners.has(uid)) {
-    listeners.set(uid, new Set());
-  }
+  if (!listeners.has(uid)) listeners.set(uid, new Set());
   listeners.get(uid)!.add(callback);
-
-  // Deliver a known state immediately while the live listeners attach.
   const cached = presenceCache.get(uid);
   if (cached) callback(cached);
 
-  if (rtdb && !presenceUnsubs.has(uid)) {
-    const userStatusRtdbRef = ref(rtdb, `/status/${uid}`);
-    const unsubRtdb = onValue(userStatusRtdbRef, (snap) => {
-      const val = snap.val();
-      if (snap.exists()) {
-        rtdbPresenceKnown.add(uid);
-        const state: UserPresenceState = {
-          state: val?.state === 'online' ? 'online' : 'offline',
-          lastChanged: typeof val?.lastChanged === 'number' ? val.lastChanged : presenceCache.get(uid)?.lastChanged ?? 0,
-        };
-        presenceCache.set(uid, state);
-        listeners.get(uid)?.forEach((cb) => cb(state));
+  if (!presenceUnsubs.has(uid)) {
+    const unsubscribe = onSnapshot(doc(db, 'userPresence', uid), (snapshot) => {
+      const data = snapshot.data();
+      const lastChanged = typeof data?.updatedAt?.toMillis === 'function' ? data.updatedAt.toMillis() : 0;
+      const online = data?.state === 'online' && lastChanged > 0 && Date.now() - lastChanged < STALE_AFTER_MS;
+      publish(uid, { state: online ? 'online' : 'offline', lastChanged });
+
+      const existingTimer = staleTimers.get(uid);
+      if (existingTimer) window.clearTimeout(existingTimer);
+      if (online) {
+        staleTimers.set(uid, window.setTimeout(() => {
+          const latest = presenceCache.get(uid);
+          if (latest?.state === 'online' && Date.now() - latest.lastChanged >= STALE_AFTER_MS) {
+            publish(uid, { state: 'offline', lastChanged: latest.lastChanged });
+          }
+        }, STALE_AFTER_MS));
       }
     }, (error) => {
-      console.warn('RTDB presence subscription warning for', uid, error);
-      // Keep the Firestore live fallback active when RTDB rules or connectivity block the read.
+      console.warn('Live user presence subscription failed:', error);
+      publish(uid, { state: 'offline', lastChanged: presenceCache.get(uid)?.lastChanged || 0 });
     });
-    presenceUnsubs.set(uid, unsubRtdb);
-  }
-
-  // Every signed-in client already mirrors presence into this users/{uid} document.
-  // This live fallback also handles projects where RTDB is not configured for web clients.
-  if (!firestorePresenceUnsubs.has(uid)) {
-    const unsubFirestore = onFirestoreSnapshot(doc(db, 'users', uid), (snapshot) => {
-      if (rtdbPresenceKnown.has(uid) || !snapshot.exists()) return;
-      const data = snapshot.data();
-      const state: UserPresenceState = {
-        state: data.showOnlineStatus !== false && data.isOnline === true ? 'online' : 'offline',
-        lastChanged: typeof data.updatedAt?.toMillis === 'function' ? data.updatedAt.toMillis() : presenceCache.get(uid)?.lastChanged ?? 0,
-      };
-      presenceCache.set(uid, state);
-      listeners.get(uid)?.forEach((cb) => cb(state));
-    }, (error) => console.warn('Firestore presence fallback warning for', uid, error));
-    firestorePresenceUnsubs.set(uid, unsubFirestore);
+    presenceUnsubs.set(uid, unsubscribe);
   }
 
   return () => {
@@ -140,65 +86,32 @@ export function subscribeUserPresence(
       listeners.delete(uid);
       presenceUnsubs.get(uid)?.();
       presenceUnsubs.delete(uid);
-      firestorePresenceUnsubs.get(uid)?.();
-      firestorePresenceUnsubs.delete(uid);
-      rtdbPresenceKnown.delete(uid);
+      const timer = staleTimers.get(uid);
+      if (timer) window.clearTimeout(timer);
+      staleTimers.delete(uid);
     }
   };
 }
 
-/**
- * Formats presence status string based on real-time state and user privacy preferences.
- * Examples:
- * - "Active now"
- * - "Active 5 minutes ago"
- * - "Active 2 hours ago"
- * - "Active yesterday"
- */
 export function formatPresenceStatus(
   presence: UserPresenceState | null | undefined,
   _fallbackIsOnline?: boolean,
-  showOnlineStatus: boolean = true
+  showOnlineStatus = true,
 ): { isOnline: boolean; text: string } {
-  if (!showOnlineStatus) {
-    return { isOnline: false, text: '' };
-  }
-
-  // RTDB is the live source of truth. Firestore's isOnline can be stale after
-  // a disconnect, so do not show a green dot while the live state is unknown.
+  if (!showOnlineStatus) return { isOnline: false, text: '' };
   const isOnline = presence?.state === 'online';
-
-  if (isOnline) {
-    return { isOnline: true, text: 'Active now' };
-  }
-
+  if (isOnline) return { isOnline: true, text: 'Active now' };
   if (!presence || !Number.isFinite(presence.lastChanged) || presence.lastChanged <= 0) {
     return { isOnline: false, text: 'Activity unavailable' };
   }
 
-  const now = Date.now();
-  const diffMs = Math.max(0, now - presence.lastChanged);
-  const diffMinutes = Math.floor(diffMs / 60000);
+  const diffMinutes = Math.floor(Math.max(0, Date.now() - presence.lastChanged) / 60_000);
+  if (diffMinutes < 1) return { isOnline: false, text: 'Active just now' };
+  if (diffMinutes === 1) return { isOnline: false, text: 'Active 1 minute ago' };
+  if (diffMinutes < 60) return { isOnline: false, text: `Active ${diffMinutes} minutes ago` };
   const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours === 1) return { isOnline: false, text: 'Active 1 hour ago' };
+  if (diffHours < 24) return { isOnline: false, text: `Active ${diffHours} hours ago` };
   const diffDays = Math.floor(diffHours / 24);
-
-  if (diffMinutes < 1) {
-    return { isOnline: false, text: 'Active just now' };
-  }
-  if (diffMinutes === 1) {
-    return { isOnline: false, text: 'Active 1 minute ago' };
-  }
-  if (diffMinutes < 60) {
-    return { isOnline: false, text: `Active ${diffMinutes} minutes ago` };
-  }
-  if (diffHours === 1) {
-    return { isOnline: false, text: 'Active 1 hour ago' };
-  }
-  if (diffHours < 24) {
-    return { isOnline: false, text: `Active ${diffHours} hours ago` };
-  }
-  if (diffDays === 1) {
-    return { isOnline: false, text: 'Active yesterday' };
-  }
-  return { isOnline: false, text: `Active ${diffDays} days ago` };
+  return { isOnline: false, text: diffDays === 1 ? 'Active yesterday' : `Active ${diffDays} days ago` };
 }

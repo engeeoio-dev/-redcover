@@ -1023,6 +1023,21 @@ service cloud.firestore {
       }
     }
 
+    // Live presence is isolated from profile documents so profile validation
+    // cannot prevent online/offline updates.
+    match /userPresence/{userId} {
+      allow get: if isVerified() && isValidId(userId);
+      allow list: if false;
+      allow create, update: if isVerified()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasAll(['uid', 'state', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'state', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.state in ['online', 'offline']
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isVerified() && request.auth.uid == userId;
+    }
+
     // 3. Books Catalog
     match /books/{bookId} {
       allow get: if isValidId(bookId) && (
