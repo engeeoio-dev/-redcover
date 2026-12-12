@@ -180,3 +180,20 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+.room-overflow-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .room-overflow-text {
+    width: max-content;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    will-change: transform;
+  }
+}

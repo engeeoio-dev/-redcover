@@ -272,6 +272,7 @@ export interface RedBowlRoomInvite {
   memberCount: number;
   category: string;
   ownerUsername: string;
+  ownerUid?: string;
   visibility: 'public' | 'password';
   joinPolicy: 'open' | 'approval';
   isMember?: boolean;

@@ -1627,6 +1627,14 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // Safe public Red Bowl identity fields are mirrored here so connected
+    // room, message, and profile views can update live without exposing email
+    // or private messaging / request preferences.
+    match /redBowlPublicProfiles/{uid} {
+      allow get, list: if isVerified();
+      allow create, update, delete: if false;
+    }
+
     match /redBowlFriendships/{friendshipId} {
       allow get, list: if isVerified()
         && (resource.data.requesterId == request.auth.uid || resource.data.receiverId == request.auth.uid);

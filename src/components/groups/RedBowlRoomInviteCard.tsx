@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { RoomOverflowText } from './RoomOverflowText';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Loader2, LockKeyhole, Users } from 'lucide-react';
 import { RedBowlRoomInvite } from '../../models/types';
+import { db } from '../../services/firebase/firebaseConfig';
 import { joinGroupRoom, previewRedBowlRoomLink } from '../../services/firebase/groupRoomService';
 
 export function extractRedBowlRoomLinks(text: string): string[] {
@@ -51,7 +54,7 @@ export const RedBowlRoomInviteCard: React.FC<CardProps> = ({ room: suppliedRoom,
       setLoading(false);
       setCheckingMembership(true);
       void previewRedBowlRoomLink(suppliedRoom.inviteUrl || suppliedRoom.id).then((preview) => {
-        if (active) setIsMember(preview.isMember === true);
+        if (active) { setRoom(preview); setIsMember(preview.isMember === true); }
       }).catch(() => {
         if (active) setIsMember(false);
       }).finally(() => { if (active) setCheckingMembership(false); });
@@ -67,6 +70,35 @@ export const RedBowlRoomInviteCard: React.FC<CardProps> = ({ room: suppliedRoom,
     }).finally(() => { if (active) { setLoading(false); setCheckingMembership(false); } });
     return () => { active = false; };
   }, [suppliedRoom, roomLink]);
+
+  useEffect(() => {
+    if (!room?.id) return;
+    return onSnapshot(doc(db, 'groupRooms', room.id), (snapshot) => {
+      if (!snapshot.exists()) return;
+      const data = snapshot.data();
+      const memberIds = Array.isArray(data.memberIds) ? data.memberIds : [];
+      setRoom((previous) => previous ? {
+        ...previous,
+        name: String(data.name || previous.name),
+        description: String(data.topic || previous.description || ''),
+        logoDataUrl: String(data.logoDataUrl || ''),
+        ownerUid: String(data.creatorId || previous.ownerUid || ''),
+        memberCount: memberIds.length,
+        category: String(data.category || 'general'),
+        visibility: data.visibility === 'password' ? 'password' : previous.visibility,
+        joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open',
+      } : previous);
+    }, (error) => console.warn('Red Bowl room invite live update unavailable:', error));
+  }, [room?.id]);
+
+  useEffect(() => {
+    if (!room?.ownerUid) return;
+    return onSnapshot(doc(db, 'redBowlPublicProfiles', room.ownerUid), (snapshot) => {
+      if (!snapshot.exists()) return;
+      const username = String(snapshot.data().username || 'room owner');
+      setRoom((previous) => previous ? { ...previous, ownerUsername: username } : previous);
+    }, (error) => console.warn('Red Bowl room owner profile update unavailable:', error));
+  }, [room?.ownerUid]);
 
   const join = async () => {
     if (!room || joining) return;
@@ -100,12 +132,12 @@ export const RedBowlRoomInviteCard: React.FC<CardProps> = ({ room: suppliedRoom,
 
   return <article className="my-2 w-full max-w-xl overflow-hidden rounded-2xl border border-[#E7D8FF] bg-gradient-to-br from-white via-[#FFF9FB] to-[#F3EEFF] text-left shadow-sm dark:border-[#49335E] dark:from-[#211B2A] dark:via-[#211A25] dark:to-[#1A2030]">
     <div className="flex items-start gap-3 p-4 sm:p-5">
-      <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-gradient-to-br from-[#FF6680] via-[#9A64E8] to-[#4F8DEB] text-sm font-extrabold text-white shadow-md">
+      <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-none bg-gradient-to-br from-[#FF6680] via-[#9A64E8] to-[#4F8DEB] text-sm font-extrabold text-white shadow-md">
         {room.logoDataUrl ? <img src={room.logoDataUrl} alt="" className="h-full w-full object-cover" /> : room.name.slice(0, 2).toUpperCase()}
       </div>
       <div className="min-w-0 flex-1">
         <span className="text-[9px] font-bold uppercase tracking-[.16em] text-[#9A64E8]">Red Bowl room invite</span>
-        <h3 className="mt-0.5 break-words text-lg font-extrabold leading-tight text-[#25252E] dark:text-white sm:text-xl">{room.name}</h3>
+        <h3 className="mt-0.5 text-lg font-extrabold leading-tight text-[#25252E] dark:text-white sm:text-xl"><RoomOverflowText>{room.name}</RoomOverflowText></h3>
         <p className="mt-2 line-clamp-5 whitespace-pre-wrap break-words text-xs leading-relaxed text-[#666672] dark:text-[#C5C1CE]">{room.description || 'Join this Red Bowl community and meet fellow readers.'}</p>
       </div>
     </div>

@@ -1121,6 +1121,7 @@ exports.saveRedBowlProfile = onCall({ region: 'us-central1' }, async (request) =
   if (!displayName || !/^(?=.{4,20}$)(?=.*[A-Za-z])[A-Za-z0-9]+(?:[._][A-Za-z0-9]+)*$/.test(username)) fail('invalid-argument', 'Choose a 4–20 character username with letters and optional numbers, dots, or underscores.');
   if (avatarDataUrl && (avatarDataUrl.length > 360000 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatarDataUrl))) fail('invalid-argument', 'Choose a PNG, JPG, or WebP avatar under 250 KB.');
   const profileRef = db.collection('redBowlProfiles').doc(uid);
+  const publicProfileRef = db.collection('redBowlPublicProfiles').doc(uid);
   const usernameRef = db.collection('redBowlUsernames').doc(usernameLower);
   await db.runTransaction(async (tx) => {
     const [profileSnap, usernameSnap] = await Promise.all([tx.get(profileRef), tx.get(usernameRef)]);
@@ -1137,6 +1138,7 @@ exports.saveRedBowlProfile = onCall({ region: 'us-central1' }, async (request) =
     }
     tx.set(usernameRef, { uid, usernameLower, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     tx.set(profileRef, { uid, displayName, username, usernameLower, avatarDataUrl, bio, country, gender, allowMessagesFromAnyone, allowFriendRequestsFromAnyone, usernameChangeTimes: nextChangeTimes, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(publicProfileRef, { uid, displayName, username, avatarDataUrl, bio, country, gender, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
   return { ok: true, uid, displayName, username, avatarDataUrl: avatarDataUrl || '', bio, country, gender, allowMessagesFromAnyone, allowFriendRequestsFromAnyone };
 });
@@ -1147,7 +1149,10 @@ exports.getRedBowlProfiles = onCall({ region: 'us-central1' }, async (request) =
   const uids = [...new Set((Array.isArray(request.data?.uids) ? request.data.uids : [])
     .filter((uid) => typeof uid === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(uid)))].slice(0, 99);
   if (!uids.includes(request.auth.uid)) uids.push(request.auth.uid);
-  const snapshots = await db.getAll(...uids.map((uid) => db.collection('redBowlProfiles').doc(uid)));
+  const [snapshots, publicSnapshots] = await Promise.all([
+    db.getAll(...uids.map((uid) => db.collection('redBowlProfiles').doc(uid))),
+    db.getAll(...uids.map((uid) => db.collection('redBowlPublicProfiles').doc(uid))),
+  ]);
   const profiles = snapshots.map((snap, index) => {
     const uid = uids[index];
     const profile = snap.exists ? snap.data() : {};
@@ -1161,6 +1166,22 @@ exports.getRedBowlProfiles = onCall({ region: 'us-central1' }, async (request) =
       level: Math.max(0, Number(profile.level) || 0),
       visitorsLabel: Number(profile.profileViewsCount || 0) >= 100 ? '100+' : Number(profile.profileViewsCount || 0) >= 50 ? '50+' : Number(profile.profileViewsCount || 0) >= 10 ? '10+' : Number(profile.profileViewsCount || 0) > 0 ? '1–9' : '0' };
   });
+  const publicBatch = db.batch();
+  let publicWrites = 0;
+  profiles.forEach((profile, index) => {
+    const current = publicSnapshots[index];
+    const changed = !current.exists || current.get('displayName') !== profile.displayName || current.get('username') !== profile.username
+      || current.get('avatarDataUrl') !== profile.avatarDataUrl || current.get('bio') !== (profile.bio || '')
+      || current.get('country') !== (profile.country || '') || current.get('gender') !== (profile.gender || '');
+    if (changed) {
+      publicBatch.set(db.collection('redBowlPublicProfiles').doc(profile.uid), {
+        uid: profile.uid, displayName: profile.displayName, username: profile.username, avatarDataUrl: profile.avatarDataUrl,
+        bio: profile.bio || '', country: profile.country || '', gender: profile.gender || '', updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      publicWrites += 1;
+    }
+  });
+  if (publicWrites) await publicBatch.commit();
   return { profiles };
 });
 
@@ -1363,7 +1384,7 @@ exports.previewRedBowlRoomLink = onCall({ region: 'us-central1' }, async (reques
   const data = snap.data();
   const ownerProfile = await getOrCreateRedBowlProfile(String(data.creatorId || ''));
   const memberIds = Array.isArray(data.memberIds) ? data.memberIds : [];
-  return { id: roomId, name: safeText(data.name || 'Reading room', 60), description: safeText(data.topic || '', 500), logoDataUrl: safeText(data.logoDataUrl || '', 250000), memberCount: memberIds.length, category: safeText(data.category || 'general', 40), ownerUsername: safeText(ownerProfile.username || 'room-owner', 24), visibility: data.visibility === 'password' ? 'password' : 'public', joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open', isMember: memberIds.includes(request.auth.uid), inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(roomId)}` };
+  return { id: roomId, name: safeText(data.name || 'Reading room', 60), description: safeText(data.topic || '', 500), logoDataUrl: safeText(data.logoDataUrl || '', 250000), memberCount: memberIds.length, category: safeText(data.category || 'general', 40), ownerUsername: safeText(ownerProfile.username || 'room-owner', 24), ownerUid: String(data.creatorId || ''), visibility: data.visibility === 'password' ? 'password' : 'public', joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open', isMember: memberIds.includes(request.auth.uid), inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(roomId)}` };
 });
 
 // Idempotent: creates the curated Redcover rooms once and never overwrites an
@@ -1767,6 +1788,7 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
               memberCount: Array.isArray(linkedRoom.memberIds) ? linkedRoom.memberIds.length : 0,
               category: safeText(linkedRoom.category || 'general', 40),
               ownerUsername: safeText((await getOrCreateRedBowlProfile(String(linkedRoom.creatorId || ''))).username || 'room-owner', 24),
+              ownerUid: String(linkedRoom.creatorId || ''),
               visibility: linkedRoom.visibility === 'password' ? 'password' : 'public',
               joinPolicy: linkedRoom.joinPolicy === 'approval' ? 'approval' : 'open',
               inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(linkedRoomId)}`,
@@ -1934,6 +1956,7 @@ exports.createGroupRoomPost = onCall({ region: 'us-central1' }, async (request) 
       memberCount: Array.isArray(promoted.memberIds) ? promoted.memberIds.length : 0,
       category: safeText(promoted.category || 'general', 40),
       ownerUsername: safeText(promotionOwner.username || 'room-owner', 24),
+      ownerUid: String(promoted.creatorId || ''),
       visibility: promoted.visibility === 'password' ? 'password' : 'public',
       joinPolicy: promoted.joinPolicy === 'approval' ? 'approval' : 'open',
       inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(promotionRoomId)}`,
