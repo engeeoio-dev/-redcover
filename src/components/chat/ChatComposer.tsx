@@ -18,6 +18,7 @@ import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/
 import { EmojiPickerTray } from './EmojiPickerTray';
 
 interface ChatComposerProps {
+  compact?: boolean;
   chatId: string;
   onSendMessage: (
     text: string,
@@ -105,6 +106,7 @@ async function compressImage(file: File): Promise<{ dataUrl: string; sizeStr: st
 }
 
 export const ChatComposer: React.FC<ChatComposerProps> = ({
+  compact = false,
   chatId,
   onSendMessage,
   replyingTo,
@@ -526,7 +528,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
   return (
     <div
-      className={`shrink-0 z-20 w-full relative border-t bg-white dark:bg-[#101015] pb-[max(0.35rem,env(safe-area-inset-bottom))] ${isReplyDropTarget ? 'border-[#E43136] ring-2 ring-inset ring-[#E43136]/30' : 'border-[#E5E5EB] dark:border-[#22222A]'}`}
+      className={`shrink-0 z-20 w-full relative border-t bg-white dark:bg-[#101015] ${compact ? 'pb-[max(0.2rem,env(safe-area-inset-bottom))]' : 'pb-[max(0.35rem,env(safe-area-inset-bottom))]'} ${isReplyDropTarget ? 'border-[#E43136] ring-2 ring-inset ring-[#E43136]/30' : 'border-[#E5E5EB] dark:border-[#22222A]'}`}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('application/x-redcover-message-reply')) {
           event.preventDefault();
@@ -562,7 +564,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
       {/* Quoted Reply Banner */}
       {replyingTo && (
-        <div className="shrink-0 flex items-center justify-between px-4 py-2 bg-[#FFF4F5] dark:bg-[#1C1418] border-b border-[#E43136]/30">
+        <div className={`shrink-0 flex items-center justify-between ${compact ? 'px-3 py-1.5' : 'px-4 py-2'} bg-[#FFF4F5] dark:bg-[#1C1418] border-b border-[#E43136]/30`}>
           <div className="text-xs truncate mr-2 flex-1 min-w-0">
             <span className="font-semibold text-[#E43136] mr-1.5 shrink-0">
               Replying to {replyingTo.senderName}:
@@ -883,7 +885,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         </div>
       ) : (
         /* Normal Message Input Bar */
-        <form onSubmit={handleSend} className="relative p-1.5 sm:p-2.5 flex items-end gap-1 sm:gap-2">
+        <form onSubmit={handleSend} className={`relative flex items-end ${compact ? 'gap-1 p-1' : 'gap-1 p-1.5 sm:gap-2 sm:p-2.5'}`}>
           {/* Emoji Tray Button */}
           <button
             type="button"
@@ -892,7 +894,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               setShowAttachMenu(false);
               setShowBookPicker(false);
             }}
-            className={`min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`${compact ? 'h-8 w-8 min-h-8 min-w-8' : 'min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10'} rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               showEmojiPicker
                 ? 'bg-[#FFF3F4] text-[#E43136] dark:bg-[#E43136]/15'
                 : 'text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#202020] dark:hover:text-white hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24]'
@@ -911,7 +913,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               setShowEmojiPicker(false);
               setShowBookPicker(false);
             }}
-            className={`min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`${compact ? 'h-8 w-8 min-h-8 min-w-8' : 'min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10'} rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               showAttachMenu
                 ? 'bg-[#FFF3F4] text-[#E43136] dark:bg-[#E43136]/15'
                 : 'text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24]'
@@ -930,7 +932,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               setShowEmojiPicker(false);
               setShowAttachMenu(false);
             }}
-            className="min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10 rounded-full text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer hidden sm:flex items-center justify-center shrink-0"
+            className={`${compact ? 'h-8 w-8 min-h-8 min-w-8' : 'min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10'} rounded-full text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer hidden sm:flex items-center justify-center shrink-0`}
             title="Attach Book / RedCode"
             aria-label="Attach Book / RedCode"
           >
@@ -938,7 +940,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </button>
 
           {/* Auto-expanding Multiline Textarea Input */}
-          <div className="flex-1 min-w-0 flex items-center min-h-[36px] sm:min-h-[44px] bg-[#F4F4F6] dark:bg-[#181820] rounded-xl sm:rounded-2xl px-2.5 sm:px-3 py-0.5 sm:py-1 border border-[#DDDDE3] dark:border-[#282834] focus-within:border-[#E43136] focus-within:ring-1 focus-within:ring-[#E43136]/30 transition-all">
+          <div className={`flex-1 min-w-0 flex items-center ${compact ? 'min-h-8 rounded-xl px-2.5' : 'min-h-[36px] sm:min-h-[44px] rounded-xl sm:rounded-2xl px-2.5 sm:px-3 py-0.5 sm:py-1'} bg-[#F4F4F6] dark:bg-[#181820] border border-[#DDDDE3] dark:border-[#282834] focus-within:border-[#E43136] focus-within:ring-1 focus-within:ring-[#E43136]/30 transition-all`}>
             <textarea
               ref={textareaRef}
               rows={1}
@@ -955,7 +957,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               onKeyDown={handleKeyDown}
               disabled={isSending}
               style={{ fontSize: `${textScale}px` }}
-              placeholder="Message or RedCode..."
+              placeholder={compact ? 'Message the room…' : 'Message or RedCode...'}
               maxLength={2000}
               className="w-full bg-transparent text-[#202020] dark:text-[#F4F4F6] outline-none resize-none leading-relaxed max-h-32 placeholder:text-[#9E9EA8] overflow-y-auto no-scrollbar py-1"
             />
@@ -982,7 +984,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             <button
               type="submit"
               disabled={isSending || isUploadingMedia}
-              className="min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#E43136] text-white hover:bg-[#D92D32] transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-xs cursor-pointer shrink-0 flex items-center justify-center active:scale-95"
+              className={`${compact ? 'h-8 w-8 min-h-8 min-w-8' : 'min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10'} rounded-full bg-[#E43136] text-white hover:bg-[#D92D32] transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-xs cursor-pointer shrink-0 flex items-center justify-center active:scale-95`}
               title={isSending ? 'Sending message' : 'Send message'}
               aria-label={isSending ? 'Sending message' : 'Send message'}
             >
@@ -997,7 +999,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               type="button"
               disabled={isSending}
               onClick={startRecording}
-              className="min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#F4F4F6] dark:bg-[#1C1C24] text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#FFF3F4] dark:hover:bg-[#E43136]/15 transition-all shadow-xs cursor-pointer shrink-0 flex items-center justify-center active:scale-95"
+              className={`${compact ? 'h-8 w-8 min-h-8 min-w-8' : 'min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10'} rounded-full bg-[#F4F4F6] dark:bg-[#1C1C24] text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#FFF3F4] dark:hover:bg-[#E43136]/15 transition-all shadow-xs cursor-pointer shrink-0 flex items-center justify-center active:scale-95`}
               title="Record voice note"
               aria-label="Record voice note"
             >
