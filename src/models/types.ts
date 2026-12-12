@@ -274,6 +274,7 @@ export interface RedBowlRoomInvite {
   ownerUsername: string;
   visibility: 'public' | 'password';
   joinPolicy: 'open' | 'approval';
+  isMember?: boolean;
   inviteUrl: string;
 }
 

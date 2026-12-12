@@ -143,13 +143,26 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
     notifications.forEach((item) => { if (item.type === 'red_bowl_mention') seenRoomMentionsRef.current.add(item.id); });
     if (!incoming || Date.now() - new Date(incoming.createdAt).getTime() > 15_000) return;
+    const openRoomId = location.pathname.startsWith('/rooms') ? new URLSearchParams(location.search).get('roomId') : null;
+    if (openRoomId && incoming.roomId === openRoomId) {
+      void markNotificationRead(incoming.id).catch(() => {});
+      return;
+    }
     setActiveRoomMention(incoming);
-  }, [notifications, currentUser?.uid]);
+  }, [notifications, currentUser?.uid, location.pathname, location.search, markNotificationRead]);
+
+  useEffect(() => {
+    const openRoomId = location.pathname.startsWith('/rooms') ? new URLSearchParams(location.search).get('roomId') : null;
+    if (openRoomId && activeRoomMention?.roomId === openRoomId) {
+      setActiveRoomMention(null);
+      void markNotificationRead(activeRoomMention.id).catch(() => {});
+    }
+  }, [location.pathname, location.search, activeRoomMention?.id, activeRoomMention?.roomId, markNotificationRead]);
 
   useEffect(() => {
     if (!activeRoomMention) return;
     setRoomMentionExiting(false);
-    if (typeof window.navigator.vibrate === 'function') window.navigator.vibrate(1000);
+    if (typeof window.navigator.vibrate === 'function') window.navigator.vibrate(50);
     const exitTimer = window.setTimeout(() => setRoomMentionExiting(true), 5000);
     const closeTimer = window.setTimeout(() => {
       setActiveRoomMention((current) => current?.id === activeRoomMention.id ? null : current);

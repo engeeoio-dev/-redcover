@@ -25,7 +25,7 @@ import {
 } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
 import { RedCodeCard } from '../books/RedCodeCard';
-import { RedBowlRoomInviteCard, RedBowlRoomLinkPreviews } from './RedBowlRoomInviteCard';
+import { RedBowlRoomInviteCard, RedBowlRoomLinkPreviews, textWithoutRedBowlRoomLinks } from './RedBowlRoomInviteCard';
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 import { ChatComposer } from '../chat/ChatComposer';
 import { ForwardModal } from '../chat/ForwardModal';
@@ -263,9 +263,9 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
                           )}
 
                           {/* Message text */}
-                          {msg.text && (
+                          {textWithoutRedBowlRoomLinks(msg.text) && (
                             <p className="text-xs sm:text-sm whitespace-pre-wrap break-words leading-relaxed">
-                              {msg.text}
+                              {textWithoutRedBowlRoomLinks(msg.text)}
                             </p>
                           )}
 

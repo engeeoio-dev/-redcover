@@ -128,12 +128,20 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   };
 
   const handleNotificationClick = async (notif: NotificationItem) => {
-    if (!notif.read) {
-      await onMarkRead(notif.id);
-    }
-    if (notif.link) {
-      navigate(notif.link);
+    const roomMentionDestination = notif.type === 'red_bowl_mention' && notif.roomId
+      ? `/rooms?roomId=${encodeURIComponent(notif.roomId)}${notif.messageId ? `&messageId=${encodeURIComponent(notif.messageId)}` : ''}`
+      : '';
+    const destination = roomMentionDestination || notif.link;
+    if (destination) {
       onClose();
+      navigate(destination);
+    }
+    if (!notif.read) {
+      // Read-state rules/network errors should never prevent opening the
+      // notification's destination (especially a tagged room message).
+      void onMarkRead(notif.id).catch((error) => {
+        console.warn('Could not mark notification as read:', error);
+      });
     }
   };
 

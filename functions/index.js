@@ -62,6 +62,15 @@ function safeText(value, max = MAX_EVENT_MESSAGE) {
     .trim().slice(0, max);
 }
 
+// Preserve intentional room links in user-authored bios and messages while
+// keeping the same control-character and secret-value filtering.
+function safeUserContent(value, max = MAX_EVENT_MESSAGE) {
+  return String(value || '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001f\u007f]/g, ' ')
+    .replace(/(token|authorization|password|secret|api[_-]?key)[=: ]+\S+/gi, '$1=[redacted]')
+    .trim().slice(0, max);
+}
+
 function safeId(value) {
   return safeText(value, 128).replace(/[^a-zA-Z0-9_\-]/g, '');
 }
@@ -1104,7 +1113,7 @@ exports.saveRedBowlProfile = onCall({ region: 'us-central1' }, async (request) =
   const username = String(request.data?.username || '').trim().replace(/^@/, '');
   const usernameLower = username.toLowerCase();
   const avatarDataUrl = String(request.data?.avatarDataUrl || '');
-  const bio = safeText(request.data?.bio, 500);
+  const bio = safeUserContent(request.data?.bio, 500);
   const country = safeText(request.data?.country, 64);
   const gender = ['Woman', 'Man', 'Non-binary', 'Prefer not to say', ''].includes(request.data?.gender) ? request.data.gender : '';
   const allowMessagesFromAnyone = request.data?.allowMessagesFromAnyone !== false;
@@ -1144,7 +1153,7 @@ exports.getRedBowlProfiles = onCall({ region: 'us-central1' }, async (request) =
     const profile = snap.exists ? snap.data() : {};
     return { uid, displayName: safeText(profile.displayName || `Reader ${uid.slice(-4)}`, 36),
       username: safeText(profile.username || `rb_${uid.slice(0, 10).toLowerCase()}`, 20),
-      avatarDataUrl: safeText(profile.avatarDataUrl || '', 360000), bio: safeText(profile.bio || '', 500),
+      avatarDataUrl: safeText(profile.avatarDataUrl || '', 360000), bio: safeUserContent(profile.bio || '', 500),
       country: safeText(profile.country || '', 64), gender: safeText(profile.gender || '', 32),
       allowMessagesFromAnyone: profile.allowMessagesFromAnyone !== false,
       allowFriendRequestsFromAnyone: profile.allowFriendRequestsFromAnyone !== false,
@@ -1279,7 +1288,7 @@ exports.sendRedBowlDM = onCall({ region: 'us-central1' }, async (request) => {
   const uid = request.auth.uid;
   await assertGroupRoomAccount(uid);
   const threadId = safeId(request.data?.threadId);
-  const text = safeText(request.data?.text, 3000);
+  const text = safeUserContent(request.data?.text, 3000);
   if (!threadId || !text) fail('invalid-argument', 'Write a message first.');
   const ownProfile = await getOrCreateRedBowlProfile(uid);
   const threadRef = db.collection('redBowlDMs').doc(threadId);
@@ -1326,7 +1335,8 @@ exports.previewRedBowlRoomLink = onCall({ region: 'us-central1' }, async (reques
   if (!snap.exists || snap.get('isPublic') !== true || snap.get('isArchived') === true) fail('not-found', 'This public room could not be found.');
   const data = snap.data();
   const ownerProfile = await getOrCreateRedBowlProfile(String(data.creatorId || ''));
-  return { id: roomId, name: safeText(data.name || 'Reading room', 60), description: safeText(data.topic || '', 500), logoDataUrl: safeText(data.logoDataUrl || '', 250000), memberCount: Array.isArray(data.memberIds) ? data.memberIds.length : 0, category: safeText(data.category || 'general', 40), ownerUsername: safeText(ownerProfile.username || 'room-owner', 24), visibility: data.visibility === 'password' ? 'password' : 'public', joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open', inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(roomId)}` };
+  const memberIds = Array.isArray(data.memberIds) ? data.memberIds : [];
+  return { id: roomId, name: safeText(data.name || 'Reading room', 60), description: safeText(data.topic || '', 500), logoDataUrl: safeText(data.logoDataUrl || '', 250000), memberCount: memberIds.length, category: safeText(data.category || 'general', 40), ownerUsername: safeText(ownerProfile.username || 'room-owner', 24), visibility: data.visibility === 'password' ? 'password' : 'public', joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open', isMember: memberIds.includes(request.auth.uid), inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(roomId)}` };
 });
 
 // Idempotent: creates the curated Redcover rooms once and never overwrites an
@@ -1667,7 +1677,7 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
   const uid = request.auth.uid;
   const user = await assertGroupRoomAccount(uid);
   const roomId = safeId(request.data?.roomId);
-  const text = safeText(request.data?.text, 3000);
+  const text = safeUserContent(request.data?.text, 3000);
   const options = request.data?.options && typeof request.data.options === 'object' ? request.data.options : {};
   if (!roomId || (!text && !options.bookAttachment)) fail('invalid-argument', 'Write a message or attach a book.');
   const roomRef = db.collection('groupRooms').doc(roomId);
@@ -1826,7 +1836,7 @@ exports.sendGroupRoomDM = onCall({ region: 'us-central1' }, async (request) => {
   await assertGroupRoomAccount(uid);
   const bowlProfile = await getOrCreateRedBowlProfile(uid);
   const threadId = safeId(request.data?.threadId);
-  const text = safeText(request.data?.text, 3000);
+  const text = safeUserContent(request.data?.text, 3000);
   if (!threadId || !text) fail('invalid-argument', 'Write a message first.');
   const threadRef = db.collection('groupRoomDMs').doc(threadId);
   const messageRef = threadRef.collection('messages').doc();

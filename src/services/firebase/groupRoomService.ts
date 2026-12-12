@@ -95,6 +95,7 @@ export interface GroupRoomPost {
     ownerUsername: string;
     visibility: 'public' | 'password';
     joinPolicy: 'open' | 'approval';
+    isMember?: boolean;
     inviteUrl: string;
   };
   likesCount: number;

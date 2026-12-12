@@ -27,7 +27,7 @@ import { RedCodeCard } from '../books/RedCodeCard';
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 import { EmojiPickerTray } from './EmojiPickerTray';
 import { MessageReactions } from './MessageReactions';
-import { RedBowlRoomLinkPreviews } from '../groups/RedBowlRoomInviteCard';
+import { RedBowlRoomLinkPreviews, textWithoutRedBowlRoomLinks } from '../groups/RedBowlRoomInviteCard';
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -806,12 +806,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 )}
 
                 {/* Plain Message Text / Caption */}
-                {displayText && (
+                {textWithoutRedBowlRoomLinks(displayText) && (
                   <p
                     style={{ fontSize: `${textScale}px`, lineHeight: 1.35 }}
                     className="whitespace-pre-wrap break-words select-text"
                   >
-                    {displayText}
+                    {textWithoutRedBowlRoomLinks(displayText)}
                   </p>
                 )}
                 {!message.roomAttachment && <RedBowlRoomLinkPreviews text={displayText} />}

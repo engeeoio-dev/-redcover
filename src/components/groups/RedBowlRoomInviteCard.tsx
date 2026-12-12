@@ -18,6 +18,11 @@ export function extractRedBowlRoomLinks(text: string): string[] {
   return [...new Set(valid.map((value) => value.replace(/[),.;!?]+$/, '')))];
 }
 
+export function textWithoutRedBowlRoomLinks(text: string): string {
+  return extractRedBowlRoomLinks(text).reduce((result, link) => result.replace(link, ''), text)
+    .replace(/[ \t]{2,}/g, ' ').trim();
+}
+
 function compactRoomCount(count: number): string {
   return count < 100 ? String(count) : `${Math.floor(count / 100) * 100}+`;
 }
@@ -32,6 +37,8 @@ export const RedBowlRoomInviteCard: React.FC<CardProps> = ({ room: suppliedRoom,
   const navigate = useNavigate();
   const [room, setRoom] = useState<RedBowlRoomInvite | null>(suppliedRoom || null);
   const [loading, setLoading] = useState(!suppliedRoom && Boolean(roomLink));
+  const [isMember, setIsMember] = useState(false);
+  const [checkingMembership, setCheckingMembership] = useState(Boolean(suppliedRoom || roomLink));
   const [joining, setJoining] = useState(false);
   const [password, setPassword] = useState('');
   const [needsPassword, setNeedsPassword] = useState(false);
@@ -42,26 +49,38 @@ export const RedBowlRoomInviteCard: React.FC<CardProps> = ({ room: suppliedRoom,
     if (suppliedRoom) {
       setRoom(suppliedRoom);
       setLoading(false);
+      setCheckingMembership(true);
+      void previewRedBowlRoomLink(suppliedRoom.inviteUrl || suppliedRoom.id).then((preview) => {
+        if (active) setIsMember(preview.isMember === true);
+      }).catch(() => {
+        if (active) setIsMember(false);
+      }).finally(() => { if (active) setCheckingMembership(false); });
       return () => { active = false; };
     }
-    if (!roomLink) { setRoom(null); setLoading(false); return; }
+    if (!roomLink) { setRoom(null); setLoading(false); setCheckingMembership(false); return; }
     setLoading(true);
+    setCheckingMembership(true);
     void previewRedBowlRoomLink(roomLink).then((preview) => {
-      if (active) { setRoom(preview); setError(''); }
+      if (active) { setRoom(preview); setIsMember(preview.isMember === true); setError(''); }
     }).catch((reason) => {
-      if (active) { setRoom(null); setError((reason as { message?: string })?.message || 'This public room could not be previewed.'); }
-    }).finally(() => { if (active) setLoading(false); });
+      if (active) { setRoom(null); setIsMember(false); setError((reason as { message?: string })?.message || 'This public room could not be previewed.'); }
+    }).finally(() => { if (active) { setLoading(false); setCheckingMembership(false); } });
     return () => { active = false; };
   }, [suppliedRoom, roomLink]);
 
   const join = async () => {
     if (!room || joining) return;
+    if (isMember) {
+      navigate(`/rooms?roomId=${encodeURIComponent(room.id)}`);
+      return;
+    }
     if (room.visibility === 'password' && !needsPassword) { setNeedsPassword(true); return; }
     if (room.visibility === 'password' && password.length < 6) { setError('Enter the room password to continue.'); return; }
     setJoining(true); setError('');
     try {
       const status = await joinGroupRoom(room.id, room.visibility === 'password' ? password : undefined);
       if (status === 'joined') {
+        setIsMember(true);
         onNotice?.('You joined the room.', 'success');
         navigate(`/rooms?roomId=${encodeURIComponent(room.id)}`);
       } else {
@@ -95,9 +114,9 @@ export const RedBowlRoomInviteCard: React.FC<CardProps> = ({ room: suppliedRoom,
         {needsPassword && room.visibility === 'password' && <input autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} type="password" placeholder="Room password" className="mt-2 h-9 w-full max-w-xs rounded-lg border border-[#DDDDE3] bg-white px-3 text-xs outline-none focus:border-[#9A64E8] dark:border-[#49434F] dark:bg-[#17151C]" />}
         {error && <p className="mt-1.5 text-[10px] text-red-600 dark:text-red-300">{error}</p>}
       </div>
-      <button type="button" disabled={joining} onClick={() => void join()} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#E43136] to-[#9A45D1] px-4 text-xs font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-60">
-        {joining ? <Loader2 className="h-4 w-4 animate-spin" /> : room.visibility === 'password' ? <LockKeyhole className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
-        {room.visibility === 'password' && !needsPassword ? 'Enter password' : room.joinPolicy === 'approval' ? 'Request to join' : 'Join room'}
+      <button type="button" disabled={joining || checkingMembership} onClick={() => void join()} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#E43136] to-[#9A45D1] px-4 text-xs font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-60">
+        {joining || checkingMembership ? <Loader2 className="h-4 w-4 animate-spin" /> : room.visibility === 'password' && !isMember ? <LockKeyhole className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
+        {checkingMembership ? 'Checking room…' : isMember ? 'Open room' : room.visibility === 'password' && !needsPassword ? 'Enter password' : room.joinPolicy === 'approval' ? 'Request to join' : 'Join room'}
       </button>
     </div>
   </article>;
