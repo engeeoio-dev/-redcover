@@ -1,12 +1,6 @@
-import {
-  collection,
-  doc,
-  serverTimestamp,
-  setDoc,
-} from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from './firebaseConfig';
-import { ChatMessageBookAttachment, ChatMessageReply, UserProfile } from '../../models/types';
+import { ChatMessageBookAttachment, ChatMessageReply, RedBowlRoomInvite, UserProfile } from '../../models/types';
 
 export interface GroupRoom {
   id: string;
@@ -23,6 +17,8 @@ export interface GroupRoom {
   pendingUserIds?: string[];
   bannedUserIds?: string[];
   isPublic: boolean;
+  visibility?: 'public' | 'private' | 'password';
+  rules?: string;
   isOfficial?: boolean;
   officialOrder?: number;
   category?: string;
@@ -51,16 +47,7 @@ export interface GroupRoomMessage {
   createdAt: string;
   replyTo?: ChatMessageReply;
   bookAttachment?: ChatMessageBookAttachment;
-  roomAttachment?: {
-    id: string;
-    name: string;
-    description: string;
-    logoDataUrl?: string;
-    memberCount: number;
-    category: string;
-    joinPolicy: 'open' | 'approval';
-    inviteUrl: string;
-  };
+  roomAttachment?: RedBowlRoomInvite;
   isDeletedForEveryone?: boolean;
   deletedAt?: string;
 }
@@ -102,9 +89,11 @@ export interface GroupRoomPost {
     id: string;
     name: string;
     description: string;
-    logoDataUrl: string;
+    logoDataUrl?: string;
     memberCount: number;
     category: string;
+    ownerUsername: string;
+    visibility: 'public' | 'password';
     joinPolicy: 'open' | 'approval';
     inviteUrl: string;
   };
@@ -125,43 +114,15 @@ export interface GroupRoomPostComment {
   createdAt: string;
 }
 
-export async function createGroupRoom(name: string, topic: string, category: string, creator: UserProfile): Promise<string> {
-  const cleanName = name.trim().slice(0, 60);
-  if (!cleanName) throw new Error('Enter a room name first.');
-  const roomRef = doc(collection(db, 'groupRooms'));
-  await setDoc(roomRef, {
-    id: roomRef.id,
-    name: cleanName,
-    logoDataUrl: '',
-    topic: topic.trim().slice(0, 180),
-    category: ['general', 'book-club', 'new-releases', 'fantasy-sci-fi', 'graphic-novels', 'writers', 'language', 'other'].includes(category)
-      ? category
-      : 'general',
-    creatorId: creator.uid,
-    creatorName: (creator.displayName || 'Reader').slice(0, 100),
-    memberIds: [creator.uid],
-    adminIds: [creator.uid],
-    coAdminIds: [],
-    staffIds: [],
-    moderatorIds: [],
-    pendingUserIds: [],
-    bannedUserIds: [],
-    isPublic: true,
-    isOfficial: false,
-    joinPolicy: 'open',
-    allowBookSharing: true,
-    slowModeSeconds: 0,
-    lastMessage: 'Room created',
-    lastSenderId: creator.uid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return roomRef.id;
+export async function createGroupRoom(name: string, topic: string, category: string, options: { visibility: 'public' | 'private' | 'password'; joinPolicy?: 'open' | 'approval'; password?: string; rules?: string } = { visibility: 'public' }): Promise<string> {
+  const create = httpsCallable<{ name: string; topic: string; category: string; visibility: 'public' | 'private' | 'password'; joinPolicy?: 'open' | 'approval'; password?: string; rules?: string }, { id: string }>(functions, 'createRedBowlRoom');
+  const result = await create({ name, topic, category, visibility: options.visibility, password: options.password, rules: options.rules });
+  return result.data.id;
 }
 
-export async function joinGroupRoom(roomId: string): Promise<'joined' | 'requested'> {
-  const manage = httpsCallable<unknown, { status: 'joined' | 'requested' }>(functions, 'manageGroupRoom');
-  const result = await manage({ roomId, action: 'member.join' });
+export async function joinGroupRoom(roomId: string, password?: string): Promise<'joined' | 'requested'> {
+  const manage = httpsCallable<{ roomId: string; action: string; payload?: { password?: string } }, { status: 'joined' | 'requested' }>(functions, 'manageGroupRoom');
+  const result = await manage({ roomId, action: 'member.join', payload: password ? { password } : {} });
   return result.data.status;
 }
 

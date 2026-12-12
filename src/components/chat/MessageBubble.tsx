@@ -27,6 +27,7 @@ import { RedCodeCard } from '../books/RedCodeCard';
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 import { EmojiPickerTray } from './EmojiPickerTray';
 import { MessageReactions } from './MessageReactions';
+import { RedBowlRoomLinkPreviews } from '../groups/RedBowlRoomInviteCard';
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -813,6 +814,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                     {displayText}
                   </p>
                 )}
+                {!message.roomAttachment && <RedBowlRoomLinkPreviews text={displayText} />}
 
                 {/* Explicit Book Attachment */}
                 {message.bookAttachment && (

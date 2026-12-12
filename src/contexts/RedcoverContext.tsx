@@ -1201,6 +1201,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               recipientId: String(data.recipientId),
               actorId,
               actorName: String(data.actorName || 'Redcover'),
+              actorUsername: typeof data.actorUsername === 'string' ? data.actorUsername : undefined,
               actorAvatar: String(data.actorAvatar || ''),
               category: data.category as NotificationItem['category'],
               type,
@@ -1211,6 +1212,10 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               targetId: typeof data.targetId === 'string'
                 ? data.targetId
                 : type === 'friend_request' ? `${actorId}_${uid}` : undefined,
+              roomId: typeof data.roomId === 'string' ? data.roomId : undefined,
+              roomName: typeof data.roomName === 'string' ? data.roomName : undefined,
+              roomDescription: typeof data.roomDescription === 'string' ? data.roomDescription : undefined,
+              messageId: typeof data.messageId === 'string' ? data.messageId : undefined,
               actionState: data.actionState as NotificationItem['actionState'],
               createdAt: toIsoString(data.createdAt),
               updatedAt: toIsoString(data.updatedAt),

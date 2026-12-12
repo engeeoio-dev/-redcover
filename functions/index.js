@@ -1325,7 +1325,8 @@ exports.previewRedBowlRoomLink = onCall({ region: 'us-central1' }, async (reques
   const snap = await db.collection('groupRooms').doc(roomId).get();
   if (!snap.exists || snap.get('isPublic') !== true || snap.get('isArchived') === true) fail('not-found', 'This public room could not be found.');
   const data = snap.data();
-  return { id: roomId, name: safeText(data.name || 'Reading room', 60), description: safeText(data.topic || '', 180), logoDataUrl: safeText(data.logoDataUrl || '', 250000), memberCount: Array.isArray(data.memberIds) ? data.memberIds.length : 0, category: safeText(data.category || 'general', 40), joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open', inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(roomId)}` };
+  const ownerProfile = await getOrCreateRedBowlProfile(String(data.creatorId || ''));
+  return { id: roomId, name: safeText(data.name || 'Reading room', 60), description: safeText(data.topic || '', 500), logoDataUrl: safeText(data.logoDataUrl || '', 250000), memberCount: Array.isArray(data.memberIds) ? data.memberIds.length : 0, category: safeText(data.category || 'general', 40), ownerUsername: safeText(ownerProfile.username || 'room-owner', 24), visibility: data.visibility === 'password' ? 'password' : 'public', joinPolicy: data.joinPolicy === 'approval' ? 'approval' : 'open', inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(roomId)}` };
 });
 
 // Idempotent: creates the curated Redcover rooms once and never overwrites an
@@ -1430,9 +1431,18 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
     let auditDetails = {};
 
     if (action === 'member.join') {
-      if (room.isArchived === true || room.isPublic !== true) fail('failed-precondition', 'This room is closed.');
+      if (room.isArchived === true || (room.visibility === 'private' && room.creatorId !== uid && !(room.memberIds || []).includes(uid))) fail('failed-precondition', 'This is a private room. Ask its owner for an invitation.');
       if ((room.memberIds || []).includes(uid)) return { ok: true, status: 'joined' };
       if ((room.bannedUserIds || []).includes(uid)) fail('permission-denied', 'You are banned from this room.');
+      if (room.visibility === 'password') {
+        const secretSnap = await tx.get(db.collection('groupRoomSecrets').doc(roomId));
+        const password = typeof payload.password === 'string' ? payload.password : '';
+        const salt = secretSnap.exists ? String(secretSnap.get('salt') || '') : '';
+        const expected = secretSnap.exists ? String(secretSnap.get('passwordHash') || '') : '';
+        if (!password || !salt || !expected) fail('permission-denied', 'This room requires its password.');
+        const actual = crypto.scryptSync(password, salt, 64).toString('hex');
+        if (actual.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(actual, 'hex'), Buffer.from(expected, 'hex'))) fail('permission-denied', 'That room password is incorrect.');
+      }
       if ((room.joinPolicy || 'open') === 'approval') {
         tx.update(roomRef, { pendingUserIds: FieldValue.arrayUnion(uid), updatedAt: now });
         tx.set(roomRef.collection('joinRequests').doc(uid), { userId: uid, status: 'pending', createdAt: now, updatedAt: now }, { merge: true });
@@ -1440,6 +1450,14 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
       }
       tx.update(roomRef, { memberIds: FieldValue.arrayUnion(uid), updatedAt: now });
       tx.set(roomRef.collection('roomMembers').doc(uid), { userId: uid, status: 'active', joinedAt: now, updatedAt: now }, { merge: true });
+      return { ok: true, status: 'joined' };
+    } else if (action === 'member.add') {
+      if (!isRoomAdmin && !isCoAdmin) fail('permission-denied', 'Only the owner, admins, or co-admins can invite readers directly.');
+      if (!targetId || (room.bannedUserIds || []).includes(targetId)) fail('failed-precondition', 'Choose a valid reader who is not banned from this room.');
+      await auth.getUser(targetId).catch(() => fail('not-found', 'That Redcover account was not found.'));
+      if ((room.memberIds || []).includes(targetId)) return { ok: true, status: 'already-member' };
+      tx.update(roomRef, { memberIds: FieldValue.arrayUnion(targetId), pendingUserIds: FieldValue.arrayRemove(targetId), updatedAt: now });
+      tx.set(roomRef.collection('roomMembers').doc(targetId), { userId: targetId, status: 'active', invitedBy: uid, joinedAt: now, updatedAt: now }, { merge: true });
       return { ok: true, status: 'joined' };
     } else if (action === 'member.leave') {
       if (uid === room.creatorId) fail('failed-precondition', 'The room owner cannot leave. Transfer ownership or archive the room.');
@@ -1604,6 +1622,46 @@ exports.manageGroupRoom = onCall({ region: 'us-central1' }, async (request) => {
   });
 });
 
+exports.createRedBowlRoom = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in before creating a room.');
+  const uid = request.auth.uid;
+  const profile = await assertGroupRoomAccount(uid);
+  const name = safeText(request.data?.name, 60).trim();
+  const topic = safeText(request.data?.topic || '', 180).trim();
+  const rules = safeText(request.data?.rules || '', 1200).trim();
+  const category = safeId(request.data?.category || 'general');
+  const visibility = request.data?.visibility;
+  const joinPolicy = request.data?.joinPolicy || 'open';
+  const password = typeof request.data?.password === 'string' ? request.data.password : '';
+  const allowedCategories = ['general', 'book-club', 'new-releases', 'fantasy-sci-fi', 'graphic-novels', 'writers', 'language', 'other'];
+  if (!name) fail('invalid-argument', 'Enter a room name first.');
+  if (!['public', 'private', 'password'].includes(visibility)) fail('invalid-argument', 'Choose whether this room is public, private, or password protected.');
+  if (!['open', 'approval'].includes(joinPolicy)) fail('invalid-argument', 'Choose a valid join policy.');
+  if (!allowedCategories.includes(category)) fail('invalid-argument', 'Choose a valid room category.');
+  if (visibility === 'password' && (password.length < 6 || password.length > 64)) fail('invalid-argument', 'Room passwords must be 6–64 characters.');
+  const roomRef = db.collection('groupRooms').doc();
+  const now = FieldValue.serverTimestamp();
+  const isPublic = visibility !== 'private';
+  const room = {
+    id: roomRef.id, name, logoDataUrl: '', topic, rules, category, visibility,
+    creatorId: uid, creatorName: safeText(profile.displayName || request.auth.token.name || 'Reader', 100),
+    memberIds: [uid], adminIds: [uid], coAdminIds: [], staffIds: [], moderatorIds: [],
+    pendingUserIds: [], bannedUserIds: [], isPublic, isOfficial: false,
+    joinPolicy: visibility === 'private' ? 'approval' : joinPolicy, allowBookSharing: true, slowModeSeconds: 0,
+    lastMessage: 'Room created', lastSenderId: uid, createdAt: now, updatedAt: now,
+  };
+  const batch = db.batch();
+  batch.set(roomRef, room);
+  if (visibility === 'password') {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const passwordHash = crypto.scryptSync(password, salt, 64).toString('hex');
+    batch.set(db.collection('groupRoomSecrets').doc(roomRef.id), { salt, passwordHash, createdAt: now });
+  }
+  batch.set(roomRef.collection('roomMembers').doc(uid), { userId: uid, status: 'active', joinedAt: now, updatedAt: now });
+  await batch.commit();
+  return { id: roomRef.id };
+});
+
 exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request) => {
   if (!request.auth?.uid) fail('unauthenticated', 'Sign in before sending a room message.');
   const uid = request.auth.uid;
@@ -1652,10 +1710,12 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
             roomAttachment = {
               id: linkedRoomId,
               name: safeText(linkedRoom.name || 'Reading room', 60),
-              description: safeText(linkedRoom.topic || '', 180),
+              description: safeText(linkedRoom.topic || '', 500),
               logoDataUrl: safeText(linkedRoom.logoDataUrl || '', 250000),
               memberCount: Array.isArray(linkedRoom.memberIds) ? linkedRoom.memberIds.length : 0,
               category: safeText(linkedRoom.category || 'general', 40),
+              ownerUsername: safeText((await getOrCreateRedBowlProfile(String(linkedRoom.creatorId || ''))).username || 'room-owner', 24),
+              visibility: linkedRoom.visibility === 'password' ? 'password' : 'public',
               joinPolicy: linkedRoom.joinPolicy === 'approval' ? 'approval' : 'open',
               inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(linkedRoomId)}`,
             };
@@ -1718,6 +1778,8 @@ exports.sendGroupRoomMessage = onCall({ region: 'us-central1' }, async (request)
         id: notificationRef.id, recipientId: mention.uid, actorId: uid, actorName: senderName,
         type: 'red_bowl_mention', category: 'messages', title: `${senderName} mentioned you in ${safeText(room.name || 'a room', 60)}`,
         body: text.slice(0, 180), roomId, roomName: safeText(room.name || 'Reading room', 60),
+        roomDescription: safeText(room.topic || '', 180),
+        actorUsername: safeText(bowlProfile.username || `rb_${uid.slice(0, 8)}`, 24),
         messageId: messageRef.id, targetId: messageRef.id, link: `/rooms?roomId=${encodeURIComponent(roomId)}&messageId=${encodeURIComponent(messageRef.id)}`,
         read: false, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
@@ -1811,13 +1873,16 @@ exports.createGroupRoomPost = onCall({ region: 'us-central1' }, async (request) 
     const promotionSnap = await db.collection('groupRooms').doc(promotionRoomId).get();
     if (!promotionSnap.exists || promotionSnap.get('isPublic') !== true || promotionSnap.get('isArchived') === true) fail('not-found', 'The promoted room must be an active public Red Bowl room.');
     const promoted = promotionSnap.data();
+    const promotionOwner = await getOrCreateRedBowlProfile(String(promoted.creatorId || ''));
     promotionRoom = {
       id: promotionRoomId,
       name: safeText(promoted.name || 'Reading room', 60),
-      description: safeText(promoted.topic || '', 180),
+      description: safeText(promoted.topic || '', 500),
       logoDataUrl: safeText(promoted.logoDataUrl || '', 300000),
       memberCount: Array.isArray(promoted.memberIds) ? promoted.memberIds.length : 0,
       category: safeText(promoted.category || 'general', 40),
+      ownerUsername: safeText(promotionOwner.username || 'room-owner', 24),
+      visibility: promoted.visibility === 'password' ? 'password' : 'public',
       joinPolicy: promoted.joinPolicy === 'approval' ? 'approval' : 'open',
       inviteUrl: `https://redcover.app/rooms?roomId=${encodeURIComponent(promotionRoomId)}`,
     };

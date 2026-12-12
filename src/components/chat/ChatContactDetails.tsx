@@ -26,6 +26,7 @@ import { parseChatMessageAttachment } from './chatMessageAttachments';
 import { ReportModal } from './ReportModal';
 import { UserAvatar } from '../common/UIPrimitives';
 import { ProfileConnectionKind, ProfileConnectionsModal } from '../common/ProfileConnectionsModal';
+import { RedBowlRoomLinkPreviews } from '../groups/RedBowlRoomInviteCard';
 
 type ContactTab = 'gallery' | 'books' | 'audio' | 'files' | 'links';
 type ContactMediaKind = 'photo' | 'video' | 'audio' | 'file' | 'book';
@@ -426,6 +427,7 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
               <h1 className="mt-3 max-w-full truncate font-display text-xl font-bold sm:text-2xl">{user.displayName}</h1>
               <p className="mt-0.5 text-xs text-[#777780] dark:text-[#A4A4AE]">@{user.username}</p>
               {user.bio && <p className="mt-3 max-w-lg text-sm leading-relaxed text-[#555560] dark:text-[#C2C2CB]">{user.bio}</p>}
+              {user.bio && <RedBowlRoomLinkPreviews text={user.bio} />}
               <div className="mt-5 grid w-full max-w-xl grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
                   { kind: 'followers' as const, label: 'Followers', count: followerUsers.length },

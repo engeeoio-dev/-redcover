@@ -264,6 +264,19 @@ export interface ChatMessageBookAttachment {
   note?: string;
 }
 
+export interface RedBowlRoomInvite {
+  id: string;
+  name: string;
+  description: string;
+  logoDataUrl?: string;
+  memberCount: number;
+  category: string;
+  ownerUsername: string;
+  visibility: 'public' | 'password';
+  joinPolicy: 'open' | 'approval';
+  inviteUrl: string;
+}
+
 export interface ChatMessage {
   id: string;
   chatId: string;
@@ -285,6 +298,7 @@ export interface ChatMessage {
   attachmentType?: 'none' | 'image' | 'file' | 'book' | 'redcode';
   bookAttachment?: ChatMessageBookAttachment;
   redCode?: string;
+  roomAttachment?: RedBowlRoomInvite;
 }
 
 export type NotificationType =
@@ -316,6 +330,9 @@ export interface NotificationItem {
   read: boolean;
   targetId?: string;
   roomId?: string;
+  roomName?: string;
+  roomDescription?: string;
+  actorUsername?: string;
   messageId?: string;
   actionState?: 'pending' | 'accepted' | 'declined' | 'joined';
   createdAt: string;
@@ -394,16 +411,7 @@ export interface GroupMessage {
   forwardedFrom?: string;
   attachmentType?: 'none' | 'image' | 'file' | 'book' | 'redcode';
   bookAttachment?: ChatMessageBookAttachment;
-  roomAttachment?: {
-    id: string;
-    name: string;
-    description: string;
-    logoDataUrl?: string;
-    memberCount: number;
-    category: string;
-    joinPolicy: 'open' | 'approval';
-    inviteUrl: string;
-  };
+  roomAttachment?: RedBowlRoomInvite;
   createdAt: string;
 }
 

@@ -735,7 +735,7 @@ service cloud.firestore {
         'isPublic', 'lastMessage', 'lastSenderId', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
         'id', 'name', 'logoDataUrl', 'topic', 'category', 'creatorId', 'creatorName', 'memberIds',
-        'adminIds', 'coAdminIds', 'staffIds', 'moderatorIds', 'pendingUserIds', 'bannedUserIds', 'isPublic',
+        'adminIds', 'coAdminIds', 'staffIds', 'moderatorIds', 'pendingUserIds', 'bannedUserIds', 'isPublic', 'visibility', 'rules',
         'isOfficial', 'officialOrder', 'joinPolicy', 'allowBookSharing', 'memberLimit',
         'slowModeSeconds', 'isArchived', 'pinnedMessageId', 'pinnedMessageText', 'pinnedBy',
         'lastMessage', 'lastSenderId', 'lastMessageAt', 'createdAt', 'updatedAt'
@@ -748,7 +748,9 @@ service cloud.firestore {
         && data.creatorName is string && data.creatorName.size() <= 100
         && data.memberIds is list && data.memberIds.size() >= 1
         && data.memberIds.hasAny([data.creatorId])
-        && data.isPublic == true
+        && data.isPublic is bool
+        && (!('visibility' in data) || data.visibility in ['public', 'private', 'password'])
+        && (!('rules' in data) || (data.rules is string && data.rules.size() <= 1200))
         && (!('category' in data) || data.category in ['general', 'book-club', 'new-releases', 'fantasy-sci-fi', 'graphic-novels', 'writers', 'language', 'other'])
         && (!('adminIds' in data) || (data.adminIds is list && data.adminIds.size() <= 50 && data.adminIds.hasAny([data.creatorId]) && data.adminIds.hasOnly(data.memberIds)))
         && (!('coAdminIds' in data) || (data.coAdminIds is list && data.coAdminIds.size() <= 100 && data.coAdminIds.hasOnly(data.memberIds)))
@@ -1641,22 +1643,8 @@ service cloud.firestore {
       );
       allow list: if isVerified() && (resource.data.isPublic == true
         || (resource.data.memberIds is list && resource.data.memberIds.hasAny([request.auth.uid])));
-      allow create: if isVerified()
-        && isValidId(roomId)
-        && isValidGroupRoom(incoming())
-        && incoming().id == roomId
-        && incoming().creatorId == request.auth.uid
-        && incoming().memberIds == [request.auth.uid]
-        && incoming().adminIds == [request.auth.uid]
-        && incoming().coAdminIds == []
-        && incoming().staffIds == []
-        && incoming().moderatorIds == []
-        && incoming().pendingUserIds == []
-        && incoming().bannedUserIds == []
-        && incoming().isOfficial == false
-        && incoming().lastSenderId == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+      // New rooms are created by the callable so password secrets never reach the client.
+      allow create: if false;
       // All membership, role, and settings changes go through verified callables.
       allow update: if false;
       allow delete: if false;
