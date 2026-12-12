@@ -659,7 +659,7 @@ export const GroupRoomsView: React.FC<GroupRoomsViewProps> = ({ currentUser, use
         </div>
       </aside>}
 
-      <section className={`${workspaceTab === 'my-rooms' ? 'flex' : selectedRoomId ? 'flex' : 'hidden lg:flex'} min-w-0 flex-1 min-h-0 flex-col`}>
+        <section className={`${workspaceTab === 'my-rooms' || workspaceTab === 'discover' || selectedRoomId ? 'flex' : 'hidden lg:flex'} min-w-0 flex-1 min-h-0 flex-col`}>
       {workspaceTab === 'my-rooms' && <div className="min-h-0 flex-1 overflow-y-auto bg-[#FAFAFB] p-4 dark:bg-[#111116] sm:p-6 lg:p-8">
           <div className="mx-auto max-w-6xl">
             <div className="mb-6 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#E43136]">Your reading communities</p><h2 className="mt-1 text-2xl font-bold text-[#202027] dark:text-white">My Rooms</h2><p className="mt-1 text-xs text-[#777782]">Rooms you joined or manage, with the latest activity.</p></div><button type="button" onClick={() => setShowCreateRoom(true)} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#E43136] px-4 text-xs font-semibold text-white"><Plus className="h-4 w-4" />Create room</button></div>
