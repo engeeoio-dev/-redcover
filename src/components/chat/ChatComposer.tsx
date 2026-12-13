@@ -79,45 +79,6 @@ function limitWordCount(value: string, maxWords?: number): string {
   return value;
 }
 
-async function compressImage(file: File): Promise<{ dataUrl: string; sizeStr: string }> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const src = (e.target?.result as string) || '';
-      const img = new window.Image();
-      img.onload = () => {
-        const maxDim = 1200;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-          const sizeKb = Math.round((dataUrl.length * 3) / 4 / 1024);
-          resolve({ dataUrl, sizeStr: `${sizeKb} KB` });
-        } else {
-          resolve({ dataUrl: src, sizeStr: formatBytes(file.size) });
-        }
-      };
-      img.onerror = () => resolve({ dataUrl: src, sizeStr: formatBytes(file.size) });
-      img.src = src;
-    };
-    reader.onerror = () => resolve({ dataUrl: '', sizeStr: '0 KB' });
-    reader.readAsDataURL(file);
-  });
-}
-
 export const ChatComposer: React.FC<ChatComposerProps> = ({
   compact = false,
   maxWords,
@@ -326,17 +287,14 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     setIsUploadingMedia(true);
     setShowAttachMenu(false);
     try {
-      const { dataUrl, sizeStr } = await compressImage(file);
-      let finalUrl = dataUrl;
-
       const { uploadFileToRedcoverStorage } = await import('../../services/firebase/storageService');
-      finalUrl = await uploadFileToRedcoverStorage('chat_attachments', 'chat_media', file);
+      const finalUrl = await uploadFileToRedcoverStorage('chat_attachments', 'chat_media', file);
 
       setPendingMedia({
         type: 'image',
         name: file.name,
         url: finalUrl,
-        size: sizeStr,
+        size: formatBytes(file.size),
       });
       textareaRef.current?.focus();
     } catch (err) {

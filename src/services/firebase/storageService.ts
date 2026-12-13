@@ -923,8 +923,8 @@ export async function compressImageFileToDataUrl(
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
-      const candidateWidths = [180, 150, 125, 100, 80];
-      const candidateQualities = [0.65, 0.55, 0.45, 0.35];
+      const candidateWidths = [360, 320, 280, 240, 220, 200, 180, 160, 140, 120, 100, 80];
+      const candidateQualities = [0.85, 0.75, 0.65, 0.55];
 
       for (const w of candidateWidths) {
         const ratio = img.height / Math.max(1, img.width);
@@ -961,9 +961,19 @@ export async function uploadFileToRedcoverStorage(
   file: File,
   onProgress?: (pct: number) => void
 ): Promise<string> {
-  const maxBytes = folder === 'book_pdfs' ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
+  const maxBytes =
+    folder === 'book_pdfs'
+      ? 25 * 1024 * 1024
+      : folder === 'chat_attachments'
+        ? 20 * 1024 * 1024
+        : 10 * 1024 * 1024;
   if (file.size > maxBytes) {
-    throw new Error(`File exceeds maximum size (${folder === 'book_pdfs' ? '25MB' : '10MB'}).`);
+    const maxSizeLabel = folder === 'book_pdfs' ? '25MB' : folder === 'chat_attachments' ? '20MB' : '10MB';
+    throw new Error(`File exceeds maximum size (${maxSizeLabel}).`);
+  }
+
+  if (folder === 'chat_attachments' && !auth.currentUser?.uid) {
+    throw new Error('Sign in before uploading a chat attachment.');
   }
 
   const uid = auth.currentUser?.uid || entityId || 'user';
@@ -972,7 +982,9 @@ export async function uploadFileToRedcoverStorage(
 
   // Candidate paths in `red-cover.firebasestorage.app` (checks both Web and Android Storage rule conventions)
   const candidatePaths =
-    folder === 'book_pdfs'
+    folder === 'chat_attachments'
+      ? [`${folder}/${uid}_${stamp}_${safeName}`]
+      : folder === 'book_pdfs'
       ? [
           `book_content/${uid}_${stamp}_${safeName}`,
           `books/${uid}/${stamp}_${safeName}`,
@@ -992,6 +1004,7 @@ export async function uploadFileToRedcoverStorage(
           `uploads/${uid}_${stamp}_${safeName}`,
         ];
 
+  let lastUploadError: unknown;
   for (let i = 0; i < candidatePaths.length; i++) {
     const path = candidatePaths[i];
     const storageRef = ref(storage, path);
@@ -1013,8 +1026,9 @@ export async function uploadFileToRedcoverStorage(
         );
       });
       return url;
-    } catch (err: any) {
-      const code = String(err?.code || err?.message || '');
+    } catch (err: unknown) {
+      lastUploadError = err;
+      const code = err instanceof Error ? `${err.name} ${err.message}` : String(err);
       const isUnauthorized =
         code.includes('storage/unauthorized') ||
         code.includes('permission') ||
@@ -1025,6 +1039,14 @@ export async function uploadFileToRedcoverStorage(
       }
       // Continue trying next candidate path if unauthorized
     }
+  }
+
+  if (folder === 'chat_attachments') {
+    const reason =
+      lastUploadError instanceof Error
+        ? lastUploadError.message
+        : 'Please check the file type and your connection.';
+    throw new Error(`Chat attachment upload failed: ${reason}`);
   }
 
   // Automatic Firestore-Compatible Fallback when Firebase Storage bucket rules reject client writes (`storage/unauthorized`):

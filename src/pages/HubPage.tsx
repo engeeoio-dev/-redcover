@@ -982,9 +982,9 @@ const AuthenticatedHubPage: React.FC<{
     e.target.value = '';
     if (!file || !activeChat) return;
 
-    const maxBytes = 10 * 1024 * 1024;
+    const maxBytes = 20 * 1024 * 1024;
     if (file.size > maxBytes) {
-      addToast('Maximum file size is 10MB.', 'error');
+      addToast('Maximum file size is 20MB.', 'error');
       return;
     }
     if (attachmentType === 'image' && !file.type.startsWith('image/')) {
@@ -1008,8 +1008,8 @@ const AuthenticatedHubPage: React.FC<{
         url: downloadUrl,
       });
       textareaRef.current?.focus();
-    } catch {
-      addToast('Upload failed.', 'error');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Upload failed.', 'error');
     } finally {
       setUploadingAttachment(false);
     }

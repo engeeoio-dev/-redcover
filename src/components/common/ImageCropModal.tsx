@@ -137,10 +137,21 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
       const sourceWidth = viewportSize.width / scale;
       const sourceHeight = viewportSize.height / scale;
       const canvas = document.createElement('canvas');
-      canvas.width = kind === 'avatar' ? 1024 : 1600;
-      canvas.height = kind === 'avatar' ? 1024 : kind === 'book-cover' ? 2133 : 600;
+      const maxCoverDimension = 4096;
+      const coverScale =
+        kind === 'book-cover'
+          ? Math.min(1, maxCoverDimension / Math.max(sourceWidth, sourceHeight))
+          : 1;
+      canvas.width =
+        kind === 'avatar' ? 1024 : kind === 'book-cover' ? Math.max(1, Math.round(sourceWidth * coverScale)) : 1600;
+      canvas.height =
+        kind === 'avatar' ? 1024 : kind === 'book-cover' ? Math.max(1, Math.round(sourceHeight * coverScale)) : 600;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not prepare the cropped image.');
+      if (kind === 'book-cover' && file.type !== 'image/png' && file.type !== 'image/webp') {
+        context.fillStyle = '#FFFFFF';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      }
       context.drawImage(
         image,
         sourceX,
@@ -153,15 +164,20 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
         canvas.height
       );
 
+      const outputType =
+        kind === 'book-cover' && (file.type === 'image/png' || file.type === 'image/webp')
+          ? file.type
+          : 'image/jpeg';
       const blob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(
           (result) => (result ? resolve(result) : reject(new Error('Could not crop this image.'))),
-          'image/jpeg',
-          0.92
+          outputType,
+          kind === 'book-cover' ? 0.96 : 0.92
         );
       });
-      const filename = `${file.name.replace(/\.[^.]+$/, '')}-cropped.jpg`;
-      await onSave(new File([blob], filename, { type: 'image/jpeg' }));
+      const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+      const filename = `${file.name.replace(/\.[^.]+$/, '')}-cropped.${extension}`;
+      await onSave(new File([blob], filename, { type: blob.type }));
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save this crop.');
     } finally {

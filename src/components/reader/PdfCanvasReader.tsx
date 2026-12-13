@@ -102,9 +102,14 @@ const LazyPdfPageCanvas: React.FC<SingleCanvasPageProps> = ({
         if (cancelled) return;
 
         const viewport = page.getViewport({ scale });
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const width = Math.round(viewport.width);
         const height = Math.round(viewport.height);
+        const maxCanvasPixels = 24_000_000;
+        const dpr = Math.min(
+          window.devicePixelRatio || 1,
+          2,
+          Math.sqrt(maxCanvasPixels / Math.max(1, width * height))
+        );
         setPageDims({ width, height });
 
         const canvas = canvasRef.current;
@@ -378,13 +383,12 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   // Compute effective scale from Fit Width / Fit Page / Custom Zoom
   const effectiveScale = useMemo(() => {
     if (fitMode === 'width') {
-      const maxTargetWidth = Math.min(containerSize.width, 920);
-      return Math.max(0.5, Math.min(2.2, maxTargetWidth / Math.max(1, basePageSize.width)));
+      return Math.max(0.5, containerSize.width / Math.max(1, basePageSize.width));
     }
     if (fitMode === 'page') {
       const scaleW = containerSize.width / Math.max(1, basePageSize.width);
       const scaleH = containerSize.height / Math.max(1, basePageSize.height);
-      return Math.max(0.45, Math.min(2.0, Math.min(scaleW, scaleH)));
+      return Math.max(0.45, Math.min(scaleW, scaleH));
     }
     return customZoom;
   }, [fitMode, customZoom, containerSize, basePageSize]);
