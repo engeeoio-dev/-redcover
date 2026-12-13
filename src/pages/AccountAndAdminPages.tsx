@@ -172,10 +172,12 @@ export const ProfilePage: React.FC = () => {
   const mutualFollowers = !isSelf && currentUser
     ? users.filter((user) => currentViewerFriendIds.has(user.uid) && targetFollowerIds.has(user.uid))
     : [];
-  const profileLikedBooks = likedBooks
-    .filter((like) => like.userId === profileUser.uid)
-    .map((like) => books.find((book) => book.id === like.bookId))
-    .filter((book): book is Book => Boolean(book));
+  const profileLikedBooks = collapseGraphicNovelSeries(
+    likedBooks
+      .filter((like) => like.userId === profileUser.uid)
+      .map((like) => books.find((book) => book.id === like.bookId))
+      .filter((book): book is Book => Boolean(book))
+  );
 
   const userPublishedBooks = collapseGraphicNovelSeries(
     books.filter((b) => b.authorId === profileUser.uid && b.status === 'published')

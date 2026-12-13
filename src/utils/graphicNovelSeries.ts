@@ -1,5 +1,11 @@
 import { Book } from '../models/types';
 
+export function getGraphicNovelSeriesPath(book: Book): string {
+  return book.contentType === 'graphic_novel'
+    ? `/graphic-novel-series/${book.id}`
+    : `/book/${book.id}`;
+}
+
 export function getGraphicNovelSeriesKey(book: Book): string {
   if (book.contentType !== 'graphic_novel') return `book:${book.id}`;
   const explicit = book.seriesId?.trim();

@@ -958,7 +958,7 @@ service cloud.firestore {
     // 1. Public User Profiles (PII Isolated)
     match /users/{userId} {
       allow get: if isValidId(userId) && (resource == null || existing().role in ['user', 'author', 'admin'] || existing().uid is string || isTokenAdmin());
-      allow list: if resource.data.role in ['user', 'author', 'admin'] || resource.data.uid is string || isTokenAdmin();
+      allow list: if resource.data.uid == request.auth.uid || isAdmin();
       allow create: if isVerified()
         && isValidId(userId)
         && isValidUserProfile(incoming())

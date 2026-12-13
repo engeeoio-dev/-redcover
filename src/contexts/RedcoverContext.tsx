@@ -516,8 +516,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const userRef = doc(db, 'users', firebaseUser.uid);
     const privRef = doc(db, 'users', firebaseUser.uid, 'private', 'info');
 
-    // Check for cached profile in localStorage
-    const savedPlan = (localStorage.getItem('rc_member_plan') as 'free' | 'premium' | null) || 'free';
+    // Membership plan comes from Firestore - never trust localStorage for authorization
+    // Remove any savedPlan override that could be set arbitrarily by clients
     let cachedProfile: UserProfile | null = null;
     try {
       const raw = localStorage.getItem(`rc_cached_user_${firebaseUser.uid}`);
@@ -529,11 +529,12 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       (snap) => {
         if (snap.exists()) {
           const docData = normalizeUserDoc(snap.id, snap.data());
-          // Respect savedPlan if set in this browser session
-          const finalProfile: UserProfile = {
-            ...docData,
-            membershipPlan: savedPlan === 'premium' ? 'premium' : docData.membershipPlan,
-          };
+// Use membershipPlan from Firestore - never override from localStorage
+// This prevents clients from bypassing premium features by modifying rc_member_plan
+const finalProfile: UserProfile = {
+  ...docData,
+  // membershipPlan is preserved from Firestore data
+};
           setCurrentUser(finalProfile);
           try {
             localStorage.setItem(`rc_cached_user_${firebaseUser.uid}`, JSON.stringify(finalProfile));
@@ -691,7 +692,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     );
 
-    const qPostLikes = query(collection(db, 'postLikes'), where('postId', '>=', ''));
+    const qPostLikes = query(collection(db, 'postLikes'));
     const unsubPostLikes = onSnapshot(
       qPostLikes,
       (snap) => {
@@ -708,7 +709,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       () => {}
     );
 
-    const qPostComments = query(collection(db, 'postComments'), where('postId', '>=', ''));
+    const qPostComments = query(collection(db, 'postComments'));
     const unsubPostComments = onSnapshot(
       qPostComments,
       (snap) => {
@@ -1764,26 +1765,27 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
       const safeBookId = sanitizeId(book.id, 'book');
-      const saveId = sanitizeId(`${firebaseUser.uid}_${safeBookId}`, 'save');
-      const existingSave = savedBooks.find((s) => s.id === saveId || s.bookId === safeBookId || s.bookId === book.id);
       const bookRef = doc(db, 'books', safeBookId);
+      const saveDocId = `${firebaseUser.uid}_${safeBookId}`;
+      const saveRef = doc(db, 'saves', saveDocId);
 
       try {
         await ensureBookInFirestore(book);
-        if (existingSave) {
-          await deleteDoc(doc(db, 'saves', existingSave.id));
-          const nextSaves = Math.max(0, Math.round(Number(book.saves) || 1) - 1);
+
+        const snap = await getDoc(saveRef);
+        if (snap.exists()) {
+          // Book is already saved - remove the save
+          await deleteDoc(saveRef);
+          const nextSaves = Math.max(0, Math.round(Number(book.saves) || 0) - 1);
           await updateDoc(bookRef, {
             saves: nextSaves,
             updatedAt: serverTimestamp(),
           }).catch(() => {});
-          try {
-            await updateDoc(doc(defaultDb, 'books', book.id), { saves: nextSaves });
-          } catch {}
           addToast(`Removed "${book.title}" from Saved Library.`, 'info');
         } else {
-          await setDoc(doc(db, 'saves', saveId), {
-            id: saveId,
+          // Book is not saved - add to saves
+          await setDoc(saveRef, {
+            id: saveDocId,
             userId: firebaseUser.uid,
             bookId: safeBookId,
             createdAt: serverTimestamp(),
@@ -1793,17 +1795,14 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             saves: nextSaves,
             updatedAt: serverTimestamp(),
           }).catch(() => {});
-          try {
-            await updateDoc(doc(defaultDb, 'books', book.id), { saves: nextSaves });
-          } catch {}
           addToast(`Saved "${book.title}" to your library.`, 'success');
         }
       } catch (error) {
         addToast('Could not update saved library. Please verify your account login.', 'error');
-        handleFirestoreError(error, OperationType.WRITE, `saves/${saveId}`);
+        handleFirestoreError(error, OperationType.WRITE, `saves/${saveDocId}`);
       }
     },
-    [firebaseUser, savedBooks, ensureBookInFirestore, sanitizeId, addToast]
+    [firebaseUser, ensureBookInFirestore, sanitizeId, handleFirestoreError]
   );
 
   const toggleLikeBook = useCallback(
@@ -1887,144 +1886,57 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const safeBookId = sanitizeId(book.id, 'book');
       const uid = firebaseUser?.uid;
 
-      // 1. Consistent visitor identifier for logged-in or guest users
-      let visitorId: string = uid || '';
-      if (!visitorId) {
-        try {
-          const stored = localStorage.getItem('rc_visitor_id');
-          if (stored) {
-            visitorId = stored;
-          } else {
-            visitorId = `guest_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
-            localStorage.setItem('rc_visitor_id', visitorId);
-          }
-        } catch {
-          visitorId = 'guest_user';
-        }
-      }
-
-      const sessionKey = `${visitorId}_${safeBookId}`;
-      const localViewKey = `rc_viewed_${visitorId}_${safeBookId}`;
-      const genericLocalKey = `rc_viewed_book_${safeBookId}`;
-
-      // 2. Strict in-memory session check: if already triggered in this session, return immediately
-      if (sessionBookViewsRef.current.has(sessionKey)) {
-        return;
-      }
-
-      // 3. Client-side localStorage check: verify if this user or browser already viewed this book
-      try {
-        if (
-          localStorage.getItem(localViewKey) ||
-          localStorage.getItem(genericLocalKey) ||
-          (uid && localStorage.getItem(`rc_viewed_${uid}_${safeBookId}`))
-        ) {
-          sessionBookViewsRef.current.add(sessionKey);
-          return;
-        }
-      } catch {}
-
-      // 4. In-memory Book object check: if this user's UID is already in the book.viewers array, return
-      if (uid && Array.isArray(book.viewers) && book.viewers.includes(uid)) {
-        sessionBookViewsRef.current.add(sessionKey);
-        try {
-          localStorage.setItem(localViewKey, '1');
-          localStorage.setItem(genericLocalKey, '1');
-        } catch {}
-        return;
-      }
-
-      // 5. Authoritative Firestore check for logged-in user:
-      // Check if 'bookViews' collection already has this user's record
-      if (uid) {
-        try {
-          const viewDocId = `${uid}_${safeBookId}`;
-          const viewDocRef = doc(db, 'bookViews', viewDocId);
-          const viewSnap = await getDoc(viewDocRef);
-          if (viewSnap.exists()) {
-            sessionBookViewsRef.current.add(sessionKey);
-            try {
-              localStorage.setItem(localViewKey, '1');
-              localStorage.setItem(genericLocalKey, '1');
-            } catch {}
-            return; // Already counted in database for this user!
-          }
-        } catch {
-          // If Firestore read fails (e.g. offline or rule block), mark in memory and DO NOT blindly increment
-          sessionBookViewsRef.current.add(sessionKey);
-          try {
-            localStorage.setItem(localViewKey, '1');
-            localStorage.setItem(genericLocalKey, '1');
-          } catch {}
-          return;
-        }
-      }
-
-      // 6. Lock in session & local storage immediately to prevent concurrent duplicate increments
-      sessionBookViewsRef.current.add(sessionKey);
-      try {
-        localStorage.setItem(localViewKey, '1');
-        localStorage.setItem(genericLocalKey, '1');
-      } catch {}
-
-      // 7. Record unique view document in Firestore for logged-in user
-      if (uid) {
-        try {
-          const viewDocId = `${uid}_${safeBookId}`;
-          await setDoc(doc(db, 'bookViews', viewDocId), {
-            id: viewDocId,
-            userId: uid,
-            bookId: safeBookId,
-            bookTitle: book.title || '',
-            authorId: book.authorId || '',
-            createdAt: serverTimestamp(),
-          });
-        } catch (err) {
-          console.warn('Could not record bookViews doc:', err);
-        }
-      }
-
-      // 8. Atomically increment book views counter and append user to viewers array exactly once
+      // Record view in Firestore bookViews collection (single source of truth)
+      // For logged-in users, this prevents double-counting. For guests, we still
+      // increment the counter but rely on Firestore as the authoritative source.
       try {
         await ensureBookInFirestore(book);
-        const nextViews = Math.max(0, Math.round(Number(book.views) || 0)) + 1;
-        const updatePayload: Record<string, any> = {
-          views: increment(1),
-          updatedAt: serverTimestamp(),
-        };
-        if (uid) {
-          updatePayload.viewers = arrayUnion(uid);
-        }
 
-        await updateDoc(doc(db, 'books', safeBookId), updatePayload).catch(async () => {
-          await updateDoc(doc(db, 'books', safeBookId), {
-            views: nextViews,
-            ...(uid ? { viewers: arrayUnion(uid) } : {}),
+        const viewDocId = uid ? `${uid}_${safeBookId}` : `guest_${Date.now()}`;
+        const viewDocRef = doc(db, 'bookViews', viewDocId);
+
+        const viewSnap = await getDoc(viewDocRef);
+        if (!viewSnap.exists()) {
+          // First view from this user/session - record it and increment counter
+          const nextViews = Math.max(0, Math.round(Number(book.views) || 0)) + 1;
+
+          const updatePayload: Record<string, any> = {
+            views: increment(1),
             updatedAt: serverTimestamp(),
-          });
-        });
-        try {
-          await updateDoc(doc(defaultDb, 'books', safeBookId), { views: nextViews });
-        } catch {}
-      } catch (err) {
-        console.warn('Book view increment non-blocking error:', err);
-      }
+          };
 
-      // 9. Update in-memory React state so the UI reflects the new view count and viewers immediately
-      setFirestoreBooks((prev: Book[]) =>
-        prev.map((b: Book) =>
-          b.id === book.id || b.id === safeBookId
-            ? {
-                ...b,
-                views: (b.views || 0) + 1,
-                viewers: uid ? Array.from(new Set([...(b.viewers || []), uid])) : b.viewers,
-              }
-            : b
-        )
-      );
-      bumpSync();
+          if (uid) {
+            updatePayload.viewers = arrayUnion(uid);
+          }
+
+          // Atomically update the book view counter
+          await updateDoc(doc(db, 'books', safeBookId), updatePayload);
+
+          // Record the view document to prevent double-counting
+          if (uid) {
+            await setDoc(viewDocRef, {
+              id: viewDocId,
+              userId: uid,
+              bookId: safeBookId,
+              bookTitle: book.title || '',
+              authorId: book.authorId || '',
+              createdAt: serverTimestamp(),
+            }, { merge: true });
+          }
+        } else {
+          // View already recorded - do not increment again, but ensure viewers array has the user
+          if (uid) {
+            await updateDoc(doc(db, 'books', safeBookId), {
+              viewers: arrayUnion(uid),
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
+          }
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `bookViews/${safeBookId}`);
+      }
     },
-    [firebaseUser, ensureBookInFirestore, sanitizeId, bumpSync]
+    [firebaseUser, ensureBookInFirestore, sanitizeId, handleFirestoreError]
   );
 
   const incrementPostView = useCallback(
@@ -2698,7 +2610,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         prev.map((u) => (u.uid === targetUid ? { ...u, membershipPlan: plan } : u))
       );
       try {
-        localStorage.setItem('rc_member_plan', plan);
+        // Membership plan is now authoritative from Firestore only.
+        // localStorage rc_member_plan is no longer used for role-based access checks.
         if (currentUser) {
           localStorage.setItem(
             `rc_cached_user_${targetUid}`,

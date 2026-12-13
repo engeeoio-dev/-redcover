@@ -17,6 +17,7 @@ import {
 import { Book, getBookReaderPath, UserProfile } from '../../models/types';
 import { ToastMessage } from '../../contexts/RedcoverContext';
 import { BookCover } from '../books/BookCover';
+import { getGraphicNovelSeriesPath } from '../../utils/graphicNovelSeries';
 import { resolveFirebaseCoverUrl } from '../../services/firebase/storageService';
 import { subscribeUserPresence } from '../../services/firebase/presenceService';
 
@@ -199,7 +200,7 @@ export const BookCard: React.FC<{
       <div>
         {/* Book Cover with Quick Save Overlay */}
         <div className="relative aspect-[3/4] mb-2 sm:mb-3.5 rounded-lg sm:rounded-xl overflow-hidden">
-          <Link to={`/book/${book.id}`} className="block w-full h-full">
+          <Link to={getGraphicNovelSeriesPath(book)} className="block w-full h-full">
             <BookCover book={book} size="md" className="w-full h-full" />
           </Link>
 
@@ -236,7 +237,7 @@ export const BookCard: React.FC<{
 
         {/* Title */}
         <Link
-          to={`/book/${book.id}`}
+          to={getGraphicNovelSeriesPath(book)}
           className="block font-display text-xs sm:text-base font-bold text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136] transition-colors line-clamp-1 mb-0.5"
         >
           {book.contentType === 'graphic_novel' && book.seriesTitle ? book.seriesTitle : book.title}
@@ -289,11 +290,11 @@ export const BookCard: React.FC<{
 
         <div className="flex items-center gap-1.5 sm:gap-2">
           <Link
-            to={getBookReaderPath(book)}
+            to={book.contentType === 'graphic_novel' ? getGraphicNovelSeriesPath(book) : getBookReaderPath(book)}
             className="flex-1 py-1.5 px-2.5 sm:py-2 sm:px-3.5 rounded-lg sm:rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap"
           >
             <BookOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-            <span>{book.contentType === 'graphic_novel' ? 'Read series' : 'Read'}</span>
+            <span>{book.contentType === 'graphic_novel' ? 'View series' : 'Read'}</span>
           </Link>
 
           {onToggleSave && (

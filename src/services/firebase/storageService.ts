@@ -984,19 +984,14 @@ export async function uploadFileToRedcoverStorage(
   const candidatePaths =
     folder === 'chat_attachments'
       ? [`${folder}/${uid}_${stamp}_${safeName}`]
+      : folder === 'book_covers'
+      ? [`${folder}/${uid}_${stamp}_${safeName}`]
       : folder === 'book_pdfs'
       ? [
           `book_content/${uid}_${stamp}_${safeName}`,
           `books/${uid}/${stamp}_${safeName}`,
           `users/${uid}/${stamp}_${safeName}`,
           `book_pdfs/${entityId}_${stamp}_${safeName}`,
-        ]
-      : folder === 'book_covers'
-      ? [
-          `book_covers/${entityId}_${stamp}_${safeName}`,
-          `covers/${uid}_${stamp}_${safeName}`,
-          `book_images/${uid}_${stamp}_${safeName}`,
-          `users/${uid}/${stamp}_${safeName}`,
         ]
       : [
           `${folder}/${entityId}_${stamp}_${safeName}`,

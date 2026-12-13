@@ -135,6 +135,7 @@ export const GraphicNovelReaderPage: React.FC = () => {
           bookmarkedPages={[]}
           onPageChange={(current, total) => { setPage(current); setTotalPages(total); }}
           onTogglePageBookmark={() => {}}
+          fullBleed
         />
       </div>
       {commentsOpen && (

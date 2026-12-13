@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
   Bookmark,
@@ -61,7 +61,7 @@ import { PdfCanvasReader } from '../components/reader/PdfCanvasReader';
 import { resolveFirebaseCoverUrl } from '../services/firebase/storageService';
 import { ShareBookModal } from '../components/books/ShareBookModal';
 import { convertPdfTextToNarrative } from '../services/ai/aiPdfService';
-import { getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
+import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
 export const BOOK_DISCUSSION_REACTIONS = [
   '❤️ Loved this book!',
@@ -412,6 +412,7 @@ function cleanDescriptionText(desc: string): string {
 export const BookDetailsPage: React.FC = () => {
   const { bookId } = useParams<{ bookId: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const {
     books,
     users,
@@ -525,15 +526,20 @@ export const BookDetailsPage: React.FC = () => {
   );
 
   const relatedBooks = useMemo(
-    () =>
-      books
-        .filter(
+    () => {
+      const related = collapseGraphicNovelSeries(
+        books.filter(
           (b) =>
             b.id !== bookId &&
             b.status === 'published' &&
-            (b.category === book?.category || b.authorId === book?.authorId)
+            (b.category === book?.category || b.authorId === book?.authorId) &&
+            (!book ||
+              book.contentType !== 'graphic_novel' ||
+              getGraphicNovelSeriesKey(b) !== getGraphicNovelSeriesKey(book))
         )
-        .slice(0, 6),
+      );
+      return related.slice(0, 6);
+    },
     [books, bookId, book]
   );
 
@@ -626,6 +632,10 @@ export const BookDetailsPage: React.FC = () => {
         actionTo="/explore"
       />
     );
+  }
+
+  if (book.contentType === 'graphic_novel' && searchParams.get('part') !== 'details') {
+    return <Navigate to={`/graphic-novel-series/${book.id}`} replace />;
   }
 
   const bookPubPostKey = getBookCommentPostId(book.id);
@@ -859,6 +869,18 @@ export const BookDetailsPage: React.FC = () => {
                     <span>Start reading the series</span>
                   </button>
                 )}
+
+                {book.contentType !== 'graphic_novel' &&
+                  book.format === 'pdf' &&
+                  currentUser?.uid === book.authorId && (
+                    <Link
+                      to={`/create?edit=${encodeURIComponent(book.id)}`}
+                      className="py-2.5 px-4 sm:py-3 sm:px-5 rounded-xl border border-[#E43136]/40 bg-[#E43136]/5 text-[#E43136] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors hover:bg-[#E43136]/10"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      Organize as a graphic novel series
+                    </Link>
+                  )}
 
                 {book.contentType !== 'graphic_novel' && (!book.availableModes?.length || book.availableModes.includes('audio')) && (
                   <button

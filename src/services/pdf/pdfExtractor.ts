@@ -252,8 +252,8 @@ async function renderFirstPageCover(
 
     // Produce a compact dataUrl guaranteed <= 4800 chars so it fits inside Firestore's 5000-char coverURL rule
     let compactDataUrl = '';
-    const candidateWidths = [160, 130, 105, 85];
-    const candidateQualities = [0.62, 0.52, 0.42];
+    const candidateWidths = [360, 320, 280, 240, 220, 200, 180, 160, 140, 120, 100, 80];
+    const candidateQualities = [0.85, 0.75, 0.65, 0.55];
     for (const w of candidateWidths) {
       const ratio = canvas.height / Math.max(1, canvas.width);
       const thumbCanvas = document.createElement('canvas');

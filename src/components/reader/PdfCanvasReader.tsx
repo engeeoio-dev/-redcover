@@ -44,6 +44,7 @@ interface PdfCanvasReaderProps {
   onTogglePageBookmark: (page: number) => void;
   onSwitchToTextMode?: () => void;
   onTapCenter?: () => void;
+  fullBleed?: boolean;
 }
 
 interface SingleCanvasPageProps {
@@ -182,6 +183,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   onTogglePageBookmark,
   onSwitchToTextMode,
   onTapCenter,
+  fullBleed = false,
 }) => {
   const viewportContainerRef = useRef<HTMLDivElement | null>(null);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -243,15 +245,15 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
     if (!el) return;
     const updateDims = () => {
       setContainerSize({
-        width: Math.max(300, el.clientWidth - 32),
-        height: Math.max(400, el.clientHeight - 40),
+        width: Math.max(fullBleed ? 1 : 300, el.clientWidth - (fullBleed ? 0 : 32)),
+        height: Math.max(fullBleed ? 1 : 400, el.clientHeight - (fullBleed ? 0 : 40)),
       });
     };
     updateDims();
     const ro = new ResizeObserver(updateDims);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [fullBleed]);
 
   // Load PDF document via PDF.js
   useEffect(() => {
@@ -641,7 +643,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           }
           onTapCenter?.();
         }}
-        className={`flex-1 min-h-0 overflow-auto px-2 sm:px-6 py-6 ${canvasBackdropBg}`}
+        className={`flex-1 min-h-0 overflow-auto ${fullBleed ? 'p-0' : 'px-2 sm:px-6 py-6'} ${canvasBackdropBg}`}
       >
         {loadingPdf ? (
           <div className="max-w-[680px] mx-auto bg-white dark:bg-[#18181F] rounded-xl shadow-md border border-[#DDDCE3] dark:border-[#2A2A32] p-8 space-y-6">
@@ -716,7 +718,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           </div>
         ) : pdfDoc ? (
           scrollMode === 'single' ? (
-            <div key={`page-turn-${currentPage}`} className="py-2 pdf-page-turn">
+            <div key={`page-turn-${currentPage}`} className={`${fullBleed ? '' : 'py-2'} pdf-page-turn`}>
               <LazyPdfPageCanvas
                 key={`single-${currentPage}`}
                 pdfDoc={pdfDoc}
@@ -726,7 +728,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               />
             </div>
           ) : (
-            <div className="space-y-6 py-2">
+            <div className={fullBleed ? 'space-y-0 py-0' : 'space-y-6 py-2'}>
               {Array.from({ length: pdfDoc.numPages }, (_, idx) => idx + 1).map((pageNum) => (
                 <LazyPdfPageCanvas
                   key={`cont-${pageNum}`}
@@ -741,7 +743,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           )
         ) : (
           /* High-Precision Print-Sheet Page Renderer when PDF was stored via Firestore PDF-to-Text edition */
-          <div className="space-y-6 py-2">
+          <div className={fullBleed ? 'space-y-0 py-0' : 'space-y-6 py-2'}>
             {(scrollMode === 'single'
               ? [synthesizedPrintPages[currentPage - 1] || synthesizedPrintPages[0]]
               : synthesizedPrintPages

@@ -15,6 +15,7 @@ const SearchPage = React.lazy(() => import('./pages/ExploreAndSearchPage').then(
 const BookDetailsPage = React.lazy(() => import('./pages/BookDetailsAndReaderPage').then((m) => ({ default: m.BookDetailsPage })));
 const ReaderPage = React.lazy(() => import('./pages/BookDetailsAndReaderPage').then((m) => ({ default: m.ReaderPage })));
 const GraphicNovelReaderPage = React.lazy(() => import('./pages/GraphicNovelReaderPage').then((m) => ({ default: m.GraphicNovelReaderPage })));
+const GraphicNovelSeriesPage = React.lazy(() => import('./pages/GraphicNovelSeriesPage').then((m) => ({ default: m.GraphicNovelSeriesPage })));
 const HubPage = React.lazy(() => import('./pages/HubPage').then((m) => ({ default: m.HubPage })));
 const GroupRoomsPage = React.lazy(() => import('./pages/GroupRoomsPage').then((m) => ({ default: m.GroupRoomsPage })));
 const CreateBookPage = React.lazy(() => import('./pages/CreateBookPage').then((m) => ({ default: m.CreateBookPage })));
@@ -55,6 +56,7 @@ export default function App() {
             <Route path="/copyright" element={<CopyrightPolicyPage />} />
             <Route path="/book/:bookId" element={<BookDetailsPage />} />
             <Route path="/read/:bookId" element={<ReaderPage />} />
+            <Route path="/graphic-novel-series/:bookId" element={<GraphicNovelSeriesPage />} />
             <Route path="/graphic-novel/:bookId" element={<GraphicNovelReaderPage />} />
             <Route path="/rooms/*" element={<GroupRoomsPage />} />
             <Route path="/hub/group-rooms" element={<Navigate to="/rooms" replace />} />

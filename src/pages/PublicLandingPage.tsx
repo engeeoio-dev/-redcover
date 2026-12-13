@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { BookCover } from '../components/common/UIPrimitives';
+import { collapseGraphicNovelSeries } from '../utils/graphicNovelSeries';
 
 export const PublicLandingPage: React.FC = () => {
   const {
@@ -45,9 +46,9 @@ export const PublicLandingPage: React.FC = () => {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   // Featured books from real published catalog
-  const featuredBooks = books
-    .filter((b) => b.status === 'published')
-    .slice(0, 6);
+  const featuredBooks = collapseGraphicNovelSeries(
+    books.filter((b) => b.status === 'published')
+  ).slice(0, 6);
 
   const handleGoogleAuth = async () => {
     setSubmitting(true);
@@ -593,9 +594,9 @@ export const PublicLandingPage: React.FC = () => {
                     book={book}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
-                  {book.category && (
+                  {(book.contentType === 'graphic_novel' || book.category) && (
                     <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-sm text-white text-[9px] font-semibold">
-                      {book.category}
+                      {book.contentType === 'graphic_novel' ? 'GRAPHIC NOVEL' : book.category}
                     </span>
                   )}
                 </div>
