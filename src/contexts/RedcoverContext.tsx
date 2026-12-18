@@ -1446,10 +1446,23 @@ const finalProfile: UserProfile = {
     firestoreBooks.forEach(mergeIntoMap);
     myAuthoredBooks.forEach(mergeIntoMap);
 
+    const liveProfiles = new Map<string, UserProfile>();
+    [...rtdbUsers, ...defaultDbUsers, ...firestoreUsers, ...(currentUser ? [currentUser] : [])]
+      .forEach((profile) => liveProfiles.set(profile.uid, profile));
+
     return Array.from(map.values())
+      .map((book) => {
+        const author = liveProfiles.get(book.authorId);
+        return author ? {
+          ...book,
+          authorName: author.displayName || book.authorName,
+          authorUsername: author.username || book.authorUsername,
+          authorAvatar: author.photoURL || book.authorAvatar,
+        } : book;
+      })
       .filter((book) => !DEMO_BOOK_IDS.has(book.id))
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [rtdbBooks, defaultDbBooks, firestoreBooks, myAuthoredBooks]);
+  }, [rtdbBooks, defaultDbBooks, firestoreBooks, myAuthoredBooks, rtdbUsers, defaultDbUsers, firestoreUsers, currentUser]);
 
   // Self-heal any book in `db` that was previously mirrored with an empty coverURL when `defaultDb` or `rtdb` has the real coverURL
   useEffect(() => {

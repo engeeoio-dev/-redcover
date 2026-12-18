@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link, Navigate, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { Book } from '../models/types';
 import {
   Edit3,
@@ -25,8 +26,8 @@ import {
   User,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
-import { FIREBASE_PROJECT_INFO } from '../services/firebase/firebaseConfig';
-import { uploadFileToRedcoverStorage } from '../services/firebase/storageService';
+import { defaultDb, db, FIREBASE_PROJECT_INFO } from '../services/firebase/firebaseConfig';
+import { normalizeUserDoc, uploadFileToRedcoverStorage } from '../services/firebase/storageService';
 import { ImageCropModal } from '../components/common/ImageCropModal';
 import { BookCard, BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
 import { ProfileConnectionKind, ProfileConnectionsModal } from '../components/common/ProfileConnectionsModal';
@@ -59,10 +60,50 @@ export const ProfilePage: React.FC = () => {
   } = useRedcover();
   const [searchParams] = useSearchParams();
 
+  const [liveProfileRecord, setLiveProfileRecord] = useState<ReturnType<typeof normalizeUserDoc> | null>(null);
+  const [profileLookupReady, setProfileLookupReady] = useState(false);
+  useEffect(() => {
+    setLiveProfileRecord(null);
+    setProfileLookupReady(!userId);
+    if (!userId) return;
+    let appletReady = false;
+    let defaultReady = false;
+    let active = true;
+    const finishIfReady = () => { if (active && appletReady && defaultReady) setProfileLookupReady(true); };
+    const unsubApplet = onSnapshot(doc(db, 'users', userId), (snapshot) => {
+      appletReady = true;
+      if (snapshot.exists() && active) setLiveProfileRecord(normalizeUserDoc(snapshot.id, snapshot.data()));
+      finishIfReady();
+    }, () => { appletReady = true; finishIfReady(); });
+    const unsubDefault = onSnapshot(doc(defaultDb, 'users', userId), (snapshot) => {
+      defaultReady = true;
+      if (snapshot.exists() && active) setLiveProfileRecord((previous) => previous || normalizeUserDoc(snapshot.id, snapshot.data()));
+      finishIfReady();
+    }, () => { defaultReady = true; finishIfReady(); });
+    return () => { active = false; unsubApplet(); unsubDefault(); };
+  }, [userId]);
+
   const targetUid = userId || currentUser?.uid;
   const profileUser = useMemo(
-    () => users.find((u) => u.uid === targetUid) || (currentUser?.uid === targetUid ? currentUser : null),
-    [users, targetUid, currentUser]
+    () => {
+      if (!targetUid) return null;
+      const record = users.find((u) => u.uid === targetUid) || liveProfileRecord || (currentUser?.uid === targetUid ? currentUser : null);
+      if (record) return record;
+      const authoredBooks = books.filter((book) => book.authorId === targetUid);
+      const authorBook = authoredBooks[0];
+      if (!authorBook) return null;
+      return {
+        uid: targetUid,
+        username: authorBook.authorUsername || `reader_${targetUid.slice(0, 6)}`,
+        displayName: authorBook.authorName || 'Independent Author',
+        photoURL: authorBook.authorAvatar || '', coverURL: '', bio: '',
+        followersCount: 0, followingCount: 0, booksCount: authoredBooks.length,
+        streakDays: 0, points: 0, membershipPlan: 'free' as const, isOnline: false,
+        showOnlineStatus: true, publicActivity: true, role: 'author' as const,
+        createdAt: authorBook.createdAt, updatedAt: authorBook.updatedAt,
+      };
+    },
+    [users, targetUid, currentUser, liveProfileRecord, books]
   );
 
   const [activeTab, setActiveTab] = useState<
@@ -105,6 +146,7 @@ export const ProfilePage: React.FC = () => {
   );
 
   if (!profileUser) {
+    if (!profileLookupReady) return <div className="mx-auto mt-12 max-w-lg rounded-2xl border border-[#333345] bg-[#121729] p-8 text-center text-sm text-[#BFC9E5]">Loading reader profile…</div>;
     return (
       <EmptyState
         title="Profile Not Found"
