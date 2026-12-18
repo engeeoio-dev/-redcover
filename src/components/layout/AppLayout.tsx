@@ -181,7 +181,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const isAuthPage = location.pathname === '/auth';
   const isRedBallRoute = location.pathname.startsWith('/rooms');
 
-  const isDark = theme === 'dark';
+  const isDark = theme !== 'light';
 
   const handleToggleTheme = () => {
     setTheme(isDark ? 'light' : 'dark');
@@ -471,7 +471,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                           {[
                             { id: 'light', label: '☀️ Light', bg: '#FFFFFF', text: '#202020' },
                             { id: 'dark', label: '🌙 Dark', bg: '#0A0A0D', text: '#FFFFFF' },
-                            { id: 'skyblush', label: '🩵 Skyblush', bg: 'linear-gradient(135deg, #BDEBFF, #FFD6E8)', text: '#29435F' },
+                            { id: 'aurora', label: '🌌 Neon Aurora', bg: 'linear-gradient(135deg, #111831, #7738A8, #28BDEB)', text: '#FFFFFF' },
                           ].map((t) => {
                             const isSelected = theme === t.id;
                             return (

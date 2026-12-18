@@ -190,7 +190,7 @@ export const CreateBookPage: React.FC = () => {
   const [zenMode, setZenMode] = useState(false);
   const [mobileChaptersOpen, setMobileChaptersOpen] = useState(false);
   const [editorPaper, setEditorPaper] = useState<EditorPaper>(
-    theme === 'dark' ? 'dark' : 'light'
+    theme !== 'light' ? 'dark' : 'light'
   );
   const [editorFontSize, setEditorFontSize] = useState<number>(17);
   const [showFindReplace, setShowFindReplace] = useState(false);
@@ -198,7 +198,7 @@ export const CreateBookPage: React.FC = () => {
   const [replaceQuery, setReplaceQuery] = useState('');
 
   useEffect(() => {
-    setEditorPaper(theme === 'dark' ? 'dark' : 'light');
+    setEditorPaper(theme !== 'light' ? 'dark' : 'light');
   }, [theme]);
 
   // Status States

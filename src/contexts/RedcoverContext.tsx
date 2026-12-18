@@ -337,7 +337,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [theme, setThemeState] = useState<AppTheme>(() => {
     const saved = localStorage.getItem('rc_theme');
-    return saved === 'dark' || saved === 'skyblush' ? saved : 'light';
+    return saved === 'dark' || saved === 'aurora' ? saved : 'light';
   });
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try {
@@ -362,8 +362,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle('dark', theme === 'dark');
-    root.classList.toggle('theme-skyblush', theme === 'skyblush');
+    root.classList.toggle('dark', theme === 'dark' || theme === 'aurora');
+    root.classList.toggle('theme-aurora', theme === 'aurora');
     root.dataset.theme = theme;
     document.getElementById('rc-custom-theme-styles')?.remove();
     localStorage.setItem('rc_theme', theme);
@@ -443,7 +443,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const privSnap = await getDoc(privRef);
       if (!privSnap.exists()) {
         const savedLocalTheme = localStorage.getItem('rc_theme');
-        const initTheme: AppTheme = savedLocalTheme === 'dark' || savedLocalTheme === 'skyblush' ? savedLocalTheme : 'light';
+        const initTheme: AppTheme = savedLocalTheme === 'dark' || savedLocalTheme === 'aurora' ? savedLocalTheme : 'light';
         await setDoc(privRef, {
           uid: fbUser.uid,
           email: (fbUser.email || '').slice(0, 254),
@@ -469,7 +469,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const privSnap = await getDoc(privRef);
       if (!privSnap.exists()) {
         const savedLocalTheme = localStorage.getItem('rc_theme');
-        const defaultTheme: AppTheme = savedLocalTheme === 'dark' || savedLocalTheme === 'skyblush' ? savedLocalTheme : 'light';
+        const defaultTheme: AppTheme = savedLocalTheme === 'dark' || savedLocalTheme === 'aurora' ? savedLocalTheme : 'light';
         await setDoc(privRef, {
           uid: fbUser.uid,
           email: (updates.email ?? fbUser.email ?? '').slice(0, 254),
@@ -582,8 +582,8 @@ const finalProfile: UserProfile = {
           const data = snap.data();
           const savedLocalTheme = localStorage.getItem('rc_theme');
           const resolvedTheme: AppTheme =
-            data.theme === 'skyblush' || savedLocalTheme === 'skyblush'
-              ? 'skyblush'
+            data.theme === 'aurora' || savedLocalTheme === 'aurora'
+              ? 'aurora'
               : data.theme === 'dark' || savedLocalTheme === 'dark'
                 ? 'dark'
                 : 'light';

@@ -81,133 +81,138 @@
   --rc-pale-pink: #1B0C0E;
 }
 
-/* Skyblush: a soft sky-blue and blush-pink theme with a light paper texture. */
-html.theme-skyblush {
-  color-scheme: light;
-  --rc-primary: #438BC4;
-  --rc-primary-dark: #306FAD;
-  --rc-soft-pink: #FFE3EF;
-  --rc-pale-pink: #FFF2F8;
-  --rc-white: #F8FCFF;
-  --rc-bg: #DCEEFF;
-  --rc-surface: #EAF5FF;
-  --rc-surface-elevated: #FCEAF3;
-  --rc-light-grey: #DFEEFC;
-  --rc-border: #C4D9F2;
-  --rc-text-primary: #28394F;
-  --rc-text-secondary: #687A91;
-  background-color: #DCEEFF;
+/* Neon Aurora: vivid cyan, violet and magenta over deep midnight surfaces. */
+html.theme-aurora {
+  color-scheme: dark;
+  --rc-primary: #2ED6F5;
+  --rc-primary-dark: #9C4DFF;
+  --rc-soft-pink: #371532;
+  --rc-pale-pink: #25132F;
+  --rc-white: #10172D;
+  --rc-bg: #080B19;
+  --rc-surface: #10172D;
+  --rc-surface-elevated: #19152F;
+  --rc-light-grey: #1A2140;
+  --rc-border: #34345D;
+  --rc-text-primary: #F6F5FF;
+  --rc-text-secondary: #B6B6D4;
+  background-color: #080B19;
   background-image:
-    radial-gradient(ellipse at 8% 8%, rgb(112 194 248 / 56%), transparent 36rem),
-    radial-gradient(ellipse at 92% 15%, rgb(255 153 198 / 48%), transparent 34rem),
-    radial-gradient(ellipse at 52% 92%, rgb(175 199 255 / 42%), transparent 42rem);
+    radial-gradient(ellipse at 6% 4%, rgb(25 196 238 / 46%), transparent 38rem),
+    radial-gradient(ellipse at 94% 12%, rgb(229 47 173 / 42%), transparent 34rem),
+    radial-gradient(ellipse at 57% 96%, rgb(112 61 255 / 48%), transparent 42rem),
+    repeating-linear-gradient(135deg, rgb(255 255 255 / 2.5%) 0 1px, transparent 1px 8px);
   background-attachment: fixed;
 }
 
-html.theme-skyblush body {
+html.theme-aurora body {
   background-color: transparent;
   background-image:
-    radial-gradient(ellipse at 0% 0%, rgb(126 204 255 / 34%), transparent 38rem),
-    radial-gradient(ellipse at 100% 12%, rgb(255 166 205 / 30%), transparent 34rem),
-    repeating-linear-gradient(135deg, rgb(255 255 255 / 20%) 0 1px, transparent 1px 7px);
+    radial-gradient(ellipse at 0% 0%, rgb(26 190 238 / 24%), transparent 38rem),
+    radial-gradient(ellipse at 100% 12%, rgb(228 48 174 / 22%), transparent 34rem);
   background-attachment: fixed;
-  color: #28394F;
+  color: #F6F5FF;
 }
 
-html.theme-skyblush [class*="bg-white"],
-html.theme-skyblush [class*="bg-gray-50"],
-html.theme-skyblush [class*="bg-gray-100"],
-html.theme-skyblush [class*="bg-[#0A"],
-html.theme-skyblush [class*="bg-[#0F"],
-html.theme-skyblush [class*="bg-[#12"],
-html.theme-skyblush [class*="bg-[#14"],
-html.theme-skyblush [class*="bg-[#16"],
-html.theme-skyblush [class*="bg-[#18"],
-html.theme-skyblush [class*="bg-[#1"],
-html.theme-skyblush [class*="bg-[#2"] {
-  background-color: rgb(234 245 255 / 94%) !important;
+html.theme-aurora [class*="bg-white"],
+html.theme-aurora [class*="bg-gray-50"],
+html.theme-aurora [class*="bg-gray-100"],
+html.theme-aurora [class*="bg-[#0A"],
+html.theme-aurora [class*="bg-[#0F"],
+html.theme-aurora [class*="bg-[#12"],
+html.theme-aurora [class*="bg-[#14"],
+html.theme-aurora [class*="bg-[#16"],
+html.theme-aurora [class*="bg-[#18"],
+html.theme-aurora [class*="bg-[#1"],
+html.theme-aurora [class*="bg-[#2"] {
+  background-color: rgb(16 23 45 / 94%) !important;
 }
 
-html.theme-skyblush [class*="bg-[#FAFAFB"],
-html.theme-skyblush [class*="bg-[#FFF3F4"],
-html.theme-skyblush [class*="bg-[#FFF8F8"],
-html.theme-skyblush [class*="bg-[#FFF9F9"],
-html.theme-skyblush [class*="bg-[#F8FAFC"] {
-  background-color: #FCEAF3 !important;
+html.theme-aurora [class*="bg-[#FAFAFB"],
+html.theme-aurora [class*="bg-[#FFF3F4"],
+html.theme-aurora [class*="bg-[#FFF8F8"],
+html.theme-aurora [class*="bg-[#FFF9F9"],
+html.theme-aurora [class*="bg-[#F8FAFC"],
+html.theme-aurora [class*="bg-[#FBE5E8"] {
+  background-color: #25152F !important;
 }
 
-html.theme-skyblush [class*="bg-[#F1F1F4"],
-html.theme-skyblush [class*="bg-[#F4F4F6"],
-html.theme-skyblush [class*="bg-[#EAEAEF"] {
-  background-color: #DFEEFC !important;
+html.theme-aurora [class*="bg-[#F1F1F4"],
+html.theme-aurora [class*="bg-[#F4F4F6"],
+html.theme-aurora [class*="bg-[#EAEAEF"] {
+  background-color: #151D38 !important;
 }
 
-html.theme-skyblush [class*="from-[#FFF3F4"] {
-  --tw-gradient-from: #FFE3EF var(--tw-gradient-from-position) !important;
-  --tw-gradient-to: rgb(255 227 239 / 0%) var(--tw-gradient-to-position) !important;
+html.theme-aurora [class~="bg-black"] {
+  background-color: #080B19 !important;
+}
+
+html.theme-aurora [class*="from-[#FFF3F4"] {
+  --tw-gradient-from: #35152F var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(53 21 47 / 0%) var(--tw-gradient-to-position) !important;
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
 }
 
-html.theme-skyblush [class*="via-[#FAFAFB"] {
-  --tw-gradient-via: #EAF5FF var(--tw-gradient-via-position) !important;
-  --tw-gradient-to: rgb(234 245 255 / 0%) var(--tw-gradient-to-position) !important;
+html.theme-aurora [class*="via-[#FAFAFB"] {
+  --tw-gradient-via: #14203D var(--tw-gradient-via-position) !important;
+  --tw-gradient-to: rgb(20 32 61 / 0%) var(--tw-gradient-to-position) !important;
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-via), var(--tw-gradient-to) !important;
 }
 
-html.theme-skyblush [class*="to-white"] {
-  --tw-gradient-to: #DDEEFF var(--tw-gradient-to-position) !important;
+html.theme-aurora [class*="to-white"] {
+  --tw-gradient-to: #10172D var(--tw-gradient-to-position) !important;
 }
 
-html.theme-skyblush [class*="rounded"][class*="border"] {
-  box-shadow: 0 5px 18px rgb(80 133 185 / 7%);
+html.theme-aurora [class*="rounded"][class*="border"] {
+  box-shadow: 0 8px 28px rgb(0 0 0 / 22%), 0 0 18px rgb(99 70 210 / 8%);
 }
 
-html.theme-skyblush [class~="bg-emerald-500"].rounded-full,
-html.theme-skyblush [class~="bg-emerald-400"].rounded-full,
-html.theme-skyblush [class*="bg-[#268B62"].rounded-full {
-  background-color: #28A9E8 !important;
-  filter: drop-shadow(0 0 3px rgb(40 169 232 / 55%));
+html.theme-aurora [class~="bg-emerald-500"].rounded-full,
+html.theme-aurora [class~="bg-emerald-400"].rounded-full,
+html.theme-aurora [class*="bg-[#268B62"].rounded-full {
+  background-color: #63F5B4 !important;
+  filter: drop-shadow(0 0 4px rgb(99 245 180 / 72%));
 }
 
-html.theme-skyblush [class*="border-gray-"],
-html.theme-skyblush [class*="border-[#2"],
-html.theme-skyblush [class*="border-[#3"],
-html.theme-skyblush [class*="border-white/"] {
-  border-color: #C4D9F2 !important;
+html.theme-aurora [class*="border-gray-"],
+html.theme-aurora [class*="border-[#2"],
+html.theme-aurora [class*="border-[#3"],
+html.theme-aurora [class*="border-white/"] {
+  border-color: #34345D !important;
 }
 
-html.theme-skyblush [class*="text-gray-900"],
-html.theme-skyblush [class*="text-gray-800"],
-html.theme-skyblush [class*="text-[#202020"],
-html.theme-skyblush [class*="text-[#1"] {
-  color: #28394F !important;
+html.theme-aurora [class*="text-gray-900"],
+html.theme-aurora [class*="text-gray-800"],
+html.theme-aurora [class*="text-[#202020"],
+html.theme-aurora [class*="text-[#1"] {
+  color: #F6F5FF !important;
 }
 
-html.theme-skyblush [class*="text-gray-500"],
-html.theme-skyblush [class*="text-gray-600"],
-html.theme-skyblush [class*="text-[#6E"],
-html.theme-skyblush [class*="text-[#9E"] {
-  color: #687A91 !important;
+html.theme-aurora [class*="text-gray-500"],
+html.theme-aurora [class*="text-gray-600"],
+html.theme-aurora [class*="text-[#6E"],
+html.theme-aurora [class*="text-[#9E"],
+html.theme-aurora [class*="text-[#777"] {
+  color: #B6B6D4 !important;
 }
 
-html.theme-skyblush button[class*="bg-[#E43136"],
-html.theme-skyblush a[class*="bg-[#E43136"] {
-  background: linear-gradient(115deg, #458FC8, #DB78A9) !important;
+html.theme-aurora [class*="bg-[#E43136"] {
+  background: linear-gradient(115deg, #13C9E8, #7445F5 55%, #E044B7) !important;
   color: #fff !important;
   border-color: transparent !important;
 }
 
-html.theme-skyblush input,
-html.theme-skyblush textarea,
-html.theme-skyblush select {
-  background-color: rgb(255 255 255 / 78%);
-  border-color: #D5DEEC;
-  color: #28394F;
+html.theme-aurora input,
+html.theme-aurora textarea,
+html.theme-aurora select {
+  background-color: #11182E;
+  border-color: #34345D;
+  color: #F6F5FF;
 }
 
-html.theme-skyblush input::placeholder,
-html.theme-skyblush textarea::placeholder {
-  color: #8493A8;
+html.theme-aurora input::placeholder,
+html.theme-aurora textarea::placeholder {
+  color: #9294B8;
 }
 
 html,

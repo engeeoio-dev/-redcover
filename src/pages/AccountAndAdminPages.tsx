@@ -975,7 +975,7 @@ export const SettingsPage: React.FC = () => {
             {[
               { id: 'light', label: 'Light Mode', icon: '☀️', desc: 'Clean crisp paper white' },
               { id: 'dark', label: 'Dark Mode', icon: '🌙', desc: 'Obsidian dark reader mode' },
-              { id: 'skyblush', label: 'Skyblush', icon: '🩵', desc: 'Sky blue with a blush pink texture' },
+              { id: 'aurora', label: 'Neon Aurora', icon: '🌌', desc: 'Midnight surfaces with vivid aurora color' },
             ].map((t) => {
               const isSelected = theme === t.id;
               return (
