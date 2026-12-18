@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   ArrowLeft,
   ArrowDown,
@@ -38,7 +38,7 @@ import { ForwardModal } from './ForwardModal';
 import { ReportModal } from './ReportModal';
 import { ChatContactDetails } from './ChatContactDetails';
 import { subscribeUserPresence, formatPresenceStatus, UserPresenceState } from '../../services/firebase/presenceService';
-import { setRtdbChatTyping, subscribeRtdbChatTyping } from '../../services/firebase/rtdbChatService';
+import { sendRtdbChatSystemEvent, setRtdbChatTyping, subscribeRtdbChatTyping } from '../../services/firebase/rtdbChatService';
 import { db } from '../../services/firebase/firebaseConfig';
 
 interface ChatViewProps {
@@ -180,6 +180,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   // Wallpaper is shared in a separate per-chat settings document; bubble colors remain personal.
   const wallpaperSettingsRef = useMemo(() => doc(db, 'chats', chat.id, 'settings', 'appearance'), [chat.id]);
+  const pinnedSettingsRef = useMemo(() => doc(db, 'chats', chat.id, 'settings', 'pins'), [chat.id]);
+  const [pinnedMessageIds, setPinnedMessageIds] = useState<string[]>([]);
+  const [showPinnedMessages, setShowPinnedMessages] = useState(false);
   const bubbleColorsKey = `redcover_bubble_colors_${currentUserId}_${chat.id}`;
   const readWallpaper = () => {
     try {
@@ -201,6 +204,29 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [wallpaper, setWallpaper] = useState<ChatWallpaperConfig>(readWallpaper);
   const [hasSharedWallpaper, setHasSharedWallpaper] = useState(false);
   const [bubbleColors, setBubbleColors] = useState<ChatBubbleColors>(readBubbleColors);
+
+  useEffect(() => onSnapshot(pinnedSettingsRef, (snapshot) => {
+    const ids = snapshot.exists() ? snapshot.data().messageIds : [];
+    setPinnedMessageIds(Array.isArray(ids) ? ids.filter((id: unknown): id is string => typeof id === 'string').slice(-50) : []);
+  }, (error) => console.warn('Pinned message listener notice:', error)), [pinnedSettingsRef]);
+
+  const handleTogglePin = async (message: ChatMessage) => {
+    const isPinned = pinnedMessageIds.includes(message.id);
+    const nextIds = isPinned
+      ? pinnedMessageIds.filter((id) => id !== message.id)
+      : [...pinnedMessageIds, message.id].slice(-50);
+    setPinnedMessageIds(nextIds);
+    try {
+      await setDoc(pinnedSettingsRef, {
+        messageIds: isPinned ? arrayRemove(message.id) : arrayUnion(message.id),
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+      await sendRtdbChatSystemEvent(chat, currentUserId, isPinned ? 'message_unpinned' : 'message_pinned', { targetId: message.id });
+    } catch (error) {
+      setPinnedMessageIds(pinnedMessageIds);
+      console.warn('Could not update pinned message:', error);
+    }
+  };
 
   useEffect(() => {
     setHasSharedWallpaper(false);
@@ -248,6 +274,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           wallpaper: newWallpaper,
           updatedAt: serverTimestamp(),
         }, { merge: true });
+        await sendRtdbChatSystemEvent(chat, currentUserId, 'wallpaper_changed').catch((error) => console.warn('Chat activity event notice:', error));
       } catch (error) {
         setWallpaper(previousWallpaper);
         throw error;
@@ -255,6 +282,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
     setBubbleColors(newBubbleColors);
     try { localStorage.setItem(bubbleColorsKey, JSON.stringify(newBubbleColors)); } catch {}
+    if (JSON.stringify(newBubbleColors) !== JSON.stringify(bubbleColors)) {
+      await sendRtdbChatSystemEvent(chat, currentUserId, 'bubble_color_changed').catch((error) => console.warn('Chat activity event notice:', error));
+    }
   };
 
   // Real-time Presence subscription for other user
@@ -416,6 +446,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
     return {};
   };
 
+  const formatDayLabel = (isoDate: string) => {
+    const date = new Date(isoDate);
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    if (sameDay(date, today)) return 'Today';
+    if (sameDay(date, yesterday)) return 'Yesterday';
+    return new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric' }).format(date);
+  };
+  const pinnedMessages = pinnedMessageIds
+    .map((id) => messages.find((message) => message.id === id))
+    .filter((message): message is ChatMessage => Boolean(message && !message.isDeleted && !message.isDeletedForEveryone));
+
   return (
     <div className="rc-chat-appearance flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]">
       {/* Fixed Chat Header */}
@@ -517,6 +561,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       </div>
 
+      {pinnedMessages.length > 0 && (
+        <div className="shrink-0 border-b border-[#E5E5EB] dark:border-[#2B2B35] bg-[#FFF8F0] dark:bg-[#211B19]">
+          <button type="button" onClick={() => setShowPinnedMessages((value) => !value)} className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-[11px] text-[#6C5135] dark:text-[#F2C992]">
+            <span aria-hidden="true">📌</span><span className="font-semibold">Pinned messages · {pinnedMessages.length}</span>
+            <span className="truncate text-[#7F756C] dark:text-[#B8A99A]">{pinnedMessages[pinnedMessages.length - 1].text || 'Attachment'}</span>
+          </button>
+          {showPinnedMessages && <div className="max-h-36 overflow-y-auto border-t border-[#E5D9CB] dark:border-[#3B3029]">
+            {pinnedMessages.map((message) => <div key={message.id} className="flex items-center gap-2 px-3 py-1.5 text-xs">
+              <button type="button" onClick={() => { handleScrollToMessage(message.id); setShowPinnedMessages(false); }} className="flex-1 truncate text-left text-[#38332E] dark:text-[#E8DED3]">{message.text || 'Shared attachment'}</button>
+              <button type="button" onClick={() => handleTogglePin(message)} className="text-[#E43136]">Unpin</button>
+            </div>)}
+          </div>}
+        </div>
+      )}
+
       {/* Main Body (Messages + Context Drawer) */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative" style={getWallpaperStyle()}>
         {/* Messages Scroll Area */}
@@ -535,9 +594,31 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 <p>Start a discussion or share books using 6-digit RedCodes.</p>
               </div>
             ) : (
-              messages.map((msg) => (
+              messages.map((msg, index) => {
+                const currentDay = new Date(msg.createdAt).toDateString();
+                const previousDay = index > 0 ? new Date(messages[index - 1].createdAt).toDateString() : '';
+                if (msg.messageType === 'system') {
+                  const actor = msg.senderId === currentUserId ? 'You' : otherName;
+                  const eventLabel: Record<string, string> = {
+                    wallpaper_changed: 'changed the shared chat wallpaper',
+                    bubble_color_changed: 'updated their personal message colors',
+                    message_pinned: 'pinned a message',
+                    message_unpinned: 'removed a message from pins',
+                  };
+                  const pinnedTarget = msg.systemTargetId ? messages.find((item) => item.id === msg.systemTargetId) : undefined;
+                  return <React.Fragment key={msg.id}>
+                    {currentDay !== previousDay && <div className="flex justify-center py-3"><span className="rounded-full bg-black/5 dark:bg-white/10 px-3 py-1 text-[10px] font-medium text-[#777780] dark:text-[#B8B8C1]">{formatDayLabel(msg.createdAt)}</span></div>}
+                    <div className="flex justify-center py-1">
+                      <span className="inline-flex max-w-[92%] flex-wrap items-center justify-center gap-x-1.5 rounded-full bg-black/5 dark:bg-white/5 px-3 py-1.5 text-[10px] text-[#777780] dark:text-[#B8B8C1] text-center">
+                        <span>{actor} {eventLabel[msg.systemEvent || ''] || msg.text}{pinnedTarget ? `: “${pinnedTarget.text.slice(0, 72)}”` : ''}</span>
+                        <time className="whitespace-nowrap text-[9px] opacity-75" dateTime={msg.createdAt}>{new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(msg.createdAt))}</time>
+                      </span>
+                    </div>
+                  </React.Fragment>;
+                }
+                return <React.Fragment key={msg.id}>
+                {currentDay !== previousDay && <div className="flex justify-center py-3"><span className="rounded-full bg-black/5 dark:bg-white/10 px-3 py-1 text-[10px] font-medium text-[#777780] dark:text-[#B8B8C1]">{formatDayLabel(msg.createdAt)}</span></div>}
                 <MessageBubble
-                  key={msg.id}
                   message={msg}
                   isOwn={msg.senderId === currentUserId}
                   currentUserId={currentUserId}
@@ -580,8 +661,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     setReportModalOpen(true);
                   }}
                   onScrollToMessage={handleScrollToMessage}
+                  onTogglePin={handleTogglePin}
+                  isPinned={pinnedMessageIds.includes(msg.id)}
                 />
-              ))
+                </React.Fragment>;
+              })
             )}
             <div ref={messagesEndRef} />
           </div>

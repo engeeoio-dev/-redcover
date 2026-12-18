@@ -183,6 +183,30 @@ export async function sendRtdbChatMessage(
   return msgId;
 }
 
+/** Writes a lightweight timeline event so both participants see shared chat changes live. */
+export async function sendRtdbChatSystemEvent(
+  chat: Chat,
+  actorUid: string,
+  event: NonNullable<ChatMessage['systemEvent']>,
+  details?: { targetId?: string; label?: string }
+): Promise<void> {
+  if (!rtdb) return;
+  const receiverId = chat.participantA === actorUid ? chat.participantB : chat.participantA;
+  const labels: Record<NonNullable<ChatMessage['systemEvent']>, string> = {
+    wallpaper_changed: 'changed the shared chat wallpaper',
+    bubble_color_changed: 'updated their personal message colors',
+    message_pinned: 'pinned a message',
+    message_unpinned: 'removed a message from pins',
+  };
+  const id = `event_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const payload = {
+    id, chatId: chat.id, senderId: actorUid, receiverId, text: details?.label || labels[event],
+    status: 'sent', createdAt: Date.now(), messageType: 'system', systemEvent: event,
+    ...(details?.targetId ? { systemTargetId: details.targetId } : {}),
+  };
+  await withTimeout(set(ref(rtdb, `messages/${chat.id}/${id}`), payload), 2500);
+}
+
 /**
  * Subscribes to real-time messages for an active conversation from RTDB.
  */
@@ -220,6 +244,9 @@ export function subscribeRtdbMessages(
             replyTo: d.replyTo,
             bookAttachment: d.bookAttachment,
             redCode: d.redCode,
+            messageType: d.messageType === 'system' ? 'system' : undefined,
+            systemEvent: d.systemEvent,
+            systemTargetId: d.systemTargetId,
             isForwarded: Boolean(d.isForwarded),
             isEdited: Boolean(d.isEdited),
             editedAt: d.editedAt ? toRtdbIsoString(d.editedAt) : undefined,

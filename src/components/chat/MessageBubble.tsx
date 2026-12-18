@@ -49,6 +49,28 @@ interface MessageBubbleProps {
   onReport: (message: ChatMessage) => void;
   onScrollToMessage?: (messageId: string) => void;
   onInviteToRead?: (book: Book) => void;
+  onTogglePin?: (message: ChatMessage) => void;
+  isPinned?: boolean;
+}
+
+function readableTextColor(background?: string): string | undefined {
+  if (!background) return undefined;
+  const hex = background.trim().match(/^#([\da-f]{3}|[\da-f]{6})$/i)?.[1];
+  let rgb: [number, number, number] | null = null;
+  if (hex) {
+    const full = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex;
+    rgb = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16)) as [number, number, number];
+  } else {
+    const match = background.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+    if (match) rgb = [Number(match[1]), Number(match[2]), Number(match[3])];
+  }
+  if (!rgb) return undefined;
+  const linear = rgb.map((value) => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  return luminance > 0.42 ? '#17171C' : '#FFFFFF';
 }
 
 const QUICK_REACTION_EMOJIS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
@@ -208,6 +230,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   onReport,
   onScrollToMessage,
   onInviteToRead,
+  onTogglePin,
+  isPinned = false,
 }) => {
   if (message.deletedForUsers && message.deletedForUsers.includes(currentUserId)) {
     return null;
@@ -571,6 +595,16 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 <span>Reply</span>
               </button>
 
+              {onTogglePin && (
+                <button
+                  onClick={() => { onTogglePin(message); setShowActionDropdown(false); }}
+                  className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                >
+                  <span className="text-[#E43136]">{isPinned ? '✓' : '⌖'}</span>
+                  <span>{isPinned ? 'Remove from pins' : 'Pin message'}</span>
+                </button>
+              )}
+
             <button
               onClick={() => {
                 onForward(message);
@@ -689,6 +723,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             }`}
             style={{
               backgroundColor: isOwn ? bubbleColors?.outgoing : bubbleColors?.incoming || undefined,
+              color: readableTextColor(isOwn ? bubbleColors?.outgoing : bubbleColors?.incoming),
             }}
           >
             {/* Inline Edit Mode */}

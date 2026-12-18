@@ -2002,7 +2002,15 @@ service cloud.firestore {
             && data.updatedAt is timestamp;
         }
 
-        allow get: if settingId == 'appearance' && isChatParticipant();
+        function isValidPinnedMessages(data) {
+          return data.keys().hasAll(['messageIds', 'updatedAt'])
+            && data.keys().hasOnly(['messageIds', 'updatedAt'])
+            && data.messageIds is list
+            && data.messageIds.size() <= 50
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if settingId in ['appearance', 'pins'] && isChatParticipant();
         allow list: if false;
         allow create, update: if settingId == 'appearance'
           && isVerified()
@@ -2010,7 +2018,13 @@ service cloud.firestore {
           && isChatParticipant()
           && isValidAppearance(incoming())
           && incoming().updatedAt == request.time;
-        allow delete: if settingId == 'appearance' && isVerified() && isChatParticipant();
+        allow create, update: if settingId == 'pins'
+          && isVerified()
+          && (ownerClaim() || !hasAccountRestriction('chat'))
+          && isChatParticipant()
+          && isValidPinnedMessages(incoming())
+          && incoming().updatedAt == request.time;
+        allow delete: if settingId in ['appearance', 'pins'] && isVerified() && isChatParticipant();
       }
 
       // 12. Chat Messages Subcollection (Pillar 1 Master Gate)

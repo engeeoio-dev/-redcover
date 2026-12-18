@@ -301,6 +301,9 @@ export interface ChatMessage {
   bookAttachment?: ChatMessageBookAttachment;
   redCode?: string;
   roomAttachment?: RedBowlRoomInvite;
+  messageType?: 'system';
+  systemEvent?: 'wallpaper_changed' | 'bubble_color_changed' | 'message_pinned' | 'message_unpinned';
+  systemTargetId?: string;
 }
 
 export type NotificationType =
