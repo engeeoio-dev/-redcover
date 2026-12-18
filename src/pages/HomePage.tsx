@@ -564,23 +564,32 @@ export const HomePage: React.FC = () => {
               {myRecentReadBooks.length > 0 ? (
                 <div className="flex snap-x gap-3 overflow-x-auto pb-1 no-scrollbar">
                   {myRecentReadBooks.map(({ book, progress }) => (
-                    <Link
+                    <div
                       key={book.id}
-                      to={`/read/${book.id}`}
                       className="flex w-[210px] shrink-0 snap-start items-center gap-2.5 rounded-xl border border-[#EEEEF2] p-2 dark:border-[#262630] sm:w-[230px]"
                     >
-                      <div className="h-16 w-12 shrink-0 overflow-hidden rounded-lg">
-                        <BookCover book={book} size="xs" className="h-full w-full" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">{book.title}</p>
-                        <p className="mt-0.5 truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">{book.authorName}</p>
-                        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[#EAEAEF] dark:bg-[#262630]">
-                          <div className="h-full rounded-full bg-[#E43136]" style={{ width: `${Math.min(100, progress.percentage)}%` }} />
+                      <Link to={`/book/${book.id}`} className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <div className="h-16 w-12 shrink-0 overflow-hidden rounded-lg">
+                          <BookCover book={book} size="xs" className="h-full w-full" />
                         </div>
-                        <span className="mt-1 block text-[10px] font-semibold text-[#E43136]">Continue · {progress.percentage}%</span>
-                      </div>
-                    </Link>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">{book.title}</p>
+                          <p className="mt-0.5 truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">{book.authorName}</p>
+                          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[#EAEAEF] dark:bg-[#262630]">
+                            <div className="h-full rounded-full bg-[#E43136]" style={{ width: `${Math.min(100, progress.percentage)}%` }} />
+                          </div>
+                          <span className="mt-1 block text-[10px] font-semibold text-[#E43136]">{progress.percentage}% read</span>
+                        </div>
+                      </Link>
+                      <Link
+                        to={`/read/${book.id}`}
+                        title={`Continue reading ${book.title}`}
+                        aria-label={`Continue reading ${book.title}`}
+                        className="shrink-0 rounded-lg bg-[#FFF3F4] px-2 py-1 text-[10px] font-bold text-[#E43136] transition-colors hover:bg-[#E43136] hover:text-white dark:bg-[#2D1619]"
+                      >
+                        Continue
+                      </Link>
+                    </div>
                   ))}
                 </div>
               ) : (
@@ -871,7 +880,7 @@ export const HomePage: React.FC = () => {
 
                     <div className="flex items-center gap-3">
                       <Link
-                        to={`/read/${entry.bookId}`}
+                        to={`/book/${entry.bookId}`}
                         className="w-11 aspect-[3/4] shrink-0 rounded-lg overflow-hidden shadow-2xs"
                       >
                         <BookCover
@@ -994,10 +1003,10 @@ export const HomePage: React.FC = () => {
                     </div>
 
                     <Link
-                      to={`/read/${book.id}`}
+                      to={`/book/${book.id}`}
                       className="py-1.5 px-3 rounded-lg bg-[#FFF3F4] dark:bg-[#2D1619] text-[#E43136] hover:bg-[#E43136] hover:text-white text-xs font-semibold transition-colors shrink-0"
                     >
-                      Read
+                      View
                     </Link>
                   </div>
                 ))}

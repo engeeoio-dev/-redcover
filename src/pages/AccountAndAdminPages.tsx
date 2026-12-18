@@ -966,15 +966,16 @@ export const SettingsPage: React.FC = () => {
             <div>
               <p className="text-sm font-medium">Platform Themes</p>
               <p className="text-xs text-[#777780]">
-                Choose Light or Dark mode.
+                Choose the appearance that feels right for Redcover.
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {[
               { id: 'light', label: 'Light Mode', icon: '☀️', desc: 'Clean crisp paper white' },
               { id: 'dark', label: 'Dark Mode', icon: '🌙', desc: 'Obsidian dark reader mode' },
+              { id: 'skyblush', label: 'Skyblush', icon: '🩵', desc: 'Sky blue with a blush pink texture' },
             ].map((t) => {
               const isSelected = theme === t.id;
               return (

@@ -1338,6 +1338,7 @@ exports.sendRedBowlDM = onCall({ region: 'us-central1' }, async (request) => {
   const threadId = safeId(request.data?.threadId);
   const text = safeUserContent(request.data?.text, 3000);
   if (!threadId || !text) fail('invalid-argument', 'Write a message first.');
+  if (text.trim().split(/\s+/).filter(Boolean).length > 400) fail('invalid-argument', 'Direct messages are limited to 400 words.');
   const ownProfile = await getOrCreateRedBowlProfile(uid);
   const threadRef = db.collection('redBowlDMs').doc(threadId);
   const messageRef = threadRef.collection('messages').doc();
@@ -1353,15 +1354,81 @@ exports.sendRedBowlDM = onCall({ region: 'us-central1' }, async (request) => {
     const acceptedFriend = friendshipSnaps.some((snap) => snap.exists && snap.get('status') === 'accepted');
     const blocked = friendshipSnaps.some((snap) => snap.exists && snap.get('status') === 'blocked');
     if (blocked || (peerProfileSnap.exists && peerProfileSnap.get('allowMessagesFromAnyone') === false && !acceptedFriend)) fail('failed-precondition', 'This reader now allows messages from friends only.');
+    const requestedReplyId = safeId(request.data?.replyTo?.id);
+    let replyTo = null;
+    if (requestedReplyId) {
+      const repliedMessage = await tx.get(threadRef.collection('messages').doc(requestedReplyId));
+      if (repliedMessage.exists) {
+        const replied = repliedMessage.data();
+        replyTo = { id: repliedMessage.id, senderName: safeText(replied.senderName || 'Reader', 36), text: safeUserContent(replied.text || (replied.isDeletedForEveryone ? 'Deleted message' : ''), 180) };
+      }
+    }
     tx.create(messageRef, {
       id: messageRef.id, threadId, senderId: uid,
       senderName: safeText(ownProfile.displayName || `Reader ${uid.slice(-4)}`, 36),
       senderAvatar: safeText(ownProfile.avatarDataUrl || '', 360000), text,
+      ...(replyTo?.id ? { replyTo } : {}),
       createdAt: FieldValue.serverTimestamp(),
     });
     tx.update(threadRef, { lastMessage: text.slice(0, 180), lastSenderId: uid, updatedAt: FieldValue.serverTimestamp() });
   });
   return { ok: true, id: messageRef.id };
+});
+
+exports.markRedBowlDMRead = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in to update message status.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const threadId = safeId(request.data?.threadId);
+  if (!threadId) fail('invalid-argument', 'Choose a conversation first.');
+  const ref = db.collection('redBowlDMs').doc(threadId);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !(snap.get('participantIds') || []).includes(uid)) fail('permission-denied', 'You are not part of this conversation.');
+    tx.update(ref, new FieldPath('readBy', uid), FieldValue.serverTimestamp());
+  });
+  return { ok: true };
+});
+
+exports.manageRedBowlDMMessage = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in to manage this message.');
+  const uid = request.auth.uid;
+  await assertGroupRoomAccount(uid);
+  const threadId = safeId(request.data?.threadId);
+  const messageId = safeId(request.data?.messageId);
+  const action = safeId(request.data?.action);
+  const threadRef = db.collection('redBowlDMs').doc(threadId);
+  const messageRef = threadRef.collection('messages').doc(messageId);
+  if (!threadId || !messageId || !['edit', 'delete', 'report'].includes(action)) fail('invalid-argument', 'Invalid message action.');
+  const result = await db.runTransaction(async (tx) => {
+    const [threadSnap, messageSnap] = await Promise.all([tx.get(threadRef), tx.get(messageRef)]);
+    if (!threadSnap.exists || !messageSnap.exists) fail('not-found', 'This message is no longer available.');
+    const participants = threadSnap.get('participantIds') || [];
+    const message = messageSnap.data();
+    if (!participants.includes(uid) || participants.length !== 2) fail('permission-denied', 'You are not part of this conversation.');
+    if (action === 'report') {
+      if (message.senderId === uid) fail('failed-precondition', 'You cannot report your own message.');
+      return { senderId: String(message.senderId || ''), text: String(message.text || '').slice(0, 180), threadId };
+    }
+    if (message.senderId !== uid) fail('permission-denied', 'You can only edit or delete your own message.');
+    if (message.isDeletedForEveryone === true) fail('failed-precondition', 'This message was already deleted.');
+    if (action === 'edit') {
+      const text = safeUserContent(request.data?.text, 3000);
+      if (!text || text.trim().split(/\s+/).filter(Boolean).length > 400) fail('invalid-argument', 'Edited messages must contain 1–400 words.');
+      tx.update(messageRef, { text, editedAt: FieldValue.serverTimestamp() });
+      if (threadSnap.get('lastSenderId') === uid && threadSnap.get('lastMessage') === String(message.text || '').slice(0, 180)) tx.update(threadRef, { lastMessage: text.slice(0, 180), updatedAt: FieldValue.serverTimestamp() });
+      return { ok: true };
+    }
+    tx.update(messageRef, { text: '', isDeletedForEveryone: true, deletedAt: FieldValue.serverTimestamp() });
+    if (threadSnap.get('lastSenderId') === uid && threadSnap.get('lastMessage') === String(message.text || '').slice(0, 180)) tx.update(threadRef, { lastMessage: 'Message deleted', updatedAt: FieldValue.serverTimestamp() });
+    return { ok: true };
+  });
+  if (action === 'report') {
+    const reportRef = db.collection('redBowlDMReports').doc();
+    await reportRef.create({ id: reportRef.id, reporterId: uid, reportedUserId: result.senderId, threadId, messageId, messagePreview: result.text, reason: safeText(request.data?.reason || 'Other', 80), createdAt: FieldValue.serverTimestamp(), status: 'open' });
+    return { ok: true };
+  }
+  return result;
 });
 
 exports.previewRedBowlRoomLink = onCall({ region: 'us-central1' }, async (request) => {
@@ -1902,6 +1969,7 @@ exports.sendGroupRoomDM = onCall({ region: 'us-central1' }, async (request) => {
   const threadId = safeId(request.data?.threadId);
   const text = safeUserContent(request.data?.text, 3000);
   if (!threadId || !text) fail('invalid-argument', 'Write a message first.');
+  if (text.trim().split(/\s+/).filter(Boolean).length > 400) fail('invalid-argument', 'Room DMs are limited to 400 words.');
   const threadRef = db.collection('groupRoomDMs').doc(threadId);
   const messageRef = threadRef.collection('messages').doc();
   await db.runTransaction(async (tx) => {

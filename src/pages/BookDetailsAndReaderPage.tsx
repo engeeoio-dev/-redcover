@@ -409,12 +409,41 @@ function cleanDescriptionText(desc: string): string {
   return trimmed;
 }
 
+const BookDetailsSkeleton: React.FC = () => (
+  <div className="space-y-6" aria-busy="true" aria-label="Loading book details">
+    <div className="animate-pulse rounded-2xl border border-[#DDDDE3] bg-white p-5 dark:border-[#2C2C35] dark:bg-[#16161A] sm:p-8 lg:p-10">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-12 md:gap-8">
+        <div className="flex justify-center md:col-span-4 lg:col-span-3">
+          <div className="aspect-[3/4] w-44 max-w-[260px] rounded-xl bg-[#EAEAEF] dark:bg-[#22222A] sm:w-60 md:w-full" />
+        </div>
+        <div className="space-y-4 md:col-span-8 lg:col-span-9">
+          <div className="h-3 w-40 rounded bg-[#EAEAEF] dark:bg-[#22222A]" />
+          <div className="h-8 w-3/4 rounded bg-[#EAEAEF] dark:bg-[#22222A]" />
+          <div className="h-4 w-56 rounded bg-[#EAEAEF] dark:bg-[#22222A]" />
+          <div className="h-10 w-full max-w-md rounded-xl bg-[#EAEAEF] dark:bg-[#22222A]" />
+          <div className="space-y-2">
+            <div className="h-3 w-full rounded bg-[#EAEAEF] dark:bg-[#22222A]" />
+            <div className="h-3 w-11/12 rounded bg-[#EAEAEF] dark:bg-[#22222A]" />
+            <div className="h-3 w-4/5 rounded bg-[#EAEAEF] dark:bg-[#22222A]" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <div className="h-11 w-32 rounded-xl bg-[#EAEAEF] dark:bg-[#22222A]" />
+            <div className="h-11 w-32 rounded-xl bg-[#EAEAEF] dark:bg-[#22222A]" />
+            <div className="h-11 w-24 rounded-xl bg-[#EAEAEF] dark:bg-[#22222A]" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
 export const BookDetailsPage: React.FC = () => {
   const { bookId } = useParams<{ bookId: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const {
     books,
+    booksLoading,
     users,
     reviews,
     savedBooks,
@@ -624,6 +653,7 @@ export const BookDetailsPage: React.FC = () => {
   }, [book, postComments]);
 
   if (!book) {
+    if (booksLoading) return <BookDetailsSkeleton />;
     return (
       <EmptyState
         title="Book Not Found"
@@ -795,7 +825,7 @@ export const BookDetailsPage: React.FC = () => {
                   {book.rating.toFixed(1)}
                 </span>
                 <span className="text-xs text-[#777780]">
-                  ({book.reviewsCount + bookReviews.length} reviews)
+                  ({Math.max(book.reviewsCount, bookReviews.length)} reviews)
                 </span>
               </div>
 

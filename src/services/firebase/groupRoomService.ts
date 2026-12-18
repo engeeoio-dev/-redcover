@@ -61,6 +61,7 @@ export interface GroupRoomDM {
   lastSenderId: string;
   createdAt: string;
   updatedAt: string;
+  readBy?: Record<string, string>;
   kind?: 'room' | 'direct';
 }
 
@@ -72,6 +73,9 @@ export interface GroupRoomDMMessage {
   senderAvatar: string;
   text: string;
   createdAt: string;
+  editedAt?: string;
+  isDeletedForEveryone?: boolean;
+  replyTo?: { id: string; senderName: string; text: string };
 }
 
 export interface GroupRoomPost {
@@ -173,9 +177,19 @@ export async function openRedBowlDM(otherUid: string): Promise<string> {
   return result.data.id;
 }
 
-export async function sendRedBowlDM(threadId: string, text: string): Promise<void> {
+export async function sendRedBowlDM(threadId: string, text: string, replyTo?: { id: string; senderName: string; text: string }): Promise<void> {
   const send = httpsCallable(functions, 'sendRedBowlDM');
-  await send({ threadId, text: text.trim().slice(0, 3000) });
+  await send({ threadId, text: text.trim().slice(0, 3000), replyTo });
+}
+
+export async function markRedBowlDMRead(threadId: string): Promise<void> {
+  const markRead = httpsCallable(functions, 'markRedBowlDMRead');
+  await markRead({ threadId });
+}
+
+export async function manageRedBowlDMMessage(threadId: string, messageId: string, action: 'edit' | 'delete' | 'report', options: { text?: string; reason?: string } = {}): Promise<void> {
+  const manage = httpsCallable(functions, 'manageRedBowlDMMessage');
+  await manage({ threadId, messageId, action, ...options });
 }
 
 export async function sendRedBowlFriendRequest(targetUid: string): Promise<string> {

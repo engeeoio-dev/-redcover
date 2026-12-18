@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -14,6 +14,7 @@ import {
   X,
   Trash2,
   ExternalLink,
+  Trash,
 } from 'lucide-react';
 import { Friendship, NotificationItem } from '../../models/types';
 
@@ -54,6 +55,33 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const [section, setSection] = useState<'all' | 'requests' | 'comments' | 'system'>('all');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [busyNotificationId, setBusyNotificationId] = useState('');
+  const [shakeNotificationIds, setShakeNotificationIds] = useState<string[]>([]);
+  const [swiping, setSwiping] = useState<{ id: string; deltaX: number; settling?: boolean } | null>(null);
+  const wasOpenRef = useRef(false);
+  const swipeStartRef = useRef<{ id: string; x: number; y: number; deltaX: number; horizontal: boolean } | null>(null);
+  const suppressClickUntilRef = useRef(0);
+  const notificationsRef = useRef(notifications);
+  const markAllReadRef = useRef(onMarkAllRead);
+  notificationsRef.current = notifications;
+  markAllReadRef.current = onMarkAllRead;
+
+  useEffect(() => {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      setShakeNotificationIds([]);
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+    const unreadIds = notificationsRef.current.filter((notification) => !notification.read).map((notification) => notification.id);
+    if (!unreadIds.length) return;
+    setShakeNotificationIds(unreadIds);
+    const timer = window.setTimeout(() => setShakeNotificationIds([]), 950);
+    void markAllReadRef.current().catch((error) => {
+      console.warn('Could not mark notifications as read:', error);
+    });
+    return () => window.clearTimeout(timer);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -128,6 +156,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   };
 
   const handleNotificationClick = async (notif: NotificationItem) => {
+    if (Date.now() < suppressClickUntilRef.current) return;
     const roomMentionDestination = notif.type === 'red_bowl_mention' && notif.roomId
       ? `/rooms?roomId=${encodeURIComponent(notif.roomId)}${notif.messageId ? `&messageId=${encodeURIComponent(notif.messageId)}` : ''}`
       : '';
@@ -143,6 +172,52 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
         console.warn('Could not mark notification as read:', error);
       });
     }
+  };
+
+  const handleSwipeStart = (event: React.PointerEvent<HTMLDivElement>, notificationId: string) => {
+    if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if ((event.target as HTMLElement).closest('button, a, input, textarea, select')) return;
+    swipeStartRef.current = {
+      id: notificationId,
+      x: event.clientX,
+      y: event.clientY,
+      deltaX: 0,
+      horizontal: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleSwipeMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (!start.horizontal && Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
+    if (!start.horizontal && Math.abs(dy) > Math.abs(dx)) {
+      swipeStartRef.current = null;
+      return;
+    }
+    start.horizontal = true;
+    start.deltaX = Math.max(-132, Math.min(132, dx));
+    setSwiping({ id: start.id, deltaX: start.deltaX });
+  };
+
+  const handleSwipeEnd = () => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start?.horizontal) return;
+    suppressClickUntilRef.current = Date.now() + 500;
+    if (Math.abs(start.deltaX) >= 100) {
+      setSwiping({ id: start.id, deltaX: Math.sign(start.deltaX) * Math.max(window.innerWidth, 520), settling: true });
+      window.setTimeout(() => {
+        void onDeleteNotification(start.id).catch((error) => {
+          console.warn('Could not dismiss notification:', error);
+        }).finally(() => setSwiping(null));
+      }, 180);
+      return;
+    }
+    setSwiping({ id: start.id, deltaX: 0, settling: true });
+    window.setTimeout(() => setSwiping((current) => current?.id === start.id ? null : current), 230);
   };
 
   const formatRelativeTime = (iso: string) => {
@@ -235,15 +310,33 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             </div>
           ) : (
             filtered.map((notif) => (
-              <div
-                key={notif.id}
-                onClick={() => handleNotificationClick(notif)}
-                className={`group p-3.5 flex gap-3 cursor-pointer transition-colors ${
-                  !notif.read
-                    ? 'bg-[#FFF9F9] dark:bg-[#E43136]/5 hover:bg-[#FFF2F2] dark:hover:bg-[#E43136]/10'
-                    : 'hover:bg-[#FAFAFB] dark:hover:bg-[#181820]'
-                }`}
-              >
+              <div key={notif.id} className="relative overflow-hidden">
+                {swiping?.id === notif.id && Math.abs(swiping.deltaX) > 14 && (
+                  <div className="absolute inset-0 flex items-center bg-rose-600 px-5 text-white">
+                    <div className={`flex w-full items-center ${swiping.deltaX > 0 ? 'justify-start' : 'justify-end'}`}>
+                      <Trash className="h-5 w-5" />
+                    </div>
+                  </div>
+                )}
+                <div
+                  onClick={() => handleNotificationClick(notif)}
+                  onPointerDown={(event) => handleSwipeStart(event, notif.id)}
+                  onPointerMove={handleSwipeMove}
+                  onPointerUp={handleSwipeEnd}
+                  onPointerCancel={handleSwipeEnd}
+                  style={{
+                    transform: swiping?.id === notif.id ? `translateX(${swiping.deltaX}px)` : undefined,
+                    transition: swiping?.id === notif.id && !swiping.settling ? 'none' : 'transform 180ms cubic-bezier(.2,.8,.2,1)',
+                    touchAction: 'pan-y',
+                  }}
+                  className={`group relative p-3.5 flex gap-3 cursor-grab active:cursor-grabbing ${
+                    shakeNotificationIds.includes(notif.id) ? 'notification-spring-shake' : ''
+                  } ${
+                    !notif.read
+                      ? 'bg-[#FFF9F9] dark:bg-[#E43136]/5 hover:bg-[#FFF2F2] dark:hover:bg-[#E43136]/10'
+                      : 'bg-white dark:bg-[#121217] hover:bg-[#FAFAFB] dark:hover:bg-[#181820]'
+                  }`}
+                >
                 <div className="shrink-0 mt-0.5">
                   <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#1A1A22] border border-[#E5E5EB] dark:border-[#2A2A38] flex items-center justify-center shadow-2xs">
                     {getNotificationIcon(notif.category, notif.type)}
@@ -394,6 +487,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
+                </div>
                 </div>
               </div>
             ))

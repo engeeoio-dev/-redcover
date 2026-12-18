@@ -337,7 +337,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [theme, setThemeState] = useState<AppTheme>(() => {
     const saved = localStorage.getItem('rc_theme');
-    return saved === 'dark' ? 'dark' : 'light';
+    return saved === 'dark' || saved === 'skyblush' ? saved : 'light';
   });
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try {
@@ -363,6 +363,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
+    root.classList.toggle('theme-skyblush', theme === 'skyblush');
+    root.dataset.theme = theme;
     document.getElementById('rc-custom-theme-styles')?.remove();
     localStorage.setItem('rc_theme', theme);
     localStorage.removeItem('rc_custom_theme');
@@ -441,7 +443,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const privSnap = await getDoc(privRef);
       if (!privSnap.exists()) {
         const savedLocalTheme = localStorage.getItem('rc_theme');
-        const initTheme: AppTheme = savedLocalTheme === 'dark' ? 'dark' : 'light';
+        const initTheme: AppTheme = savedLocalTheme === 'dark' || savedLocalTheme === 'skyblush' ? savedLocalTheme : 'light';
         await setDoc(privRef, {
           uid: fbUser.uid,
           email: (fbUser.email || '').slice(0, 254),
@@ -467,7 +469,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const privSnap = await getDoc(privRef);
       if (!privSnap.exists()) {
         const savedLocalTheme = localStorage.getItem('rc_theme');
-        const defaultTheme: AppTheme = savedLocalTheme === 'dark' ? 'dark' : 'light';
+        const defaultTheme: AppTheme = savedLocalTheme === 'dark' || savedLocalTheme === 'skyblush' ? savedLocalTheme : 'light';
         await setDoc(privRef, {
           uid: fbUser.uid,
           email: (updates.email ?? fbUser.email ?? '').slice(0, 254),
@@ -579,9 +581,12 @@ const finalProfile: UserProfile = {
         if (snap.exists()) {
           const data = snap.data();
           const savedLocalTheme = localStorage.getItem('rc_theme');
-          const validThemes: AppTheme[] = ['light', 'dark'];
           const resolvedTheme: AppTheme =
-            data.theme === 'dark' || savedLocalTheme === 'dark' ? 'dark' : 'light';
+            data.theme === 'skyblush' || savedLocalTheme === 'skyblush'
+              ? 'skyblush'
+              : data.theme === 'dark' || savedLocalTheme === 'dark'
+                ? 'dark'
+                : 'light';
           const info: UserPrivateInfo = {
             uid: String(data.uid || firebaseUser.uid),
             email: String(data.email || firebaseUser.email || ''),
@@ -2219,6 +2224,7 @@ const finalProfile: UserProfile = {
           }).catch(() => {});
           addToast('Review published in real-time!', 'success');
         } else {
+          const previousReview = snap.data();
           await updateDoc(reviewRef, {
             rating: cleanRating,
             text: cleanText,
@@ -2226,6 +2232,20 @@ const finalProfile: UserProfile = {
             userAvatar: currentUser.photoURL && currentUser.photoURL.length <= 5000 ? currentUser.photoURL : '',
             updatedAt: serverTimestamp(),
           });
+          // Keep the book's aggregate rating in sync when a reader edits their rating.
+          const previousRatingOfReader = Math.min(5, Math.max(1, Number(previousReview?.rating) || cleanRating));
+          const aggregateCount = Math.max(1, Math.round(Number(book.reviewsCount) || 0));
+          const currentAggregateRating = Math.max(0, Math.min(5, Number(book.rating) || 0));
+          if (previousRatingOfReader !== cleanRating) {
+            const nextAverage = Math.min(
+              5,
+              Math.max(0, (currentAggregateRating * aggregateCount - previousRatingOfReader + cleanRating) / aggregateCount)
+            );
+            await updateDoc(doc(db, 'books', safeBookId), {
+              rating: Number(nextAverage.toFixed(1)),
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
+          }
           addToast('Your review has been updated.', 'success');
         }
       } catch (error) {

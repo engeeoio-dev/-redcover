@@ -467,10 +467,11 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                           </span>
                           <span className="text-[10px] text-[#6E6E77] dark:text-[#9E9EA8]">Appearance</span>
                         </div>
-                        <div className="grid grid-cols-2 gap-1.5">
+                        <div className="grid grid-cols-3 gap-1.5">
                           {[
                             { id: 'light', label: '☀️ Light', bg: '#FFFFFF', text: '#202020' },
                             { id: 'dark', label: '🌙 Dark', bg: '#0A0A0D', text: '#FFFFFF' },
+                            { id: 'skyblush', label: '🩵 Skyblush', bg: 'linear-gradient(135deg, #BDEBFF, #FFD6E8)', text: '#29435F' },
                           ].map((t) => {
                             const isSelected = theme === t.id;
                             return (
@@ -483,7 +484,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                                     ? 'border-[#E43136] ring-1 ring-[#E43136]'
                                     : 'border-black/10 dark:border-white/10 hover:border-black/30'
                                 }`}
-                                style={{ backgroundColor: t.bg, color: t.text }}
+                                style={{ background: t.bg, color: t.text }}
                               >
                                 <span>{t.label}</span>
                               </button>
