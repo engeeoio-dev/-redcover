@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   ArrowLeft,
   ArrowDown,
@@ -38,6 +39,7 @@ import { ReportModal } from './ReportModal';
 import { ChatContactDetails } from './ChatContactDetails';
 import { subscribeUserPresence, formatPresenceStatus, UserPresenceState } from '../../services/firebase/presenceService';
 import { setRtdbChatTyping, subscribeRtdbChatTyping } from '../../services/firebase/rtdbChatService';
+import { db } from '../../services/firebase/firebaseConfig';
 
 interface ChatViewProps {
   chat: Chat;
@@ -176,12 +178,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
     } catch {}
   };
 
-  // Per-user wallpaper preference loaded from localStorage
-  const wallpaperKey = `redcover_wallpaper_${currentUserId}_${chat.id}`;
+  // Wallpaper is shared in a separate per-chat settings document; bubble colors remain personal.
+  const wallpaperSettingsRef = useMemo(() => doc(db, 'chats', chat.id, 'settings', 'appearance'), [chat.id]);
   const bubbleColorsKey = `redcover_bubble_colors_${currentUserId}_${chat.id}`;
   const readWallpaper = () => {
     try {
-      const saved = localStorage.getItem(wallpaperKey);
+      const saved = localStorage.getItem(`redcover_wallpaper_${currentUserId}_${chat.id}`);
       return saved ? JSON.parse(saved) : { type: 'default', value: '#FAFAFB' };
     } catch {
       return { type: 'default', value: '#FAFAFB' };
@@ -197,27 +199,62 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
   };
   const [wallpaper, setWallpaper] = useState<ChatWallpaperConfig>(readWallpaper);
+  const [hasSharedWallpaper, setHasSharedWallpaper] = useState(false);
   const [bubbleColors, setBubbleColors] = useState<ChatBubbleColors>(readBubbleColors);
 
   useEffect(() => {
+    setHasSharedWallpaper(false);
+    let fallbackWallpaper = { type: 'default' as const, value: '#FAFAFB' };
     try {
-      const savedWallpaper = localStorage.getItem(wallpaperKey);
+      const savedWallpaper = localStorage.getItem(`redcover_wallpaper_${currentUserId}_${chat.id}`);
+      if (savedWallpaper) fallbackWallpaper = JSON.parse(savedWallpaper);
       const savedBubbleColors = localStorage.getItem(bubbleColorsKey);
-      setWallpaper(savedWallpaper ? JSON.parse(savedWallpaper) : { type: 'default', value: '#FAFAFB' });
+      setWallpaper(fallbackWallpaper);
       setBubbleColors(savedBubbleColors ? JSON.parse(savedBubbleColors) : { incoming: '', outgoing: '#E43136' });
     } catch {
-      setWallpaper({ type: 'default', value: '#FAFAFB' });
       setBubbleColors({ incoming: '', outgoing: '#E43136' });
     }
-  }, [wallpaperKey, bubbleColorsKey]);
+    return onSnapshot(wallpaperSettingsRef, (snapshot) => {
+      if (!snapshot.exists()) {
+        setWallpaper(fallbackWallpaper);
+        setHasSharedWallpaper(false);
+        return;
+      }
+      const saved = snapshot.data().wallpaper;
+      if (saved && ['default', 'solid', 'preset', 'custom'].includes(saved.type) && typeof saved.value === 'string') {
+        const config = saved as ChatWallpaperConfig;
+        setWallpaper(config);
+        setHasSharedWallpaper(true);
+      } else {
+        setHasSharedWallpaper(false);
+      }
+    }, (error) => {
+      console.warn('Shared chat wallpaper listener notice:', error);
+      setWallpaper(fallbackWallpaper);
+      setHasSharedWallpaper(false);
+    });
+  }, [wallpaperSettingsRef, currentUserId, chat.id, bubbleColorsKey]);
 
-  const handleSelectTheme = (newWallpaper: ChatWallpaperConfig, newBubbleColors: ChatBubbleColors) => {
-    setWallpaper(newWallpaper);
+  const handleSelectTheme = async (newWallpaper: ChatWallpaperConfig, newBubbleColors: ChatBubbleColors) => {
+    if (newWallpaper.value.length > 700000) {
+      throw new Error('That wallpaper is too large to sync. Choose an image under 500 KB.');
+    }
+    const previousWallpaper = wallpaper;
+    const wallpaperChanged = !hasSharedWallpaper || JSON.stringify(newWallpaper) !== JSON.stringify(wallpaper);
+    if (wallpaperChanged) {
+      setWallpaper(newWallpaper);
+      try {
+        await setDoc(wallpaperSettingsRef, {
+          wallpaper: newWallpaper,
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+      } catch (error) {
+        setWallpaper(previousWallpaper);
+        throw error;
+      }
+    }
     setBubbleColors(newBubbleColors);
-    try {
-      localStorage.setItem(wallpaperKey, JSON.stringify(newWallpaper));
-      localStorage.setItem(bubbleColorsKey, JSON.stringify(newBubbleColors));
-    } catch {}
+    try { localStorage.setItem(bubbleColorsKey, JSON.stringify(newBubbleColors)); } catch {}
   };
 
   // Real-time Presence subscription for other user
@@ -380,7 +417,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   return (
-    <div className="flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]">
+    <div className="rc-chat-appearance flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]">
       {/* Fixed Chat Header */}
       <div className="h-12 sm:h-14 shrink-0 px-2 sm:px-4 border-b border-[#E5E5EB] dark:border-[#22222A] bg-white/90 dark:bg-[#121217]/90 backdrop-blur-md flex items-center justify-between z-20">
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">

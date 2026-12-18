@@ -7,7 +7,7 @@ interface ChatWallpaperModalProps {
   onClose: () => void;
   currentWallpaper: ChatWallpaperConfig;
   currentBubbleColors: ChatBubbleColors;
-  onSelectTheme: (wallpaper: ChatWallpaperConfig, bubbleColors: ChatBubbleColors) => void;
+  onSelectTheme: (wallpaper: ChatWallpaperConfig, bubbleColors: ChatBubbleColors) => Promise<void> | void;
 }
 
 const PRESET_SOLID_COLORS = [
@@ -113,11 +113,14 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
 }) => {
   const [selected, setSelected] = useState<ChatWallpaperConfig>(currentWallpaper);
   const [selectedBubbles, setSelectedBubbles] = useState<ChatBubbleColors>(currentBubbleColors);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     setSelected(currentWallpaper);
     setSelectedBubbles(currentBubbleColors);
+    setSaveError('');
   }, [isOpen, currentWallpaper, currentBubbleColors]);
 
   if (!isOpen) return null;
@@ -125,8 +128,8 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
   const handleCustomUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      alert('Wallpaper image must be under 2MB.');
+    if (file.size > 500 * 1024) {
+      alert('Shared wallpaper image must be under 500 KB.');
       return;
     }
     const reader = new FileReader();
@@ -142,9 +145,17 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleApply = () => {
-    onSelectTheme(selected, selectedBubbles);
-    onClose();
+  const handleApply = async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      await onSelectTheme(selected, selectedBubbles);
+      onClose();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not sync this chat wallpaper. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -168,6 +179,9 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
 
         {/* Content */}
         <div className="p-5 overflow-y-auto space-y-6 flex-1">
+          <p className="-mt-2 text-xs text-[#6E6E77] dark:text-[#9E9EA8]">
+            Wallpaper is shared with everyone in this conversation. Bubble colors stay personal to your account.
+          </p>
           <section aria-label="Theme preview">
             <h4 className="text-xs font-semibold text-[#6E6E77] dark:text-[#9E9EA8] uppercase tracking-wider mb-3">
               Live preview
@@ -328,7 +342,7 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
             </h4>
             <label className="flex items-center justify-center gap-2 p-4 border-2 border-dashed border-[#DDDDE3] dark:border-[#2A2A34] hover:border-[#E43136] dark:hover:border-[#E43136] rounded-xl cursor-pointer text-xs font-medium text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] transition-colors">
               <ImageIcon className="w-4 h-4" />
-              <span>Upload Custom Wallpaper (max 2MB)</span>
+              <span>Upload Shared Wallpaper (max 500 KB)</span>
               <input
                 type="file"
                 accept="image/*"
@@ -352,19 +366,24 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-[#E5E5EB] dark:border-[#22222A] flex justify-end gap-2 bg-[#FAFAFB] dark:bg-[#0E0E12]">
+        <div className="p-4 border-t border-[#E5E5EB] dark:border-[#22222A] bg-[#FAFAFB] dark:bg-[#0E0E12]">
+          {saveError && <p role="alert" className="mb-3 text-xs text-red-600 dark:text-red-400">{saveError}</p>}
+          <div className="flex justify-end gap-2">
           <button
             onClick={onClose}
+            disabled={saving}
             className="px-4 py-2 rounded-xl text-xs font-medium text-[#6E6E77] hover:bg-[#EDEDF2] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer"
           >
             Cancel
           </button>
           <button
-            onClick={handleApply}
-            className="px-5 py-2 rounded-xl text-xs font-semibold text-white bg-[#E43136] hover:bg-[#D92D32] transition-colors shadow-xs cursor-pointer"
+            onClick={() => void handleApply()}
+            disabled={saving}
+            className="px-5 py-2 rounded-xl text-xs font-semibold text-white bg-[#E43136] hover:bg-[#D92D32] transition-colors shadow-xs cursor-pointer disabled:opacity-60"
           >
-            Apply Wallpaper
+            {saving ? 'Saving for both…' : 'Apply Wallpaper'}
           </button>
+          </div>
         </div>
       </div>
     </div>

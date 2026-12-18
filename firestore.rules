@@ -1981,6 +1981,38 @@ service cloud.firestore {
       );
       allow delete: if isVerified() && isValidId(chatId) && isAdmin();
 
+      // Per-conversation appearance is isolated from frequently updated chat metadata.
+      match /settings/{settingId} {
+        function isChatParticipant() {
+          return isSignedIn() && isValidId(chatId) && exists(/databases/$(database)/documents/chats/$(chatId)) && (
+            get(/databases/$(database)/documents/chats/$(chatId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/chats/$(chatId)).data.participantB == request.auth.uid
+          );
+        }
+
+        function isValidAppearance(data) {
+          return data.keys().hasAll(['wallpaper', 'updatedAt'])
+            && data.keys().hasOnly(['wallpaper', 'updatedAt'])
+            && data.wallpaper is map
+            && data.wallpaper.keys().hasAll(['type', 'value'])
+            && data.wallpaper.keys().hasOnly(['type', 'value'])
+            && data.wallpaper.type in ['default', 'solid', 'preset', 'custom']
+            && data.wallpaper.value is string
+            && data.wallpaper.value.size() <= 700000
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if settingId == 'appearance' && isChatParticipant();
+        allow list: if false;
+        allow create, update: if settingId == 'appearance'
+          && isVerified()
+          && (ownerClaim() || !hasAccountRestriction('chat'))
+          && isChatParticipant()
+          && isValidAppearance(incoming())
+          && incoming().updatedAt == request.time;
+        allow delete: if settingId == 'appearance' && isVerified() && isChatParticipant();
+      }
+
       // 12. Chat Messages Subcollection (Pillar 1 Master Gate)
       match /messages/{messageId} {
         allow get: if isSignedIn() && isValidId(chatId) && isValidId(messageId) && (

@@ -114,104 +114,104 @@ html.theme-aurora body {
   color: #F6F5FF;
 }
 
-html.theme-aurora [class*="bg-white"],
-html.theme-aurora [class*="bg-gray-50"],
-html.theme-aurora [class*="bg-gray-100"],
-html.theme-aurora [class*="bg-[#0A"],
-html.theme-aurora [class*="bg-[#0F"],
-html.theme-aurora [class*="bg-[#12"],
-html.theme-aurora [class*="bg-[#14"],
-html.theme-aurora [class*="bg-[#16"],
-html.theme-aurora [class*="bg-[#18"],
-html.theme-aurora [class*="bg-[#1"],
-html.theme-aurora [class*="bg-[#2"] {
+html.theme-aurora [class*="bg-white"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-gray-50"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-gray-100"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#0A"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#0F"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#12"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#14"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#16"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#18"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#1"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#2"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   background-color: rgb(16 23 45 / 94%) !important;
 }
 
-html.theme-aurora [class*="bg-[#FAFAFB"],
-html.theme-aurora [class*="bg-[#FFF3F4"],
-html.theme-aurora [class*="bg-[#FFF8F8"],
-html.theme-aurora [class*="bg-[#FFF9F9"],
-html.theme-aurora [class*="bg-[#F8FAFC"],
-html.theme-aurora [class*="bg-[#FBE5E8"] {
+html.theme-aurora [class*="bg-[#FAFAFB"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#FFF3F4"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#FFF8F8"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#FFF9F9"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#F8FAFC"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#FBE5E8"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   background-color: #25152F !important;
 }
 
-html.theme-aurora [class*="bg-[#F1F1F4"],
-html.theme-aurora [class*="bg-[#F4F4F6"],
-html.theme-aurora [class*="bg-[#EAEAEF"] {
+html.theme-aurora [class*="bg-[#F1F1F4"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#F4F4F6"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#EAEAEF"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   background-color: #151D38 !important;
 }
 
-html.theme-aurora [class~="bg-black"] {
+html.theme-aurora [class~="bg-black"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   background-color: #080B19 !important;
 }
 
-html.theme-aurora [class*="from-[#FFF3F4"] {
+html.theme-aurora [class*="from-[#FFF3F4"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   --tw-gradient-from: #35152F var(--tw-gradient-from-position) !important;
   --tw-gradient-to: rgb(53 21 47 / 0%) var(--tw-gradient-to-position) !important;
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
 }
 
-html.theme-aurora [class*="via-[#FAFAFB"] {
+html.theme-aurora [class*="via-[#FAFAFB"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   --tw-gradient-via: #14203D var(--tw-gradient-via-position) !important;
   --tw-gradient-to: rgb(20 32 61 / 0%) var(--tw-gradient-to-position) !important;
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-via), var(--tw-gradient-to) !important;
 }
 
-html.theme-aurora [class*="to-white"] {
+html.theme-aurora [class*="to-white"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   --tw-gradient-to: #10172D var(--tw-gradient-to-position) !important;
 }
 
-html.theme-aurora [class*="rounded"][class*="border"] {
+html.theme-aurora [class*="rounded"][class*="border"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   box-shadow: 0 8px 28px rgb(0 0 0 / 22%), 0 0 18px rgb(99 70 210 / 8%);
 }
 
-html.theme-aurora [class~="bg-emerald-500"].rounded-full,
-html.theme-aurora [class~="bg-emerald-400"].rounded-full,
-html.theme-aurora [class*="bg-[#268B62"].rounded-full {
+html.theme-aurora [class~="bg-emerald-500"].rounded-full:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class~="bg-emerald-400"].rounded-full:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="bg-[#268B62"].rounded-full:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   background-color: #63F5B4 !important;
   filter: drop-shadow(0 0 4px rgb(99 245 180 / 72%));
 }
 
-html.theme-aurora [class*="border-gray-"],
-html.theme-aurora [class*="border-[#2"],
-html.theme-aurora [class*="border-[#3"],
-html.theme-aurora [class*="border-white/"] {
+html.theme-aurora [class*="border-gray-"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="border-[#2"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="border-[#3"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="border-white/"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   border-color: #34345D !important;
 }
 
-html.theme-aurora [class*="text-gray-900"],
-html.theme-aurora [class*="text-gray-800"],
-html.theme-aurora [class*="text-[#202020"],
-html.theme-aurora [class*="text-[#1"] {
+html.theme-aurora [class*="text-gray-900"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="text-gray-800"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="text-[#202020"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="text-[#1"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   color: #F6F5FF !important;
 }
 
-html.theme-aurora [class*="text-gray-500"],
-html.theme-aurora [class*="text-gray-600"],
-html.theme-aurora [class*="text-[#6E"],
-html.theme-aurora [class*="text-[#9E"],
-html.theme-aurora [class*="text-[#777"] {
+html.theme-aurora [class*="text-gray-500"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="text-gray-600"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="text-[#6E"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="text-[#9E"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora [class*="text-[#777"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   color: #B6B6D4 !important;
 }
 
-html.theme-aurora [class*="bg-[#E43136"] {
+html.theme-aurora [class*="bg-[#E43136"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
   background: linear-gradient(115deg, #13C9E8, #7445F5 55%, #E044B7) !important;
   color: #fff !important;
   border-color: transparent !important;
 }
 
-html.theme-aurora input,
-html.theme-aurora textarea,
-html.theme-aurora select {
+html.theme-aurora input:not(.rc-chat-appearance *),
+html.theme-aurora textarea:not(.rc-chat-appearance *),
+html.theme-aurora select:not(.rc-chat-appearance *) {
   background-color: #11182E;
   border-color: #34345D;
   color: #F6F5FF;
 }
 
-html.theme-aurora input::placeholder,
-html.theme-aurora textarea::placeholder {
+html.theme-aurora input:not(.rc-chat-appearance *)::placeholder,
+html.theme-aurora textarea:not(.rc-chat-appearance *)::placeholder {
   color: #9294B8;
 }
 
