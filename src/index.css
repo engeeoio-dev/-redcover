@@ -1,5 +1,23 @@
 @import "tailwindcss";
 
+@media (max-width: 767px) {
+  .chat-composer form { padding: .5rem .65rem; gap: .35rem; }
+  .chat-composer form > button { min-width: 44px; min-height: 44px; }
+  .chat-composer form > button svg { width: 21px; height: 21px; }
+  .chat-composer form > div:has(textarea) { min-height: 44px; padding-inline: .8rem; }
+  .chat-composer textarea { font-size: 16px !important; }
+}
+.chat-bubble-surface { transform-origin: center; transition: transform 160ms ease; }
+.chat-bubble-held { animation: chat-bubble-hold 240ms ease-out; }
+@keyframes chat-bubble-hold {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.055); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-bubble-held { animation: none; }
+}
+
 .chat-message-meta {
   max-height: 0;
   margin-top: 0;

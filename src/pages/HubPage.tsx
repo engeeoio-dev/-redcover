@@ -396,6 +396,13 @@ const AuthenticatedHubPage: React.FC<{
   );
   const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'friends'>('all');
   const [conversationSearch, setConversationSearch] = useState('');
+  const [chatPinRevision, setChatPinRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setChatPinRevision((value) => value + 1);
+    window.addEventListener('rc-pinned-chats-changed', refresh);
+    window.addEventListener('storage', refresh);
+    return () => { window.removeEventListener('rc-pinned-chats-changed', refresh); window.removeEventListener('storage', refresh); };
+  }, []);
   const [visibleChatsCount, setVisibleChatsCount] = useState(25);
 
   // Active Chat Messages & Composer states
@@ -924,8 +931,12 @@ const AuthenticatedHubPage: React.FC<{
         partner.username.toLowerCase().includes(q) ||
         (chat.lastMessage || '').toLowerCase().includes(q)
       );
+    }).sort((a, b) => {
+      let pins: string[] = [];
+      try { pins = JSON.parse(localStorage.getItem(`rc_pinned_chats_${currentUser.uid}`) || '[]'); } catch {}
+      return Number(pins.includes(b.id)) - Number(pins.includes(a.id));
     });
-  }, [deduplicatedChats, conversationSearch, chatFilter, friendUidSet, activePartner, currentUser.uid]);
+  }, [deduplicatedChats, conversationSearch, chatFilter, friendUidSet, activePartner, currentUser.uid, chatPinRevision]);
 
   const displayedChats = filteredChats.slice(0, visibleChatsCount);
 

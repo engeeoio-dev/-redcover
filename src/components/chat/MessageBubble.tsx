@@ -262,6 +262,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     if (e) e.stopPropagation();
     if (closeMenuTimer.current) clearTimeout(closeMenuTimer.current);
     setMenuClosing(false);
+    setExpanded(true);
     suppressTap.current = true;
     window.dispatchEvent(new CustomEvent('rc-chat-bubble-open', { detail: message.id }));
     if (bubbleWrapperRef.current) {
@@ -302,6 +303,19 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       if (longPressTimer.current) clearTimeout(longPressTimer.current);
     };
   }, [message.id]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const handleOutside = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      const bubble = target?.closest('[data-chat-bubble]');
+      if (bubble && bubbleWrapperRef.current?.contains(bubble)) return;
+      if (target?.closest('[role="menu"]') && bubbleWrapperRef.current?.contains(target)) return;
+      setExpanded(false);
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [expanded]);
 
   const touchStartX = useRef<number>(0);
   const touchStartY = useRef<number>(0);
@@ -746,7 +760,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
         {/* Message Bubble Body or Frameless Emoji (Instagram style) */}
         {isFramelessEmoji ? (
-          <div data-chat-bubble className={`flex flex-col select-text ${isOwn ? 'order-2' : 'order-1'}`}>
+          <div data-chat-bubble className={`chat-bubble-surface ${showActionDropdown ? 'chat-bubble-held' : ''} flex flex-col select-text ${isOwn ? 'order-2' : 'order-1'}`}>
             <div
               className={`leading-none select-none tracking-tight ${
                 emojiInfo.count === 1
@@ -788,7 +802,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 setExpanded((value) => !value);
               }
             }}
-            className={`${isOwn ? 'order-2' : 'order-1'} min-w-0 max-w-[82%] sm:max-w-md [overflow-wrap:anywhere] break-words rounded-xl sm:rounded-2xl relative shadow-2xs ${
+            className={`chat-bubble-surface ${showActionDropdown ? 'chat-bubble-held' : ''} ${isOwn ? 'order-2' : 'order-1'} min-w-0 max-w-[82%] sm:max-w-md [overflow-wrap:anywhere] break-words rounded-xl sm:rounded-2xl relative shadow-2xs ${
               density === 'compact'
                 ? 'px-2.5 py-1.5 sm:px-3 sm:py-2'
                 : density === 'comfortable'

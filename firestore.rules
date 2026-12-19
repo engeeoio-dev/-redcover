@@ -582,7 +582,7 @@ service cloud.firestore {
       ]) && data.keys().hasOnly([
         'id', 'participantA', 'participantB', 'participantAName', 'participantBName',
         'participantAAvatar', 'participantBAvatar', 'lastMessage', 'lastSenderId',
-        'unreadCountA', 'unreadCountB', 'createdAt', 'updatedAt', 'nicknames', 'hiddenFor'
+        'unreadCountA', 'unreadCountB', 'createdAt', 'updatedAt', 'nicknames', 'hiddenFor', 'mutedBy'
       ])
       && isValidId(data.id)
       && isValidId(data.participantA)
@@ -598,6 +598,7 @@ service cloud.firestore {
       && data.unreadCountB is int && data.unreadCountB >= 0
       && (!('nicknames' in data) || data.nicknames is map)
       && (!('hiddenFor' in data) || data.hiddenFor is list)
+      && (!('mutedBy' in data) || (data.mutedBy is list && data.mutedBy.size() <= 2))
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
     }
@@ -1974,8 +1975,12 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'lastMessage', 'lastSenderId', 'unreadCountA', 'unreadCountB',
               'participantAName', 'participantBName', 'participantAAvatar', 'participantBAvatar',
-              'updatedAt', 'nicknames', 'hiddenFor'
+              'updatedAt', 'nicknames', 'hiddenFor', 'mutedBy'
             ])
+            && (!incoming().diff(existing()).affectedKeys().hasAny(['mutedBy']) || (
+              incoming().get('mutedBy', []).toSet().difference(existing().get('mutedBy', []).toSet()).hasOnly([request.auth.uid])
+              && existing().get('mutedBy', []).toSet().difference(incoming().get('mutedBy', []).toSet()).hasOnly([request.auth.uid])
+            ))
           )
         )
       );

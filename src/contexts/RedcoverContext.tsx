@@ -3287,6 +3287,7 @@ const finalProfile: UserProfile = {
       try {
         await updateDoc(doc(db, 'chats', chatId), {
           mutedBy: muted ? arrayUnion(firebaseUser.uid) : arrayRemove(firebaseUser.uid),
+          updatedAt: serverTimestamp(),
         });
         setChats((prev) =>
           prev.map((chat) => {

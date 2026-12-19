@@ -18,6 +18,10 @@ import {
   Images,
   Bell,
   BellOff,
+  MoreVertical,
+  Pin,
+  Ban,
+  Flag,
 } from 'lucide-react';
 import {
   Chat,
@@ -107,6 +111,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onInviteToRead,
 }) => {
   const [wallpaperModalOpen, setWallpaperModalOpen] = useState(false);
+  const [toolbarMenuOpen, setToolbarMenuOpen] = useState(false);
+  const [reportUserOpen, setReportUserOpen] = useState(false);
+  const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
+  const [chatPinned, setChatPinned] = useState(() => {
+    try { return (JSON.parse(localStorage.getItem(`rc_pinned_chats_${currentUserId}`) || '[]') as string[]).includes(chat.id); } catch { return false; }
+  });
+  const toggleChatPin = () => {
+    try {
+      const key = `rc_pinned_chats_${currentUserId}`;
+      const ids: string[] = JSON.parse(localStorage.getItem(key) || '[]');
+      localStorage.setItem(key, JSON.stringify(chatPinned ? ids.filter((id) => id !== chat.id) : [...ids.filter((id) => id !== chat.id), chat.id]));
+      setChatPinned(!chatPinned);
+      window.dispatchEvent(new Event('rc-pinned-chats-changed'));
+    } catch { setProfileActionError('Could not save chat pin on this device.'); }
+  };
   const [forwardModalOpen, setForwardModalOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [selectedMessageForForward, setSelectedMessageForForward] = useState<ChatMessage | null>(null);
@@ -463,7 +482,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   return (
     <div className="rc-chat-appearance flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]">
       {/* Fixed Chat Header */}
-      <div className="h-12 sm:h-14 shrink-0 px-2 sm:px-4 border-b border-[#E5E5EB] dark:border-[#22222A] bg-white/90 dark:bg-[#121217]/90 backdrop-blur-md flex items-center justify-between z-20">
+      <div className="relative h-16 sm:h-14 shrink-0 px-3 sm:px-4 border-b border-[#E5E5EB] dark:border-[#22222A] bg-white/90 dark:bg-[#121217]/90 backdrop-blur-md flex items-center justify-between z-20">
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           {onBack && (
             <button
@@ -477,14 +496,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
           )}
 
           <button type="button" onClick={() => setProfilePreviewOpen(true)} className="relative shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136]" aria-label={`Preview ${otherName}'s profile`}>
-            <UserAvatar user={{ displayName: otherName, photoURL: otherAvatar, isOnline: presenceStatus.isOnline, showOnlineStatus: otherUser?.showOnlineStatus ?? true }} size="sm" />
+            <UserAvatar user={{ displayName: otherName, photoURL: otherAvatar, isOnline: presenceStatus.isOnline, showOnlineStatus: otherUser?.showOnlineStatus ?? true }} size="md" />
             {presenceStatus.isOnline && (
               <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#121217]" />
             )}
           </button>
 
           <div className="min-w-0">
-            <h3 className="text-xs sm:text-sm font-semibold text-[#202020] dark:text-[#F4F4F6] truncate flex items-center gap-1 sm:gap-1.5">
+            <h3 className="text-base sm:text-sm font-semibold text-[#202020] dark:text-[#F4F4F6] truncate flex items-center gap-1 sm:gap-1.5">
               <button type="button" onClick={() => setProfilePreviewOpen(true)} className="truncate text-left hover:text-[#E43136] focus:outline-none focus-visible:underline">
                 <span style={otherUser?.nameColor ? { color: otherUser.nameColor } : undefined}>{otherName}</span>
               </button>
@@ -525,7 +544,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
 
         {/* Controls */}
-        <div className="flex items-center gap-0.5 sm:gap-1">
+        <div className="hidden sm:flex items-center gap-0.5 sm:gap-1">
           {/* Adjustable Chat Size & Appearance Button */}
           <button
             onClick={() => setSizeModalOpen(true)}
@@ -559,6 +578,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
         </div>
+        <button type="button" aria-label="Chat options" aria-expanded={toolbarMenuOpen} onClick={() => setToolbarMenuOpen(!toolbarMenuOpen)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#6E6E77] hover:bg-black/5 dark:text-[#B5B5C0] dark:hover:bg-white/10"><MoreVertical className="h-5 w-5" /></button>
+        {toolbarMenuOpen && <>
+          <div className="fixed inset-0 z-30" onClick={() => setToolbarMenuOpen(false)} />
+          <div role="menu" className="absolute right-3 top-full z-40 mt-1 w-52 rounded-2xl border border-[#DDDDE3] bg-white p-1.5 shadow-xl dark:border-[#30303A] dark:bg-[#1B1B23]">
+            {[
+              { label: 'Theme and wallpaper', icon: Palette, action: () => setWallpaperModalOpen(true) },
+              { label: 'Chat size', icon: Sliders, action: () => setSizeModalOpen(true) },
+              { label: chat.mutedBy?.includes(currentUserId) ? 'Unmute chat' : 'Mute chat', icon: BellOff, action: () => void handleProfileMute(), disabled: !onToggleMute || profileActionBusy },
+              { label: chatPinned ? 'Unpin chat' : 'Pin chat', icon: Pin, action: toggleChatPin },
+              { label: 'Block user', icon: Ban, action: () => setBlockConfirmOpen(true), disabled: !onBlockUser || !otherUser },
+              { label: 'Report user', icon: Flag, action: () => setReportUserOpen(true), disabled: !onSubmitUserReport || !otherUser },
+              { label: 'Profile and details', icon: Info, action: () => setProfilePreviewOpen(true) },
+            ].map(({ label, icon: Icon, action, disabled }) => <button key={label} type="button" role="menuitem" disabled={disabled} onClick={() => { setToolbarMenuOpen(false); action(); }} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-[#303039] hover:bg-black/5 disabled:opacity-40 dark:text-[#EEEEF3] dark:hover:bg-white/10"><Icon className="h-4 w-4" />{label}</button>)}
+          </div>
+        </>}
       </div>
 
       {pinnedMessages.length > 0 && (
@@ -868,6 +902,35 @@ export const ChatView: React.FC<ChatViewProps> = ({
           await onForwardMessage(selectedMessageForForward.text, recipientUids);
         }}
       />
+
+      <ReportModal
+        isOpen={reportUserOpen}
+        onClose={() => setReportUserOpen(false)}
+        targetType="user"
+        targetId={otherUser?.uid || ''}
+        targetTitle={otherName}
+        onSubmitReport={async (reason, details) => {
+          if (!otherUser || !onSubmitUserReport) throw new Error('Reporting is unavailable.');
+          await onSubmitUserReport(reason, details, otherUser.uid);
+        }}
+      />
+      {blockConfirmOpen && otherUser && <div className="fixed inset-0 z-[70] grid place-items-center bg-black/55 p-4" onClick={() => setBlockConfirmOpen(false)}>
+        <section role="dialog" aria-modal="true" aria-label="Confirm block" className="w-full max-w-sm rounded-2xl bg-white p-5 text-[#202020] shadow-xl dark:bg-[#1B1B23] dark:text-white" onClick={(event) => event.stopPropagation()}>
+          <h3 className="text-lg font-semibold">Block {otherName}?</h3>
+          <p className="mt-2 text-sm text-[#777780] dark:text-[#A4A4AE]">They will be blocked from interacting with you.</p>
+          {profileActionError && <p role="alert" className="mt-2 text-sm text-red-500">{profileActionError}</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={() => setBlockConfirmOpen(false)} className="rounded-xl px-4 py-2 text-sm">Cancel</button>
+            <button type="button" disabled={profileActionBusy} onClick={async () => {
+              if (!onBlockUser) return;
+              setProfileActionBusy(true); setProfileActionError('');
+              try { await onBlockUser(otherUser); setBlockConfirmOpen(false); }
+              catch (error) { setProfileActionError(error instanceof Error ? error.message : 'Could not block user.'); }
+              finally { setProfileActionBusy(false); }
+            }} className="rounded-xl bg-[#E43136] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Block</button>
+          </div>
+        </section>
+      </div>}
 
       <ReportModal
         isOpen={reportModalOpen}
