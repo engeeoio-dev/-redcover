@@ -366,16 +366,20 @@ const AuthenticatedHubPage: React.FC<{
   }, [activeReadingSession?.bookId]);
 
   const activeHubSection = useMemo(() => {
+    if (location.pathname.includes('/hub/chats') || location.pathname.includes('/hub/groups')) return 'chats';
     if (location.pathname.includes('/hub/for-you')) return 'for-you';
     if (TOGETHER_SERVERS_ENABLED && location.pathname.includes('/hub/servers')) return 'servers';
-    if (location.pathname.includes('/hub/groups')) return 'groups';
     if (location.pathname.includes('/hub/reading')) return 'reading';
     if (location.pathname.includes('/hub/books')) return 'books';
-    if (location.pathname.includes('/hub/social')) return 'social';
+    if (location.pathname.includes('/hub/requests')) return 'requests';
+    if (location.pathname.includes('/hub/blocked')) return 'blocked';
+    if (location.pathname.includes('/hub/social')) return 'friends';
     if (location.pathname.includes('/hub/history')) return 'history';
     return 'chats';
   }, [location.pathname]);
 
+  const chatActivityMode = location.pathname.includes('/hub/groups') ? 'groups' : 'direct';
+  const [workspaceNavOpen, setWorkspaceNavOpen] = useState(true);
   const [discoverySearch, setDiscoverySearch] = useState('');
   const [discoverySeed] = useState(() => Math.random());
   const discoveryUsers = useMemo(() => {
@@ -1176,28 +1180,48 @@ const AuthenticatedHubPage: React.FC<{
 
   return (
     <div className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto flex overflow-hidden bg-white dark:bg-[#16161A] md:border-x border-[#DDDDE3] dark:border-[#2C2C35]">
-      <aside className={`${activeHubSection === 'chats' && mobileChatView === 'chat' ? 'hidden md:block' : ''} w-[128px] sm:w-[210px] lg:w-[238px] shrink-0 overflow-y-auto border-r border-[#DDDDE3] bg-[#FAFAFC] p-1.5 sm:p-3 dark:border-[#2C2C35] dark:bg-[#141419]`}>
-        <div className="px-1.5 pb-2 pt-1 text-[10px] font-bold uppercase tracking-wider text-[#A04B9C] sm:text-xs">Workspace</div>
-        <nav aria-label="For You navigation" className="space-y-1">
+      <aside className={`${activeHubSection === 'chats' ? 'hidden' : ''} ${workspaceNavOpen ? 'w-[128px] sm:w-[210px] lg:w-[238px] p-1.5 sm:p-3' : 'w-10 p-1'} shrink-0 overflow-hidden border-r border-[#DDDDE3] bg-[#FAFAFC] dark:border-[#2C2C35] dark:bg-[#141419] transition-[width,padding] duration-300 ease-in-out`}>
+        <div className={`mb-2 flex items-center ${workspaceNavOpen ? 'justify-between gap-1 px-1.5 pt-1' : 'justify-center pt-1'}`}>
+          {workspaceNavOpen && <span className="text-[10px] font-bold uppercase tracking-wider text-[#A04B9C] sm:text-xs">Workspace</span>}
+          <button type="button" onClick={() => setWorkspaceNavOpen((open) => !open)} aria-label={workspaceNavOpen ? 'Collapse workspace navigation' : 'Expand workspace navigation'} title={workspaceNavOpen ? 'Collapse workspace' : 'Expand workspace'} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6E6E77] hover:bg-black/5 dark:text-[#C4C4CE] dark:hover:bg-white/10">
+            {workspaceNavOpen ? <ArrowLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          </button>
+        </div>
+        {workspaceNavOpen && <nav aria-label="Workspace navigation" className="space-y-1 animate-in slide-in-from-left-2 fade-in duration-300">
           {[
             { id: 'for-you', label: 'For You', to: '/hub/for-you', icon: Sparkles, color: 'text-pink-500' },
-            { id: 'social', label: 'Social & Discovery', to: '/hub/social', icon: UsersRound, color: 'text-violet-500' },
-            { id: 'chats', label: 'Direct Chats', to: '/hub/chats', icon: MessageSquare, color: 'text-sky-500' },
-            { id: 'groups', label: 'Groups', to: '/hub/groups', icon: Users, color: 'text-teal-500' },
+            { id: 'friends', label: 'Friends', to: '/hub/social', icon: UsersRound, color: 'text-violet-500' },
+            { id: 'requests', label: 'Requests', to: '/hub/requests', icon: UserPlus, color: 'text-sky-500' },
+            { id: 'blocked', label: 'Blocked', to: '/hub/blocked', icon: Ban, color: 'text-rose-500' },
             { id: 'books', label: 'Your Books', to: '/hub/books', icon: Library, color: 'text-amber-500' },
             { id: 'history', label: 'History', to: '/hub/history', icon: Clock3, color: 'text-indigo-500' },
             ...(activeReadingSession ? [{ id: 'reading', label: 'Co-Reading', to: `/hub/reading?sessionId=${activeReadingSession.id}`, icon: BookOpen, color: 'text-emerald-500' }] : []),
           ].map(({ id, label, to, icon: Icon, color }) => <Link key={id} to={to} className={`flex items-center gap-1.5 rounded-xl px-1.5 py-2.5 text-[11px] font-semibold leading-tight sm:gap-3 sm:px-3 sm:text-sm ${activeHubSection === id ? 'bg-[#FCE5EE] text-[#9C265D] dark:bg-[#59243E] dark:text-pink-100' : 'text-[#555560] hover:bg-black/5 dark:text-[#C4C4CE] dark:hover:bg-white/5'}`}>
             <Icon className={`h-4 w-4 shrink-0 sm:h-5 sm:w-5 ${color}`} /><span>{label}</span>
           </Link>)}
-        </nav>
+        </nav>}
       </aside>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      {activeHubSection === 'chats' && (
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[#DDDDE3] bg-white px-3 dark:border-[#2C2C35] dark:bg-[#16161A] sm:px-5">
+          <button type="button" onClick={() => navigate('/hub/for-you')} aria-label="Back to For You" title="Back to For You" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5E5EB] text-[#555560] transition hover:bg-[#F4F4F6] dark:border-[#363640] dark:text-[#C4C4CE] dark:hover:bg-white/10">
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <h1 className="hidden text-sm font-bold text-[#202020] dark:text-white sm:block">Chats</h1>
+          <div role="tablist" aria-label="Chat type" className="ml-auto flex rounded-xl bg-[#F1F1F4] p-1 dark:bg-[#202028]">
+            <button type="button" role="tab" aria-selected={chatActivityMode === 'direct'} onClick={() => navigate('/hub/chats')} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${chatActivityMode === 'direct' ? 'bg-white text-[#202020] shadow-sm dark:bg-[#34343E] dark:text-white' : 'text-[#777782] hover:text-[#202020] dark:text-[#A5A5B2] dark:hover:text-white'}`}>Direct Chats</button>
+            <button type="button" role="tab" aria-selected={chatActivityMode === 'groups'} onClick={() => navigate('/hub/groups')} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${chatActivityMode === 'groups' ? 'bg-white text-[#202020] shadow-sm dark:bg-[#34343E] dark:text-white' : 'text-[#777782] hover:text-[#202020] dark:text-[#A5A5B2] dark:hover:text-white'}`}>Groups</button>
+          </div>
+          {chatActivityMode === 'direct' && <button type="button" onClick={() => setShowNewChatModal(true)} aria-label="New chat" title="New chat" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E43136] text-white transition hover:bg-[#C8282D] sm:w-auto sm:gap-1.5 sm:px-3">
+            <Plus className="h-4 w-4" /><span className="hidden text-xs font-semibold sm:inline">New chat</span>
+          </button>}
+        </header>
+      )}
       {/* =====================================================================
           A. COMPACT FIXED HUB NAVIGATION BAR (h-12, shrink-0)
       ===================================================================== */}
       <div
-        className={`h-12 shrink-0 px-3 sm:px-5 border-b border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#16161A] items-center justify-between gap-2 ${['for-you', 'social', 'books', 'history'].includes(activeHubSection) ? 'hidden' : ''} ${
+        className={`h-12 shrink-0 px-3 sm:px-5 border-b border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#16161A] items-center justify-between gap-2 ${['for-you', 'friends', 'requests', 'blocked', 'books', 'history', 'chats'].includes(activeHubSection) ? 'hidden' : ''} ${
           activeHubSection === 'chats' && mobileChatView === 'chat' ? 'hidden md:flex' : 'flex'
         }`}
       >
@@ -1287,26 +1311,6 @@ const AuthenticatedHubPage: React.FC<{
           })}
         </div>
 
-        {activeHubSection === 'chats' && (
-          <button
-            type="button"
-            onClick={() => setShowNewChatModal(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E43136] hover:bg-[#C8282D] text-white text-xs font-semibold shrink-0 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">New Chat</span>
-          </button>
-        )}
-        {activeHubSection === 'groups' && (
-          <button
-            type="button"
-            onClick={() => setShowCreateGroupModal(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E43136] hover:bg-[#C8282D] text-white text-xs font-semibold shrink-0 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">New Group</span>
-          </button>
-        )}
         {activeHubSection === 'books' && (
           <Link
             to="/create"
@@ -1347,7 +1351,7 @@ const AuthenticatedHubPage: React.FC<{
           </div> : <p className="text-sm text-[#777782]">No readers found.</p>}
         </div>
       </section>}
-      {activeHubSection === 'chats' && (
+      {activeHubSection === 'chats' && chatActivityMode === 'direct' && (
         <div className="flex-1 min-h-0 flex overflow-hidden">
           {/* LEFT PANEL: Responsive conversation list (Compact tablet, full-screen mobile, fixed desktop) */}
           <div
@@ -1991,9 +1995,10 @@ const AuthenticatedHubPage: React.FC<{
       {/* =====================================================================
           3. SOCIAL & DISCOVERY (Dedicated Friend Management & Recommendations)
       ===================================================================== */}
-      {activeHubSection === 'social' && (
+      {['friends', 'requests', 'blocked'].includes(activeHubSection) && (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <SocialHubTab
+            section={activeHubSection === 'requests' ? 'requests' : activeHubSection === 'blocked' ? 'blocked' : 'friends'}
             currentUserId={currentUser.uid}
             currentUser={currentUser}
             allUsers={users}
@@ -2043,7 +2048,7 @@ const AuthenticatedHubPage: React.FC<{
       {/* =====================================================================
           4. GROUPS (Two-panel layout: Groups List + GroupChatView)
       ===================================================================== */}
-      {activeHubSection === 'groups' && (
+      {activeHubSection === 'chats' && chatActivityMode === 'groups' && (
         <div className="flex-1 min-h-0 flex overflow-hidden">
           {/* LEFT PANEL: Group list + Invitations */}
           <div

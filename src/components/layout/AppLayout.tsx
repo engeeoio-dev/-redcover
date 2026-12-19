@@ -178,6 +178,8 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const isChatOpenOnMobile =
     location.pathname.startsWith('/hub') &&
     (location.search.includes('chatId=') || location.search.includes('sessionId='));
+  const isChatActivity =
+    location.pathname.startsWith('/hub/chats') || location.pathname.startsWith('/hub/groups');
   const isAuthPage = location.pathname === '/auth';
   const isRedBallRoute = location.pathname.startsWith('/rooms');
 
@@ -256,7 +258,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   return (
     <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-[#FAFAFB] dark:bg-black text-[#202020] dark:text-[#F5F5F7] transition-colors duration-150">
       {/* Fixed Global Top Navigation (h-14) - hidden on mobile when viewing an active chat thread */}
-      <header className={`${isChatOpenOnMobile ? 'hidden md:block' : 'block'} h-14 shrink-0 z-40 bg-white/75 dark:bg-[#0A0A0D]/75 border-b border-[#DDDDE3]/70 dark:border-[#22222A]/70 backdrop-blur-xl transition-colors duration-150`}>
+      <header className={`${isChatActivity ? 'hidden' : isChatOpenOnMobile ? 'hidden md:block' : 'block'} h-14 shrink-0 z-40 bg-white/75 dark:bg-[#0A0A0D]/75 border-b border-[#DDDDE3]/70 dark:border-[#22222A]/70 backdrop-blur-xl transition-colors duration-150`}>
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-full flex items-center justify-between gap-4">
           {/* Brand Logo */}
           <Link
@@ -564,64 +566,85 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       <nav
         aria-label="Mobile bottom navigation"
         className={`${
-          isChatOpenOnMobile || isAuthPage ? 'hidden' : 'md:hidden'
-        } h-13 shrink-0 z-40 border-t border-white/30 bg-white/65 px-2 shadow-[0_-8px_30px_rgba(20,20,35,0.10)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#0A0A0D]/65 dark:shadow-[0_-8px_30px_rgba(0,0,0,0.3)] flex items-center justify-around`}
+          isChatActivity || isChatOpenOnMobile || isAuthPage ? 'hidden' : 'md:hidden'
+        } h-13 shrink-0 z-40 border-t border-white/30 bg-white/65 px-1 shadow-[0_-8px_30px_rgba(20,20,35,0.10)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#0A0A0D]/65 dark:shadow-[0_-8px_30px_rgba(0,0,0,0.3)] flex items-center justify-around`}
       >
         <NavLink
           to="/"
           end
+          aria-label="Home"
+          title="Home"
           className={({ isActive }) =>
-            `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-medium transition-colors ${
+            `flex h-11 min-w-0 flex-1 max-w-[64px] flex-col items-center justify-center rounded-xl transition-colors ${
               isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
-          <Home className="h-5 w-5 text-rose-500" />
-          <span>Home</span>
+          <Home className="h-6 w-6" />
         </NavLink>
         <NavLink
           to="/explore"
+          aria-label="Explore"
+          title="Explore"
           className={({ isActive }) =>
-            `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-medium transition-colors ${
+            `flex h-11 min-w-0 flex-1 max-w-[64px] flex-col items-center justify-center rounded-xl transition-colors ${
               isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
-          <Compass className="h-5 w-5 text-sky-500" />
-          <span>Explore</span>
+          <Compass className="h-6 w-6" />
         </NavLink>
         <NavLink
           to="/create"
+          aria-label="Create"
+          title="Create"
           className={({ isActive }) =>
-            `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-semibold transition-colors ${
+            `flex h-11 min-w-0 flex-1 max-w-[64px] flex-col items-center justify-center rounded-xl transition-colors ${
               isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
-          <PlusCircle className="h-5 w-5 text-violet-500" />
-          <span>Create</span>
+          <PlusCircle className="h-6 w-6" />
+        </NavLink>
+        <NavLink
+          to="/hub/chats"
+          aria-label="Chats"
+          title="Chats"
+          className={({ isActive }) =>
+            `flex h-11 min-w-0 flex-1 max-w-[64px] flex-col items-center justify-center rounded-xl transition-colors ${
+              isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
+            }`
+          }
+        >
+          <MessageCircle className="h-6 w-6" />
         </NavLink>
         <NavLink
           to="/hub/for-you"
+          aria-label="For You"
+          title="For You"
           className={({ isActive }) =>
-            `flex min-w-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1.5 py-1 text-[9px] font-medium transition-colors ${
+            `flex h-11 min-w-0 flex-1 max-w-[64px] flex-col items-center justify-center rounded-xl transition-colors ${
               isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
-          <Sparkles className="h-5 w-5 text-pink-500" />
-          <span>For You</span>
+          <Sparkles className="h-6 w-6" />
         </NavLink>
         <NavLink
           to={currentUser ? `/profile/${currentUser.uid}` : '/auth'}
+          aria-label="Profile"
+          title="Profile"
           className={({ isActive }) =>
-            `flex min-w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-medium transition-colors ${
+            `flex h-11 min-w-0 flex-1 max-w-[64px] flex-col items-center justify-center rounded-xl transition-colors ${
               isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
-          <User className="h-5 w-5 text-amber-500" />
-          <span>Profile</span>
+          {currentUser ? (
+            <UserAvatar photoURL={currentUser.photoURL} name={currentUser.displayName} size="sm" />
+          ) : (
+            <User className="h-6 w-6" />
+          )}
         </NavLink>
       </nav>
 

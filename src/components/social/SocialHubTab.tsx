@@ -21,6 +21,7 @@ import { generateFriendSuggestions, computeMutualFriends } from '../../services/
 import { isSystemAccount } from '../../models/types';
 
 interface SocialHubTabProps {
+  section?: 'friends' | 'requests' | 'blocked';
   currentUserId: string;
   currentUser: UserProfile;
   allUsers: UserProfile[];
@@ -38,6 +39,7 @@ interface SocialHubTabProps {
 }
 
 export const SocialHubTab: React.FC<SocialHubTabProps> = ({
+  section,
   currentUserId,
   currentUser,
   allUsers,
@@ -54,6 +56,7 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
   onStartChat,
 }) => {
   const [subTab, setSubTab] = useState<'friends' | 'requests' | 'suggestions' | 'search' | 'blocked'>('friends');
+  const activeSubTab = section || subTab;
   const [searchQuery, setSearchQuery] = useState('');
   const [unblockingId, setUnblockingId] = useState<string | null>(null);
   const [busyFriendshipId, setBusyFriendshipId] = useState<string | null>(null);
@@ -146,14 +149,14 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
           <div>
             <h2 className="text-lg font-bold text-[#202020] dark:text-[#F4F4F6] flex items-center gap-2">
               <Users className="w-5 h-5 text-[#E43136]" />
-              <span>Social Discovery & Friends</span>
+              <span>{section ? section.charAt(0).toUpperCase() + section.slice(1) : 'Social Discovery & Friends'}</span>
             </h2>
-            <p className="text-xs text-[#6E6E77] dark:text-[#9E9EA8]">
+            {!section && <p className="text-xs text-[#6E6E77] dark:text-[#9E9EA8]">
               Connect with fellow readers, explore mutual friendships, and read together.
-            </p>
+            </p>}
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto">
+          {!section && <div className="flex items-center gap-1.5 overflow-x-auto">
             {[
               { id: 'friends', label: `Friends (${acceptedFriends.length})` },
               {
@@ -179,14 +182,14 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
                 {tab.label}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       </div>
 
       {/* Main Content Area */}
       <div className="max-w-4xl mx-auto w-full p-4 sm:p-6 flex-1">
         {/* TAB 1: FRIENDS LIST */}
-        {subTab === 'friends' && (
+        {activeSubTab === 'friends' && (
           <div>
             {acceptedFriends.length === 0 ? (
               <div className="text-center py-16 bg-white dark:bg-[#121217] rounded-2xl border border-[#E5E5EB] dark:border-[#22222A] p-6">
@@ -197,12 +200,12 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
                 <p className="text-xs text-[#6E6E77] dark:text-[#9E9EA8] max-w-sm mx-auto mb-4">
                   Check out friend suggestions or search for readers to share books and start private discussions!
                 </p>
-                <button
+                {!section && <button
                   onClick={() => setSubTab('suggestions')}
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#E43136] hover:bg-[#D92D32] transition-colors cursor-pointer"
                 >
                   Explore Friend Suggestions
-                </button>
+                </button>}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -263,7 +266,7 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
         )}
 
         {/* TAB 2: REQUESTS (INCOMING & OUTGOING) */}
-        {subTab === 'requests' && (
+        {activeSubTab === 'requests' && (
           <div className="space-y-6">
             {/* Incoming Requests */}
             <div>
@@ -328,7 +331,7 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
             </div>
 
             {/* Outgoing Requests */}
-            {pendingGroupInvitations.length > 0 && (
+            {!section && pendingGroupInvitations.length > 0 && (
               <div className="mb-6">
                 <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#6E6E77] dark:text-[#9E9EA8]">
                   Group invitations ({pendingGroupInvitations.length})
@@ -403,7 +406,7 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
           </div>
         )}
 
-        {subTab === 'blocked' && (
+        {activeSubTab === 'blocked' && (
           <div className="space-y-3">
             <h3 className="text-sm font-semibold text-[#202020] dark:text-white">Blocked accounts</h3>
             {blockedConnections.length === 0 ? (
@@ -441,7 +444,7 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
         )}
 
         {/* TAB 3: SUGGESTED USERS & MUTUAL FRIENDS */}
-        {subTab === 'suggestions' && (
+        {activeSubTab === 'suggestions' && (
           <div>
             <div className="mb-4">
               <h3 className="text-xs font-bold text-[#6E6E77] dark:text-[#9E9EA8] uppercase tracking-wider">
@@ -491,7 +494,7 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
         )}
 
         {/* TAB 4: SEARCH USERS */}
-        {subTab === 'search' && (
+        {activeSubTab === 'search' && (
           <div className="space-y-4">
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9E9EA8]" />
