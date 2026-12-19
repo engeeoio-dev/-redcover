@@ -36,6 +36,10 @@ import {
   Loader2,
   Copy,
   Edit3,
+  Sparkles,
+  UsersRound,
+  Library,
+  Clock3,
 } from 'lucide-react';
 import {
   collection,
@@ -362,6 +366,7 @@ const AuthenticatedHubPage: React.FC<{
   }, [activeReadingSession?.bookId]);
 
   const activeHubSection = useMemo(() => {
+    if (location.pathname.includes('/hub/for-you')) return 'for-you';
     if (TOGETHER_SERVERS_ENABLED && location.pathname.includes('/hub/servers')) return 'servers';
     if (location.pathname.includes('/hub/groups')) return 'groups';
     if (location.pathname.includes('/hub/reading')) return 'reading';
@@ -370,6 +375,15 @@ const AuthenticatedHubPage: React.FC<{
     if (location.pathname.includes('/hub/history')) return 'history';
     return 'chats';
   }, [location.pathname]);
+
+  const [discoverySearch, setDiscoverySearch] = useState('');
+  const [discoverySeed] = useState(() => Math.random());
+  const discoveryUsers = useMemo(() => {
+    const q = discoverySearch.trim().replace(/^@/, '').toLowerCase();
+    return users.filter((user) => user.uid !== currentUser.uid && (!q || `${user.username} ${user.displayName}`.toLowerCase().includes(q)))
+      .map((user) => ({ user, rank: Math.sin([...user.uid].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1000003, 7) + discoverySeed * 10000) }))
+      .sort((a, b) => a.rank - b.rank).slice(0, 30).map(({ user }) => user);
+  }, [users, currentUser.uid, discoverySearch, discoverySeed]);
 
   // Sub-navigation states
   const [booksSubTab, setBooksSubTab] = useState<
@@ -1161,16 +1175,33 @@ const AuthenticatedHubPage: React.FC<{
   );
 
   return (
-    <div className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto flex flex-col overflow-hidden bg-white dark:bg-[#16161A] md:border-x border-[#DDDDE3] dark:border-[#2C2C35]">
+    <div className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto flex overflow-hidden bg-white dark:bg-[#16161A] md:border-x border-[#DDDDE3] dark:border-[#2C2C35]">
+      <aside className={`${activeHubSection === 'chats' && mobileChatView === 'chat' ? 'hidden md:block' : ''} w-[112px] sm:w-[210px] lg:w-[238px] shrink-0 overflow-y-auto border-r border-[#DDDDE3] bg-[#FAFAFC] p-1.5 sm:p-3 dark:border-[#2C2C35] dark:bg-[#141419]`}>
+        <div className="px-1.5 pb-2 pt-1 text-[10px] font-bold uppercase tracking-wider text-[#A04B9C] sm:text-xs">Workspace</div>
+        <nav aria-label="For You navigation" className="space-y-1">
+          {[
+            { id: 'for-you', label: 'For You', to: '/hub/for-you', icon: Sparkles, color: 'text-pink-500' },
+            { id: 'social', label: 'Social & Discovery', to: '/hub/social', icon: UsersRound, color: 'text-violet-500' },
+            { id: 'chats', label: 'Direct Chats', to: '/hub/chats', icon: MessageSquare, color: 'text-sky-500' },
+            { id: 'groups', label: 'Groups', to: '/hub/groups', icon: Users, color: 'text-teal-500' },
+            { id: 'books', label: 'Your Books', to: '/hub/books', icon: Library, color: 'text-amber-500' },
+            { id: 'history', label: 'History', to: '/hub/history', icon: Clock3, color: 'text-indigo-500' },
+            ...(activeReadingSession ? [{ id: 'reading', label: 'Co-Reading', to: `/hub/reading?sessionId=${activeReadingSession.id}`, icon: BookOpen, color: 'text-emerald-500' }] : []),
+          ].map(({ id, label, to, icon: Icon, color }) => <Link key={id} to={to} className={`flex items-center gap-1.5 rounded-xl px-1.5 py-2.5 text-[11px] font-semibold leading-tight sm:gap-3 sm:px-3 sm:text-sm ${activeHubSection === id ? 'bg-[#FCE5EE] text-[#9C265D] dark:bg-[#59243E] dark:text-pink-100' : 'text-[#555560] hover:bg-black/5 dark:text-[#C4C4CE] dark:hover:bg-white/5'}`}>
+            <Icon className={`h-4 w-4 shrink-0 sm:h-5 sm:w-5 ${color}`} /><span>{label}</span>
+          </Link>)}
+        </nav>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       {/* =====================================================================
           A. COMPACT FIXED HUB NAVIGATION BAR (h-12, shrink-0)
       ===================================================================== */}
       <div
-        className={`h-12 shrink-0 px-3 sm:px-5 border-b border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#16161A] items-center justify-between gap-2 ${
+        className={`h-12 shrink-0 px-3 sm:px-5 border-b border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#16161A] items-center justify-between gap-2 ${['for-you', 'social', 'books', 'history'].includes(activeHubSection) ? 'hidden' : ''} ${
           activeHubSection === 'chats' && mobileChatView === 'chat' ? 'hidden md:flex' : 'flex'
         }`}
       >
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+        <div className="hidden items-center gap-1 overflow-x-auto no-scrollbar">
           {[
             {
               id: 'chats',
@@ -1296,6 +1327,26 @@ const AuthenticatedHubPage: React.FC<{
       )}
 
       {/* 1. DIRECT CHATS (Two-Panel Instagram Web DM Layout) */}
+      {activeHubSection === 'for-you' && <section className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6">
+        <div className="mx-auto max-w-4xl">
+          <div className="mb-5 rounded-3xl bg-gradient-to-br from-violet-100 via-pink-50 to-sky-100 p-4 sm:p-7 dark:from-[#30213D] dark:via-[#232039] dark:to-[#183247]">
+            <Sparkles className="mb-2 h-6 w-6 text-violet-500" />
+            <h1 className="text-2xl font-bold sm:text-3xl">For You</h1>
+            <p className="mt-1 text-sm text-[#626273] dark:text-[#C4C4D4]">Discover readers and explore your community.</p>
+          </div>
+          <label className="relative mb-4 block">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#858590]" />
+            <input type="search" value={discoverySearch} onChange={(event) => setDiscoverySearch(event.target.value)} placeholder="Search usernames" className="h-11 w-full rounded-2xl border border-[#DDDDE5] bg-[#FAFAFC] pl-10 pr-3 text-sm outline-none focus:border-violet-400 dark:border-[#363641] dark:bg-[#202028]" />
+          </label>
+          <h2 className="mb-3 text-sm font-bold sm:text-lg">Readers to discover</h2>
+          {discoveryUsers.length ? <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {discoveryUsers.map((user) => <Link key={user.uid} to={`/profile/${user.uid}`} className="flex min-w-0 items-center gap-2 rounded-2xl border border-[#E2E2EB] p-2.5 hover:bg-violet-50 dark:border-[#343440] dark:hover:bg-[#252535]">
+              <UserAvatar user={user} size="md" showPresence />
+              <span className="min-w-0"><span className="block truncate text-sm font-semibold">{user.displayName}</span><span className="block truncate text-xs text-[#777782] dark:text-[#A5A5B2]">@{user.username}</span></span>
+            </Link>)}
+          </div> : <p className="text-sm text-[#777782]">No readers found.</p>}
+        </div>
+      </section>}
       {activeHubSection === 'chats' && (
         <div className="flex-1 min-h-0 flex overflow-hidden">
           {/* LEFT PANEL: Responsive conversation list (Compact tablet, full-screen mobile, fixed desktop) */}
@@ -1494,6 +1545,11 @@ const AuthenticatedHubPage: React.FC<{
                             </div>
                           </div>
 
+                          {unread > 0 && (
+                            <p className="mt-0.5 text-[11px] font-bold text-[#E43136] dark:text-[#FF6268]" aria-label={`${unread} unseen messages`}>
+                              New message{unread === 1 ? '' : 's'} · {unread} unseen
+                            </p>
+                          )}
                           <div className="flex items-center justify-between gap-2 mt-0.5">
                             <p
                               className={`text-xs truncate ${
@@ -2719,6 +2775,7 @@ const AuthenticatedHubPage: React.FC<{
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

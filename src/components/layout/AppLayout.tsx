@@ -276,7 +276,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             {[
               { to: '/', label: 'Home', end: true },
               { to: '/explore', label: 'Explore', end: false },
-              { to: '/rooms', label: 'Red Bowl', end: false },
+              { to: '/hub/for-you', label: 'For You', end: false },
               { to: '/create', label: 'Create', end: false },
             ].map((item) => (
               <NavLink
@@ -308,7 +308,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               <Search className="w-4 h-4" />
             </button>
 
-            <button type="button" onClick={() => navigate('/hub')} aria-label="Messages" title="Messages" className="relative rounded-lg p-2 text-[#6E6E77] transition-colors hover:bg-[#F1F1F4] hover:text-[#202020] dark:text-[#9E9EA8] dark:hover:bg-[#121217] dark:hover:text-white">
+            <button type="button" onClick={() => navigate('/hub/chats')} aria-label="Messages" title="Messages" className="relative rounded-lg p-2 text-[#6E6E77] transition-colors hover:bg-[#F1F1F4] hover:text-[#202020] dark:text-[#9E9EA8] dark:hover:bg-[#121217] dark:hover:text-white">
               <MessageCircle className="h-4 w-4" />
               {totalUnreadDirectMessages > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-[#E43136] px-1 text-center text-[9px] font-bold leading-4 text-white">{totalUnreadDirectMessages > 9 ? '9+' : totalUnreadDirectMessages}</span>}
             </button>
@@ -602,15 +602,15 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           <span>Create</span>
         </NavLink>
         <NavLink
-          to="/rooms"
+          to="/hub/for-you"
           className={({ isActive }) =>
             `flex min-w-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1.5 py-1 text-[9px] font-medium transition-colors ${
               isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
-          <Users className="w-4 h-4" />
-          <span>Red Bowl</span>
+          <Users className="w-6 h-6" />
+          <span>For You</span>
         </NavLink>
         <NavLink
           to={currentUser ? `/profile/${currentUser.uid}` : '/auth'}
