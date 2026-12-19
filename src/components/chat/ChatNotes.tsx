@@ -4,6 +4,9 @@ import { ChatNote, ChatNoteReply, Friendship, Follow, UserProfile } from '../../
 import { UserAvatar } from '../common/UIPrimitives';
 import { useRedcover } from '../../contexts/RedcoverContext';
 import {
+  countChatNoteWords,
+  MAX_CHAT_NOTE_LENGTH,
+  MAX_CHAT_NOTE_WORDS,
   saveChatNote,
   sendChatNoteReply,
   subscribeOwnChatNoteReplies,
@@ -17,8 +20,11 @@ interface ChatNotesProps {
   friendships: Friendship[];
 }
 
-const NOTE_MAX_LENGTH = 60;
 const REPLY_MAX_LENGTH = 280;
+
+function isPermissionDenied(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'permission-denied';
+}
 
 function formatReplyTime(value: string): string {
   const date = new Date(value);
@@ -38,7 +44,7 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
   const [ownReplies, setOwnReplies] = useState<ChatNoteReply[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [replyLoadError, setReplyLoadError] = useState(false);
   const [composerMode, setComposerMode] = useState<'note' | 'reply' | null>(null);
   const [replyTarget, setReplyTarget] = useState<ChatNote | null>(null);
@@ -76,7 +82,7 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
 
   useEffect(() => {
     setLoading(true);
-    setLoadError(false);
+    setLoadError('');
     return subscribeVisibleChatNotes(
       currentUser.uid,
       (nextNotes) => {
@@ -85,7 +91,11 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
       },
       (error) => {
         console.error('Could not load chat notes:', error);
-        setLoadError(true);
+        setLoadError(
+          isPermissionDenied(error)
+            ? 'Notes access is blocked by Firestore rules. Deploy the updated rules to enable notes.'
+            : 'Could not load notes. Check your connection and try again.'
+        );
         setLoading(false);
       }
     );
@@ -139,6 +149,7 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
   const submitDraft = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!draft.trim()) return;
+    if (composerMode === 'note' && countChatNoteWords(draft) > MAX_CHAT_NOTE_WORDS) return;
     setSubmitting(true);
     setSubmitError('');
     try {
@@ -153,7 +164,11 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
       setReplyTarget(null);
       setDraft('');
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Could not save your note.');
+      setSubmitError(
+        isPermissionDenied(error)
+          ? 'Firestore rules must be deployed before notes can be shared.'
+          : error instanceof Error ? error.message : 'Could not save your note.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -163,29 +178,29 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
     const profile = userById.get(note.authorId);
     const name = profile?.displayName || note.authorName;
     return (
-      <div key={note.id} className="w-[84px] shrink-0 text-center">
+      <div key={note.id} className="w-[104px] shrink-0 text-center">
         <button
           type="button"
           onClick={() => openReplyComposer(note)}
           aria-label={`Reply to ${name}'s note`}
-          className="flex w-full flex-col items-center gap-1.5 rounded-xl p-1 transition hover:bg-[#F7F7FA] dark:hover:bg-white/5"
+          className="flex w-full flex-col items-center gap-1.5 rounded-2xl p-1 transition hover:bg-[#F7F7FA] dark:hover:bg-white/5"
         >
-          <span className="relative flex h-[52px] w-full items-end justify-center">
-            <span className="absolute inset-x-0 top-0 line-clamp-2 min-h-9 rounded-xl border border-[#E5E5EB] bg-white px-1.5 py-1 text-[10px] leading-tight text-[#3D3D47] shadow-sm dark:border-[#3B3B46] dark:bg-[#24242D] dark:text-[#E5E5EA]">
+          <span className="relative flex h-[116px] w-full items-end justify-center">
+            <span className="absolute inset-x-0 top-0 line-clamp-4 min-h-[58px] rounded-2xl border border-[#E5E5EB] bg-white px-2 py-2 text-[11px] leading-snug text-[#3D3D47] shadow-sm dark:border-[#3B3B46] dark:bg-[#24242D] dark:text-[#E5E5EA]">
               {note.text}
             </span>
-            <span className="relative z-10 rounded-full bg-white p-0.5 ring-1 ring-[#E5E5EB] dark:bg-[#16161A] dark:ring-[#3B3B46]">
+            <span className="relative z-10 rounded-full bg-white p-1 ring-1 ring-[#E5E5EB] dark:bg-[#16161A] dark:ring-[#3B3B46]">
               <UserAvatar
                 user={{
                   uid: note.authorId,
                   displayName: profile?.displayName || note.authorName,
                   photoURL: profile?.photoURL || note.authorAvatar,
                 }}
-                size="sm"
+                size="lg"
               />
             </span>
           </span>
-          <span className="max-w-full truncate text-[10px] font-medium text-[#646470] dark:text-[#B7B7C2]">
+          <span className="max-w-full truncate text-[11px] font-semibold text-[#646470] dark:text-[#B7B7C2]">
             {name}
           </span>
         </button>
@@ -194,29 +209,29 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
   };
 
   return (
-    <section aria-label="Notes" className="shrink-0 border-b border-[#E9E9EF] bg-white px-3 py-2.5 dark:border-[#2C2C35] dark:bg-[#16161A]">
-      <div className="mb-1.5 flex items-center justify-between">
-        <h2 className="text-xs font-bold text-[#292932] dark:text-[#F4F4F6]">Notes</h2>
-        <span className="text-[10px] text-[#858590]">Visible for 24 hours</span>
+    <section aria-label="Notes" className="shrink-0 border-b border-[#E9E9EF] bg-white px-3 py-3 dark:border-[#2C2C35] dark:bg-[#16161A]">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-sm font-bold text-[#292932] dark:text-[#F4F4F6]">Notes</h2>
+        <span className="text-[10px] text-[#858590]">Friends & followings · 24h</span>
       </div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        <div className="w-[84px] shrink-0 text-center">
+      <div className="flex items-start gap-2 overflow-x-auto pb-1">
+        <div className="w-[104px] shrink-0 text-center">
           <button
             type="button"
             onClick={() => openNoteComposer(ownNote)}
             aria-label={ownNote ? 'Edit your note' : 'Add a note'}
-            className="flex w-full flex-col items-center gap-1.5 rounded-xl p-1 transition hover:bg-[#F7F7FA] dark:hover:bg-white/5"
+            className="flex w-full flex-col items-center gap-1.5 rounded-2xl p-1 transition hover:bg-[#F7F7FA] dark:hover:bg-white/5"
           >
-            <span className="relative flex h-[52px] w-full items-end justify-center">
-              <span className="absolute inset-x-0 top-0 line-clamp-2 min-h-9 rounded-xl border border-dashed border-[#C7C7D2] bg-[#FAFAFC] px-1.5 py-1 text-[10px] leading-tight text-[#777782] dark:border-[#484854] dark:bg-[#202028] dark:text-[#B7B7C2]">
+            <span className="relative flex h-[116px] w-full items-end justify-center">
+              <span className={`absolute inset-x-0 top-0 line-clamp-4 min-h-[58px] rounded-2xl border border-dashed border-[#C7C7D2] bg-[#FAFAFC] px-2 py-2 text-[11px] leading-snug text-[#777782] shadow-sm dark:border-[#484854] dark:bg-[#202028] dark:text-[#B7B7C2] ${ownNote ? '' : 'chat-note-float'}`}>
                 {ownNote?.text || 'Share a thought…'}
               </span>
-              <span className="relative z-10">
-                <UserAvatar user={currentUser} size="sm" />
-                {!ownNote && <span className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#E43136] text-white ring-2 ring-white dark:ring-[#16161A]"><Plus className="h-3 w-3" /></span>}
+              <span className="relative z-10 rounded-full bg-white p-1 ring-1 ring-[#E5E5EB] dark:bg-[#16161A] dark:ring-[#3B3B46]">
+                <UserAvatar user={currentUser} size="lg" />
+                {!ownNote && <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#E43136] text-white ring-2 ring-white dark:ring-[#16161A]"><Plus className="h-3.5 w-3.5" /></span>}
               </span>
             </span>
-            <span className="max-w-full truncate text-[10px] font-medium text-[#646470] dark:text-[#B7B7C2]">Your note</span>
+            <span className="max-w-full truncate text-[11px] font-semibold text-[#646470] dark:text-[#B7B7C2]">Your note</span>
           </button>
           {ownNote && (
             <button
@@ -231,7 +246,7 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
         </div>
         {friendNotes.map((note) => renderNote(note))}
         {loading && <p className="self-center text-[11px] text-[#858590]">Loading notes…</p>}
-        {loadError && <p role="status" className="self-center text-[11px] text-[#C8282D]">Could not load notes.</p>}
+        {loadError && <p role="status" className="max-w-[170px] self-center text-[11px] leading-snug text-[#C8282D]">{loadError}</p>}
         {!loading && !loadError && friendNotes.length === 0 && !ownNote && (
           <p className="self-center text-[11px] text-[#858590]">Notes from friends and followings appear here.</p>
         )}
@@ -241,13 +256,13 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
         <div className="fixed inset-0 z-[120] grid place-items-center bg-black/45 p-4 backdrop-blur-sm" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !submitting) setComposerMode(null);
         }}>
-          <form onSubmit={submitDraft} role="dialog" aria-modal="true" aria-labelledby="chat-note-dialog-title" className="w-full max-w-sm rounded-2xl border border-[#E5E5EB] bg-white p-4 shadow-2xl dark:border-[#363640] dark:bg-[#1B1B22]">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 id="chat-note-dialog-title" className="text-sm font-bold text-[#202020] dark:text-white">
+          <form onSubmit={submitDraft} role="dialog" aria-modal="true" aria-labelledby="chat-note-dialog-title" className="w-full max-w-md rounded-3xl border border-[#E5E5EB] bg-white p-5 shadow-2xl dark:border-[#363640] dark:bg-[#1B1B22] sm:p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 id="chat-note-dialog-title" className="text-lg font-bold text-[#202020] dark:text-white">
                 {composerMode === 'note' ? ownNote ? 'Update your note' : 'Add a note' : `Reply to ${replyTarget?.authorName}'s note`}
               </h3>
               <button type="button" onClick={() => setComposerMode(null)} aria-label="Close" disabled={submitting} className="rounded-lg p-1.5 text-[#777782] hover:bg-[#F1F1F4] dark:hover:bg-white/10">
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
             {composerMode === 'reply' && replyTarget && (
@@ -257,18 +272,21 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
               autoFocus
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              maxLength={composerMode === 'note' ? NOTE_MAX_LENGTH : REPLY_MAX_LENGTH}
-              rows={composerMode === 'note' ? 3 : 4}
-              placeholder={composerMode === 'note' ? 'What’s on your mind?' : 'Write a reply…'}
-              className="w-full resize-none rounded-xl border border-[#DDDDE5] bg-[#FAFAFC] p-3 text-sm text-[#202020] outline-none focus:border-[#E43136] dark:border-[#3A3A45] dark:bg-[#141419] dark:text-white"
+              maxLength={composerMode === 'note' ? MAX_CHAT_NOTE_LENGTH : REPLY_MAX_LENGTH}
+              rows={composerMode === 'note' ? 5 : 4}
+              placeholder={composerMode === 'note' ? 'Share a thought with friends and followings…' : 'Write a reply…'}
+              className="min-h-36 w-full resize-none rounded-2xl border border-[#DDDDE5] bg-[#FAFAFC] p-4 text-base leading-relaxed text-[#202020] outline-none focus:border-[#E43136] dark:border-[#3A3A45] dark:bg-[#141419] dark:text-white"
             />
-            <div className="mt-1 flex items-center justify-between text-[10px] text-[#858590]">
-              <span>{composerMode === 'note' ? 'Shared with friends and followings · expires in 24h' : 'Only the note author can see your reply'}</span>
-              <span>{draft.length}/{composerMode === 'note' ? NOTE_MAX_LENGTH : REPLY_MAX_LENGTH}</span>
+            <div className="mt-2 flex items-center justify-between gap-3 text-xs text-[#858590]">
+              <span>{composerMode === 'note' ? 'Visible for 24 hours' : 'Only the note author can see your reply'}</span>
+              <span className={composerMode === 'note' && countChatNoteWords(draft) > MAX_CHAT_NOTE_WORDS ? 'font-semibold text-[#C8282D]' : ''}>
+                {composerMode === 'note' ? `${countChatNoteWords(draft)} / ${MAX_CHAT_NOTE_WORDS} words` : `${draft.length} / ${REPLY_MAX_LENGTH}`}
+              </span>
             </div>
+            {composerMode === 'note' && countChatNoteWords(draft) > MAX_CHAT_NOTE_WORDS && <p className="mt-2 text-xs text-[#C8282D]">A note can have up to 80 words.</p>}
             {submitError && <p role="alert" className="mt-2 text-xs text-[#C8282D]">{submitError}</p>}
-            <button type="submit" disabled={!draft.trim() || submitting} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#E43136] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#C8282D] disabled:cursor-not-allowed disabled:opacity-50">
-              <Send className="h-3.5 w-3.5" />
+            <button type="submit" disabled={!draft.trim() || submitting || (composerMode === 'note' && countChatNoteWords(draft) > MAX_CHAT_NOTE_WORDS)} className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#E43136] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#C8282D] disabled:cursor-not-allowed disabled:opacity-50">
+              <Send className="h-4 w-4" />
               {submitting ? 'Sending…' : composerMode === 'note' ? 'Share note' : 'Send reply'}
             </button>
           </form>

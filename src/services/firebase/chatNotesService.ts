@@ -13,8 +13,18 @@ import { ChatNote, ChatNoteReply, UserProfile } from '../../models/types';
 import { db } from './firebaseConfig';
 
 const NOTE_LIFETIME_MS = 24 * 60 * 60 * 1000;
-const MAX_NOTE_LENGTH = 60;
+export const MAX_CHAT_NOTE_WORDS = 80;
+export const MAX_CHAT_NOTE_LENGTH = 2000;
 const MAX_REPLY_LENGTH = 280;
+
+export function normalizeChatNoteText(text: string): string {
+  return text.trim().replace(/\s+/g, ' ');
+}
+
+export function countChatNoteWords(text: string): number {
+  const normalized = normalizeChatNoteText(text);
+  return normalized ? normalized.split(' ').length : 0;
+}
 
 function timestampToIso(value: unknown): string {
   if (value instanceof Timestamp) return value.toDate().toISOString();
@@ -92,9 +102,9 @@ export async function saveChatNote(
   audienceUids: string[],
   text: string
 ): Promise<void> {
-  const cleanText = text.trim();
-  if (!cleanText || cleanText.length > MAX_NOTE_LENGTH) {
-    throw new Error(`Notes must be between 1 and ${MAX_NOTE_LENGTH} characters.`);
+  const cleanText = normalizeChatNoteText(text);
+  if (!cleanText || cleanText.length > MAX_CHAT_NOTE_LENGTH || countChatNoteWords(cleanText) > MAX_CHAT_NOTE_WORDS) {
+    throw new Error(`Notes can be up to ${MAX_CHAT_NOTE_WORDS} words.`);
   }
 
   const uniqueAudience = Array.from(new Set([author.uid, ...audienceUids]));

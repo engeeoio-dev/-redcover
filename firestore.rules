@@ -1956,7 +1956,8 @@ service cloud.firestore {
           && data.authorId == noteId
           && data.authorName is string && data.authorName.size() <= 100
           && data.authorAvatar is string && data.authorAvatar.size() <= 5000
-          && data.text is string && data.text.size() >= 1 && data.text.size() <= 60
+          && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+          && data.text.matches('^[^ ]+( [^ ]+){0,79}$')
           && data.audienceUids is list && data.audienceUids.size() <= 1000
           && data.audienceUids.hasAny([noteId])
           && data.createdAt is timestamp

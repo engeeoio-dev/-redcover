@@ -17,6 +17,17 @@
 @media (prefers-reduced-motion: reduce) {
   .chat-bubble-held { animation: none; }
 }
+.chat-note-float {
+  animation: chat-note-float 3.2s ease-in-out infinite;
+  transform-origin: center;
+}
+@keyframes chat-note-float {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-5px) rotate(1deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-note-float { animation: none; }
+}
 
 .chat-message-meta {
   max-height: 0;
