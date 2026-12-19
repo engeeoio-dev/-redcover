@@ -607,18 +607,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           <PlusCircle className="h-6 w-6" />
         </NavLink>
         <NavLink
-          to="/hub/chats"
-          aria-label="Chats"
-          title="Chats"
-          className={({ isActive }) =>
-            `flex h-11 min-w-0 flex-1 max-w-[64px] flex-col items-center justify-center rounded-xl transition-colors ${
-              isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
-            }`
-          }
-        >
-          <MessageCircle className="h-6 w-6" />
-        </NavLink>
-        <NavLink
           to="/hub/for-you"
           aria-label="For You"
           title="For You"

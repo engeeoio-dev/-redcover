@@ -60,6 +60,7 @@ import { useRedcover } from '../contexts/RedcoverContext';
 import { Book, Chapter, Chat, ChatMessage, Friendship, getBookReaderPath, GroupMessage, UserProfile } from '../models/types';
 import { BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
 import { ChatView } from '../components/chat/ChatView';
+import { ChatNotes } from '../components/chat/ChatNotes';
 import { ConversationList } from '../components/chat/ConversationList';
 import { SocialHubTab } from '../components/social/SocialHubTab';
 import { GroupChatView } from '../components/groups/GroupChatView';
@@ -1359,6 +1360,12 @@ const AuthenticatedHubPage: React.FC<{
               mobileChatView === 'chat' ? 'hidden md:flex' : 'flex'
             }`}
           >
+            <ChatNotes
+              currentUser={currentUser}
+              users={users}
+              follows={follows}
+              friendships={friendships}
+            />
             {/* Fixed Left Controls */}
             <div className="p-3 border-b border-[#DDDDE3] dark:border-[#2C2C35] space-y-2 shrink-0">
               <div className="relative">

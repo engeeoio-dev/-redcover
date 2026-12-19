@@ -226,6 +226,28 @@ export interface Friendship {
   updatedAt: string;
 }
 
+export interface ChatNote {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar: string;
+  text: string;
+  audienceUids: string[];
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface ChatNoteReply {
+  id: string;
+  noteId: string;
+  noteAuthorId: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface Chat {
   id: string;
   participantA: string;

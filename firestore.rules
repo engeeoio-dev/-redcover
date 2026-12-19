@@ -1940,6 +1940,95 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Chat notes are visible only to the author and the audience selected when posted.
+    match /chatNotes/{noteId} {
+      function isValidChatNote(data) {
+        return data.keys().hasAll([
+          'id', 'authorId', 'authorName', 'authorAvatar', 'text',
+          'audienceUids', 'createdAt', 'expiresAt'
+        ])
+          && data.keys().hasOnly([
+            'id', 'authorId', 'authorName', 'authorAvatar', 'text',
+            'audienceUids', 'createdAt', 'expiresAt'
+          ])
+          && isValidId(noteId)
+          && data.id == noteId
+          && data.authorId == noteId
+          && data.authorName is string && data.authorName.size() <= 100
+          && data.authorAvatar is string && data.authorAvatar.size() <= 5000
+          && data.text is string && data.text.size() >= 1 && data.text.size() <= 60
+          && data.audienceUids is list && data.audienceUids.size() <= 1000
+          && data.audienceUids.hasAny([noteId])
+          && data.createdAt is timestamp
+          && data.expiresAt is timestamp
+          && data.expiresAt > request.time
+          && data.expiresAt <= request.time + duration.value(25, 'h');
+      }
+
+      allow get, list: if isVerified()
+        && isValidId(noteId)
+        && existing().authorId == noteId
+        && existing().expiresAt > request.time
+        && (
+          request.auth.uid == noteId
+          || existing().audienceUids.hasAny([request.auth.uid])
+        );
+      allow create: if isVerified()
+        && request.auth.uid == noteId
+        && isValidChatNote(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isVerified()
+        && request.auth.uid == noteId
+        && existing().authorId == request.auth.uid
+        && isValidChatNote(incoming())
+        && incoming().createdAt == request.time;
+      allow delete: if isVerified() && request.auth.uid == noteId;
+
+      match /replies/{replyId} {
+        function activeNote() {
+          return exists(/databases/$(database)/documents/chatNotes/$(noteId))
+            && get(/databases/$(database)/documents/chatNotes/$(noteId)).data.expiresAt > request.time;
+        }
+
+        function noteAudienceIncludesUser() {
+          return activeNote()
+            && get(/databases/$(database)/documents/chatNotes/$(noteId)).data.audienceUids.hasAny([request.auth.uid]);
+        }
+
+        function isValidChatNoteReply(data) {
+          return data.keys().hasAll([
+            'id', 'noteId', 'noteAuthorId', 'senderId', 'senderName',
+            'senderAvatar', 'text', 'createdAt'
+          ])
+            && data.keys().hasOnly([
+              'id', 'noteId', 'noteAuthorId', 'senderId', 'senderName',
+              'senderAvatar', 'text', 'createdAt'
+            ])
+            && isValidId(replyId)
+            && data.id == replyId
+            && data.noteId == noteId
+            && data.noteAuthorId == noteId
+            && isValidId(data.senderId)
+            && data.senderName is string && data.senderName.size() <= 100
+            && data.senderAvatar is string && data.senderAvatar.size() <= 5000
+            && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
+            && data.createdAt is timestamp;
+        }
+
+        allow get: if isVerified()
+          && activeNote()
+          && (request.auth.uid == noteId || existing().senderId == request.auth.uid);
+        allow list: if isVerified() && request.auth.uid == noteId && activeNote();
+        allow create: if isVerified()
+          && noteAudienceIncludesUser()
+          && request.auth.uid != noteId
+          && incoming().senderId == request.auth.uid
+          && isValidChatNoteReply(incoming())
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
     // 12. Direct Chats
     match /chats/{chatId} {
       allow get: if isSignedIn() && isValidId(chatId) && (
