@@ -1,4 +1,41 @@
 @import "tailwindcss";
+
+.chat-message-meta {
+  max-height: 0;
+  margin-top: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 180ms ease, opacity 150ms ease, margin-top 180ms ease;
+}
+.chat-message-meta-expanded {
+  max-height: 24px;
+  margin-top: 4px;
+  opacity: 1;
+}
+.chat-action-menu {
+  animation: chat-menu-open 190ms cubic-bezier(.2,.8,.2,1) both;
+  transform-origin: var(--menu-x, left) var(--menu-y, top);
+}
+.chat-menu-up { --menu-y: bottom; }
+.chat-menu-down { --menu-y: top; }
+.chat-menu-right { --menu-x: right; }
+.chat-menu-left { --menu-x: left; }
+.chat-action-menu-closing {
+  animation: chat-menu-close 170ms ease-in both;
+  pointer-events: none;
+}
+@keyframes chat-menu-open {
+  from { opacity: 0; transform: scale(.72); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes chat-menu-close {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(.72); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-action-menu { animation-duration: 1ms; }
+  .chat-message-meta { transition-duration: 1ms; }
+}
 @custom-variant dark (&:where(.dark, .dark *));
 
 @keyframes reaction-pop {

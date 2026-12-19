@@ -241,6 +241,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const [editText, setEditText] = useState(message.text);
   const [showFullEmojiPicker, setShowFullEmojiPicker] = useState(false);
   const [showActionDropdown, setShowActionDropdown] = useState(false);
+  const [menuClosing, setMenuClosing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const closeMenuTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const suppressTap = useRef(false);
+  const lastTouchAt = useRef(0);
   const [swipeOffset, setSwipeOffset] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
@@ -255,6 +260,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
   const openActionMenu = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (closeMenuTimer.current) clearTimeout(closeMenuTimer.current);
+    setMenuClosing(false);
+    suppressTap.current = true;
+    window.dispatchEvent(new CustomEvent('rc-chat-bubble-open', { detail: message.id }));
     if (bubbleWrapperRef.current) {
       const rect = bubbleWrapperRef.current.getBoundingClientRect();
       const spaceBelow = window.innerHeight - rect.bottom;
@@ -269,6 +278,30 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     }
     setShowActionDropdown(true);
   };
+
+  const closeActionMenu = () => {
+    setMenuClosing(true);
+    if (closeMenuTimer.current) clearTimeout(closeMenuTimer.current);
+    closeMenuTimer.current = setTimeout(() => {
+      setShowActionDropdown(false);
+      setMenuClosing(false);
+    }, 170);
+  };
+
+  useEffect(() => {
+    const handleOtherBubble = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== message.id) {
+        setExpanded(false);
+        setShowActionDropdown(false);
+      }
+    };
+    window.addEventListener('rc-chat-bubble-open', handleOtherBubble);
+    return () => {
+      window.removeEventListener('rc-chat-bubble-open', handleOtherBubble);
+      if (closeMenuTimer.current) clearTimeout(closeMenuTimer.current);
+      if (longPressTimer.current) clearTimeout(longPressTimer.current);
+    };
+  }, [message.id]);
 
   const touchStartX = useRef<number>(0);
   const touchStartY = useRef<number>(0);
@@ -344,6 +377,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
   // Touch swipe to reply
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (!(e.target as HTMLElement).closest('[data-chat-bubble]') || (e.target as HTMLElement).closest('button, a, input, audio')) return;
+    lastTouchAt.current = Date.now();
+    suppressTap.current = false;
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
     isSwiping.current = false;
@@ -388,6 +424,29 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     swipeDistance.current = 0;
     setSwipeOffset(0);
     isSwiping.current = false;
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (Date.now() - lastTouchAt.current < 800) return;
+    if (e.button !== 0 || !(e.target as HTMLElement).closest('[data-chat-bubble]') || (e.target as HTMLElement).closest('button, a, input, audio')) return;
+    suppressTap.current = false;
+    longPressTimer.current = setTimeout(() => openActionMenu(), 450);
+  };
+
+  const cancelMouseHold = () => {
+    if (longPressTimer.current) clearTimeout(longPressTimer.current);
+  };
+
+  const toggleExpanded = (e: React.MouseEvent) => {
+    if (!(e.target as HTMLElement).closest('[data-chat-bubble]')) return;
+    if ((e.target as HTMLElement).closest('button, a, input, audio, [role="menu"]')) return;
+    if (suppressTap.current) {
+      suppressTap.current = false;
+      return;
+    }
+    if (showActionDropdown) return;
+    if (!expanded) window.dispatchEvent(new CustomEvent('rc-chat-bubble-open', { detail: message.id }));
+    setExpanded((value) => !value);
   };
 
   const handleSaveEdit = async () => {
@@ -469,8 +528,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       {/* Bubble Row with Floating Toolbar */}
       <div
         ref={bubbleWrapperRef}
-        className={`relative z-[1] flex w-full min-w-0 items-center gap-1.5 ${isOwn ? 'flex-row justify-end' : 'flex-row justify-start'}`}
+        className={`relative ${showActionDropdown ? 'z-50' : 'z-[1]'} flex w-full min-w-0 items-center gap-1.5 ${isOwn ? 'flex-row justify-end' : 'flex-row justify-start'}`}
         style={{ transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined, transition: swipeOffset ? 'none' : 'transform 160ms ease-out' }}
+        onMouseDown={handleMouseDown}
+        onMouseUp={cancelMouseHold}
+        onMouseLeave={cancelMouseHold}
+        onContextMenu={(e) => { e.preventDefault(); openActionMenu(e); }}
+        onClick={toggleExpanded}
       >
         {/* Floating Quick Action Menu (Desktop Hover only: strictly hidden below lg: 1024px to prevent horizontal scroll) */}
         <div
@@ -548,10 +612,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           <>
             <div
               className="fixed inset-0 z-30"
-              onClick={() => setShowActionDropdown(false)}
+              onClick={(e) => { e.stopPropagation(); closeActionMenu(); }}
             />
             <div
-              className={`absolute z-40 w-56 max-w-[calc(100vw-2rem)] rounded-2xl bg-white dark:bg-[#1E1E28] shadow-2xl border border-[#DDDDE3] dark:border-[#2E2E3C] py-1 text-xs overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
+              role="menu"
+              onClick={(e) => e.stopPropagation()}
+              className={`chat-action-menu absolute z-40 w-56 max-w-[calc(100vw-2rem)] rounded-2xl bg-white dark:bg-[#1E1E28] shadow-2xl border border-[#DDDDE3] dark:border-[#2E2E3C] py-1 text-xs overflow-hidden ${menuClosing ? 'chat-action-menu-closing' : ''} ${menuDirection === 'up' ? 'chat-menu-up' : 'chat-menu-down'} ${menuAlign === 'right' ? 'chat-menu-right' : 'chat-menu-left'} ${
                 menuDirection === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'
               } ${menuAlign === 'right' ? 'right-0' : 'left-0'}`}
             >
@@ -680,7 +746,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
         {/* Message Bubble Body or Frameless Emoji (Instagram style) */}
         {isFramelessEmoji ? (
-          <div className={`flex flex-col select-text ${isOwn ? 'order-2' : 'order-1'}`}>
+          <div data-chat-bubble className={`flex flex-col select-text ${isOwn ? 'order-2' : 'order-1'}`}>
             <div
               className={`leading-none select-none tracking-tight ${
                 emojiInfo.count === 1
@@ -693,9 +759,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               {renderLinkedMessageText(displayText, isOwn)}
             </div>
             <div
-              className={`flex items-center gap-1 text-[10px] text-[#8E8E98] mt-0.5 whitespace-nowrap shrink-0 leading-none ${
+              className={`chat-message-meta ${expanded ? 'chat-message-meta-expanded' : ''} flex items-center gap-1 text-[10px] text-[#8E8E98] whitespace-nowrap shrink-0 leading-none ${
                 isOwn ? 'justify-end' : 'justify-start'
               }`}
+              aria-hidden={!expanded}
             >
               <span className="whitespace-nowrap shrink-0">{formatTime(message.createdAt)}</span>
               {isOwn && (
@@ -710,6 +777,17 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           </div>
         ) : (
           <div
+            data-chat-bubble
+            tabIndex={0}
+            aria-label={expanded ? 'Collapse message details' : 'Expand message details'}
+            onKeyDown={(e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (!expanded) window.dispatchEvent(new CustomEvent('rc-chat-bubble-open', { detail: message.id }));
+                setExpanded((value) => !value);
+              }
+            }}
             className={`${isOwn ? 'order-2' : 'order-1'} min-w-0 max-w-[82%] sm:max-w-md [overflow-wrap:anywhere] break-words rounded-xl sm:rounded-2xl relative shadow-2xs ${
               density === 'compact'
                 ? 'px-2.5 py-1.5 sm:px-3 sm:py-2'
@@ -925,9 +1003,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 {/* Timestamp & Meta Indicators */}
                 <div
                   style={{ fontSize: `${Math.max(9, textScale - 3)}px` }}
-                  className={`flex items-center justify-end gap-1 mt-1 font-mono select-none whitespace-nowrap shrink-0 leading-none ${
+                  className={`chat-message-meta ${expanded ? 'chat-message-meta-expanded' : ''} flex items-center justify-end gap-1 font-mono select-none whitespace-nowrap shrink-0 leading-none ${
                     isOwn ? 'text-white/80' : 'text-[#8E8E98]'
                   }`}
+                  aria-hidden={!expanded}
                 >
                   {message.isEdited && <span className="italic mr-0.5 whitespace-nowrap shrink-0">Edited</span>}
                   <span className="whitespace-nowrap shrink-0">{formatTime(message.createdAt)}</span>
