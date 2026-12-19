@@ -1966,7 +1966,7 @@ service cloud.firestore {
           && data.expiresAt <= request.time + duration.value(25, 'h');
       }
 
-      allow get, list: if isVerified()
+      allow get: if isVerified()
         && isValidId(noteId)
         && existing().authorId == noteId
         && existing().expiresAt > request.time
@@ -1974,6 +1974,10 @@ service cloud.firestore {
           request.auth.uid == noteId
           || existing().audienceUids.hasAny([request.auth.uid])
         );
+      allow list: if isVerified()
+        && existing().expiresAt > request.time
+        && existing().audienceUids is list
+        && existing().audienceUids.hasAny([request.auth.uid]);
       allow create: if isVerified()
         && request.auth.uid == noteId
         && isValidChatNote(incoming())
