@@ -544,27 +544,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
 
         {/* Controls */}
-        <div className="hidden sm:flex items-center gap-0.5 sm:gap-1">
-          {/* Adjustable Chat Size & Appearance Button */}
-          <button
-            onClick={() => setSizeModalOpen(true)}
-            className="p-1.5 sm:p-2 rounded-xl text-[#6E6E77] hover:text-[#202020] dark:hover:text-white hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer flex items-center gap-1"
-            title="Adjust Chat Size"
-            aria-label="Adjust Chat Size"
-          >
-            <Sliders className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#E43136]" />
-            <span className="text-[10px] font-mono hidden sm:inline">{chatTextScale}px</span>
-          </button>
-
-          <button
-            onClick={() => setWallpaperModalOpen(true)}
-            className="p-1.5 sm:p-2 rounded-xl text-[#6E6E77] hover:text-[#202020] dark:hover:text-white hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer"
-            title="Chat Wallpaper"
-            aria-label="Chat Wallpaper"
-          >
-            <Palette className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
-
+        <div className="flex shrink-0 items-center gap-1">
+        <button type="button" aria-label="Chat options" aria-expanded={toolbarMenuOpen} onClick={() => setToolbarMenuOpen(!toolbarMenuOpen)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#6E6E77] hover:bg-black/5 dark:text-[#B5B5C0] dark:hover:bg-white/10"><MoreVertical className="h-5 w-5" /></button>
           <button
             onClick={() => setProfilePreviewOpen(true)}
             className={`p-1.5 sm:p-2 rounded-xl transition-colors cursor-pointer ${
@@ -578,7 +559,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
         </div>
-        <button type="button" aria-label="Chat options" aria-expanded={toolbarMenuOpen} onClick={() => setToolbarMenuOpen(!toolbarMenuOpen)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#6E6E77] hover:bg-black/5 dark:text-[#B5B5C0] dark:hover:bg-white/10"><MoreVertical className="h-5 w-5" /></button>
         {toolbarMenuOpen && <>
           <div className="fixed inset-0 z-30" onClick={() => setToolbarMenuOpen(false)} />
           <div role="menu" className="absolute right-3 top-full z-40 mt-1 w-52 rounded-2xl border border-[#DDDDE3] bg-white p-1.5 shadow-xl dark:border-[#30303A] dark:bg-[#1B1B23]">
