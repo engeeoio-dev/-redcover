@@ -6,7 +6,7 @@ import {
   Home,
   Compass,
   PlusCircle,
-  Users,
+  Sparkles,
   User,
   LogOut,
   Settings,
@@ -576,7 +576,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             }`
           }
         >
-          <Home className="w-4 h-4" />
+          <Home className="h-5 w-5 text-rose-500" />
           <span>Home</span>
         </NavLink>
         <NavLink
@@ -587,7 +587,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             }`
           }
         >
-          <Compass className="w-4 h-4" />
+          <Compass className="h-5 w-5 text-sky-500" />
           <span>Explore</span>
         </NavLink>
         <NavLink
@@ -598,7 +598,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             }`
           }
         >
-          <PlusCircle className="w-4 h-4" />
+          <PlusCircle className="h-5 w-5 text-violet-500" />
           <span>Create</span>
         </NavLink>
         <NavLink
@@ -609,7 +609,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             }`
           }
         >
-          <Users className="w-6 h-6" />
+          <Sparkles className="h-5 w-5 text-pink-500" />
           <span>For You</span>
         </NavLink>
         <NavLink
@@ -620,7 +620,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             }`
           }
         >
-          <User className="w-4 h-4" />
+          <User className="h-5 w-5 text-amber-500" />
           <span>Profile</span>
         </NavLink>
       </nav>

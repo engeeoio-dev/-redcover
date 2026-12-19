@@ -1176,7 +1176,7 @@ const AuthenticatedHubPage: React.FC<{
 
   return (
     <div className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto flex overflow-hidden bg-white dark:bg-[#16161A] md:border-x border-[#DDDDE3] dark:border-[#2C2C35]">
-      <aside className={`${activeHubSection === 'chats' && mobileChatView === 'chat' ? 'hidden md:block' : ''} w-[112px] sm:w-[210px] lg:w-[238px] shrink-0 overflow-y-auto border-r border-[#DDDDE3] bg-[#FAFAFC] p-1.5 sm:p-3 dark:border-[#2C2C35] dark:bg-[#141419]`}>
+      <aside className={`${activeHubSection === 'chats' && mobileChatView === 'chat' ? 'hidden md:block' : ''} w-[128px] sm:w-[210px] lg:w-[238px] shrink-0 overflow-y-auto border-r border-[#DDDDE3] bg-[#FAFAFC] p-1.5 sm:p-3 dark:border-[#2C2C35] dark:bg-[#141419]`}>
         <div className="px-1.5 pb-2 pt-1 text-[10px] font-bold uppercase tracking-wider text-[#A04B9C] sm:text-xs">Workspace</div>
         <nav aria-label="For You navigation" className="space-y-1">
           {[
