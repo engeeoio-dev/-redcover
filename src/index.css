@@ -281,6 +281,102 @@ html.theme-aurora textarea:not(.rc-chat-appearance *)::placeholder {
   color: #9294B8;
 }
 
+html.theme-sepia {
+  --rc-primary: #D9732E;
+  --rc-primary-dark: #B45F21;
+  --rc-soft-pink: #F5E9DC;
+  --rc-pale-pink: #FDEDE2;
+  --rc-white: #F9F7F3;
+  --rc-bg: #F4F0EC;
+  --rc-surface: #FAF5E7;
+  --rc-surface-elevated: #F0E8D8;
+  --rc-light-grey: #D9D6CF;
+  --rc-border: #C4B49F;
+  --rc-text-primary: #2D2A25;
+  --rc-text-secondary: #6B655F;
+  background-color: #FAF3E8;
+  background-image:
+    radial-gradient(ellipse at 20% 80%, rgb(250 245 231 / 40%), transparent 22rem),
+    radial-gradient(ellipse at 80% 20%, rgb(254 243 218 / 30%), transparent 20rem);
+  background-attachment: fixed;
+}
+
+html.theme-sepia body {
+  background-color: transparent;
+  background-image:
+    radial-gradient(ellipse at 0% 0%, rgb(250 245 231 / 24%), transparent 38rem),
+    radial-gradient(ellipse at 100% 12%, rgb(254 243 218 / 22%), transparent 34rem);
+  background-attachment: fixed;
+  color: #2D2A25;
+}
+
+html.theme-sepia [class*="bg-white"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="bg-gray-50"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="bg-gray-100"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  background-color: rgb(250 245 231 / 94%) !important;
+}
+
+html.theme-sepia [class*="bg-[#FAFAFB]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="bg-[#FFF3F4]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="bg-[#FFF8F8]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="bg-[#FFF9F9]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="bg-[#F8FAFC]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  background-color: #251D38 !important;
+}
+
+html.theme-sepia [class*="bg-[#F1F1F4]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="bg-[#F4F4F6]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="bg-[#EAEAEF]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  background-color: #151D38 !important;
+}
+
+html.theme-sepia [class~="bg-emerald-500"].rounded-full:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class~="bg-emerald-400"].rounded-full:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="bg-[#268B62]"].rounded-full:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  background-color: #63F5B4 !important;
+  filter: drop-shadow(0 0 4px rgb(99 245 180 / 72%));
+}
+
+html.theme-sepia [class*="border-gray-"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="border-[#2]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="border-[#3]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="border-white/"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  border-color: #C4B49F !important;
+}
+
+html.theme-sepia [class*="text-gray-900"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="text-gray-800"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="text-[#202020]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  color: #2D2A25 !important;
+}
+
+html.theme-sepia [class*="text-gray-500"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="text-gray-600"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="text-[#6E]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="text-[9E]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-sepia [class*="text-[#777]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  color: #6B655F !important;
+}
+
+html.theme-sepia [class*="bg-[#E43136]"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  background: linear-gradient(115deg, #D96B0E, #B45615 55%, #9A3C0C) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+
+html.theme-sepia input:not(.rc-chat-appearance *),
+html.theme-sepia textarea:not(.rc-chat-appearance *),
+html.theme-sepia select:not(.rc-chat-appearance *) {
+  background-color: #FAF5E7;
+  border-color: #C4B49F;
+  color: #2D2A25;
+}
+
+html.theme-sepia input:not(.rc-chat-appearance *)::placeholder,
+html.theme-sepia textarea:not(.rc-chat-appearance *)::placeholder {
+  color: #6B655F;
+}
+
 html,
 body {
   font-family: var(--font-sans);

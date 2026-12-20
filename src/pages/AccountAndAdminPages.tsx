@@ -1018,6 +1018,7 @@ export const SettingsPage: React.FC = () => {
               { id: 'light', label: 'Light Mode', icon: '☀️', desc: 'Clean crisp paper white' },
               { id: 'dark', label: 'Dark Mode', icon: '🌙', desc: 'Obsidian dark reader mode' },
               { id: 'aurora', label: 'Neon Aurora', icon: '🌌', desc: 'Midnight surfaces with vivid aurora color' },
+              { id: 'sepia', label: 'Sepia Mode', icon: '🟫', desc: 'Warm paper-like sepia tone' },
             ].map((t) => {
               const isSelected = theme === t.id;
               return (
