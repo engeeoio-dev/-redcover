@@ -450,9 +450,9 @@ export const ExplorePage: React.FC = () => {
       setCategoryPageLimit(18);
       if (categoryName === 'All') {
         searchParams.delete('category');
-        setSearchParams(searchParams);
+        setSearchParams(searchParams, { replace: true });
       } else {
-        setSearchParams({ category: categoryName });
+        setSearchParams({ category: categoryName }, { replace: true });
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
@@ -1106,7 +1106,7 @@ export const SearchPage: React.FC = () => {
                 onMessage={async (target) => {
                   try {
                     const chatId = await startOrGetChat(target);
-                    navigate(`/hub/chats?chatId=${chatId}`);
+                    navigate(`/hub/chats?chatId=${chatId}`, { replace: true });
                   } catch {
                     navigate('/auth');
                   }

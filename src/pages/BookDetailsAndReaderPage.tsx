@@ -537,9 +537,9 @@ export const BookDetailsPage: React.FC = () => {
     }
     try {
       const chatId = await startOrGetChat(authorProfile);
-      navigate(`/hub/chats?chatId=${chatId}`);
+      navigate(`/hub/chats?chatId=${chatId}`, { replace: true });
     } catch {
-      navigate('/hub/chats');
+      navigate('/hub/chats', { replace: true });
     }
   };
 

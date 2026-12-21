@@ -415,7 +415,7 @@ export const ProfilePage: React.FC = () => {
                   onClick={async () => {
                     try {
                       const cid = await startOrGetChat(profileUser);
-                      navigate(`/hub/chats?chatId=${cid}`);
+                      navigate(`/hub/chats?chatId=${cid}`, { replace: true });
                     } catch {
                       navigate('/auth');
                     }

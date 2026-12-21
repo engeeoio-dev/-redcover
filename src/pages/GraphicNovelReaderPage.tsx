@@ -88,7 +88,7 @@ export const GraphicNovelReaderPage: React.FC = () => {
     <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#09090D] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white">
       <div className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#111116] px-2 py-2 sm:px-4 sm:py-2.5">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <button onClick={() => navigate(`/book/${book.id}`)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white/75 hover:bg-white/10" aria-label="Back to series details">
+          <button onClick={() => navigate(`/book/${book.id}`, { replace: true })} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white/75 hover:bg-white/10" aria-label="Back to series details">
             <ArrowLeft size={18} />
           </button>
           <div className="min-w-0">
@@ -105,7 +105,7 @@ export const GraphicNovelReaderPage: React.FC = () => {
             <BookOpen size={14} className="shrink-0 text-[#FF5A60]" />
             <select
               value={book.id}
-              onChange={(event) => navigate(`/graphic-novel/${event.target.value}`)}
+              onChange={(event) => navigate(`/graphic-novel/${event.target.value}`, { replace: true })}
               aria-label="Choose part in this series"
               className="min-h-10 min-w-0 max-w-full bg-transparent py-2 text-[11px] text-white outline-none sm:text-xs [&>option]:text-black"
             >

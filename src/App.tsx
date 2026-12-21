@@ -4,7 +4,7 @@
  */
 
 import React, { Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { RedcoverProvider, useRedcover } from './contexts/RedcoverContext';
 import { AppLayout } from './components/layout/AppLayout';
 import { TOGETHER_SERVERS_ENABLED } from './config/featureFlags';
@@ -37,44 +37,51 @@ const InitialHomeRoute: React.FC = () => {
   return firebaseUser ? <HomePage /> : <Navigate to="/auth" replace state={{ signInRequired: true }} />;
 };
 
+const RouteContent: React.FC = () => {
+  const location = useLocation();
+  return (
+    <Routes key={location.pathname}>
+      <Route path="/" element={<InitialHomeRoute />} />
+      <Route path="/explore" element={<ExplorePage />} />
+      <Route path="/search" element={<SearchPage />} />
+      <Route path="/about" element={<AboutPage />} />
+      <Route path="/contact" element={<ContactPage />} />
+      <Route path="/privacy" element={<PrivacyPolicyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/community-guidelines" element={<CommunityGuidelinesPage />} />
+      <Route path="/copyright" element={<CopyrightPolicyPage />} />
+      <Route path="/book/:bookId" element={<BookDetailsPage />} />
+      <Route path="/read/:bookId" element={<ReaderPage />} />
+      <Route path="/graphic-novel-series/:bookId" element={<GraphicNovelSeriesPage />} />
+      <Route path="/graphic-novel/:bookId" element={<GraphicNovelReaderPage />} />
+      <Route path="/rooms/*" element={<Navigate to="/hub/for-you" replace />} />
+      <Route path="/hub/group-rooms" element={<Navigate to="/hub/for-you" replace />} />
+      <Route path="/hub" element={<Navigate to="/hub/for-you" replace />} />
+      <Route
+        path="/hub/servers/*"
+        element={TOGETHER_SERVERS_ENABLED ? <HubPage /> : <Navigate to="/hub/chats" replace />}
+      />
+      <Route path="/hub/*" element={<HubPage />} />
+      <Route path="/create" element={<CreateBookPage />} />
+      <Route path="/profile/:userId" element={<ProfilePage />} />
+      <Route path="/notifications" element={<NotificationsPage />} />
+      <Route path="/membership" element={<Navigate to="/settings" replace />} />
+      <Route path="/analytics" element={<AnalyticsPage />} />
+      <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/admin" element={<AdminPage />} />
+      <Route path="/auth" element={<AuthPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+};
+
 export default function App() {
   return (
     <RedcoverProvider>
       <BrowserRouter>
         <AppLayout>
           <Suspense fallback={<div className="min-h-[40vh] flex items-center justify-center text-sm text-[#6E6E77]">Loading Redcover…</div>}>
-          <Routes>
-            <Route path="/" element={<InitialHomeRoute />} />
-            <Route path="/explore" element={<ExplorePage />} />
-            <Route path="/search" element={<SearchPage />} />
-            <Route path="/about" element={<AboutPage />} />
-            <Route path="/contact" element={<ContactPage />} />
-            <Route path="/privacy" element={<PrivacyPolicyPage />} />
-            <Route path="/terms" element={<TermsPage />} />
-            <Route path="/community-guidelines" element={<CommunityGuidelinesPage />} />
-            <Route path="/copyright" element={<CopyrightPolicyPage />} />
-            <Route path="/book/:bookId" element={<BookDetailsPage />} />
-            <Route path="/read/:bookId" element={<ReaderPage />} />
-            <Route path="/graphic-novel-series/:bookId" element={<GraphicNovelSeriesPage />} />
-            <Route path="/graphic-novel/:bookId" element={<GraphicNovelReaderPage />} />
-            <Route path="/rooms/*" element={<Navigate to="/hub/for-you" replace />} />
-            <Route path="/hub/group-rooms" element={<Navigate to="/hub/for-you" replace />} />
-            <Route path="/hub" element={<Navigate to="/hub/for-you" replace />} />
-            <Route
-              path="/hub/servers/*"
-              element={TOGETHER_SERVERS_ENABLED ? <HubPage /> : <Navigate to="/hub/chats" replace />}
-            />
-            <Route path="/hub/*" element={<HubPage />} />
-            <Route path="/create" element={<CreateBookPage />} />
-            <Route path="/profile/:userId" element={<ProfilePage />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
-            <Route path="/membership" element={<Navigate to="/settings" replace />} />
-            <Route path="/analytics" element={<AnalyticsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/admin" element={<AdminPage />} />
-            <Route path="/auth" element={<AuthPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+            <RouteContent />
           </Suspense>
         </AppLayout>
       </BrowserRouter>

@@ -133,7 +133,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const submitGlobalSearch = (event: React.FormEvent) => {
     event.preventDefault();
     const query = globalSearchQuery.trim();
-    navigate(query ? `/search?q=${encodeURIComponent(query)}` : '/search');
+    navigate(query ? `/search?q=${encodeURIComponent(query)}` : '/search', { replace: true });
     setGlobalSearchOpen(false);
   };
 
@@ -242,7 +242,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#9A64E8]/10 text-sm font-bold text-[#9A64E8]">@</div>
         <button type="button" className="min-w-0 flex-1 text-left" onClick={() => {
           if (!activeRoomMention) return;
-          navigate(activeRoomMention.link || `/rooms?roomId=${encodeURIComponent(activeRoomMention.roomId || '')}&messageId=${encodeURIComponent(activeRoomMention.messageId || '')}`);
+          navigate(activeRoomMention.link || `/rooms?roomId=${encodeURIComponent(activeRoomMention.roomId || '')}&messageId=${encodeURIComponent(activeRoomMention.messageId || '')}`, { replace: true });
           void markNotificationRead(activeRoomMention.id);
           dismissRoomMention(activeRoomMention.id);
         }}>
@@ -298,6 +298,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           {/* Brand Logo */}
           <Link
             to="/"
+            replace
             className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight text-[#E43136] whitespace-nowrap shrink-0"
           >
             <img
@@ -320,6 +321,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                 key={item.to}
                 to={item.to}
                 end={item.end}
+                replace
                 className={({ isActive }) =>
                   `relative px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0 text-xs sm:text-sm flex items-center gap-1.5 ${
                     isActive
@@ -362,7 +364,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               </button>
             )}
 
-            <button type="button" onClick={() => navigate('/hub/chats')} aria-label="Messages" title="Messages" className="relative rounded-lg p-2 text-[#6E6E77] transition-colors hover:bg-[#F1F1F4] hover:text-[#202020] dark:text-[#9E9EA8] dark:hover:bg-[#121217] dark:hover:text-white">
+            <button type="button" onClick={() => navigate('/hub/chats', { replace: true })} aria-label="Messages" title="Messages" className="relative rounded-lg p-2 text-[#6E6E77] transition-colors hover:bg-[#F1F1F4] hover:text-[#202020] dark:text-[#9E9EA8] dark:hover:bg-[#121217] dark:hover:text-white">
               <MessageCircle className="h-4 w-4" />
               {totalUnreadDirectMessages > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-[#E43136] px-1 text-center text-[9px] font-bold leading-4 text-white">{totalUnreadDirectMessages > 9 ? '9+' : totalUnreadDirectMessages}</span>}
             </button>
@@ -426,7 +428,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                   const invite = readingInvitations.find((item) => item.id === notification.targetId);
                   if (!invite) throw new Error('This reading invitation is no longer available.');
                   await acceptReadingInvitation(invite.id, invite.sessionId);
-                  navigate(`/hub/reading?sessionId=${encodeURIComponent(invite.sessionId)}`);
+                  navigate(`/hub/reading?sessionId=${encodeURIComponent(invite.sessionId)}`, { replace: true });
                 }}
                 onDeclineReadingInvite={async (notification) => {
                   const invite = readingInvitations.find((item) => item.id === notification.targetId);
@@ -625,6 +627,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         <NavLink
           to="/"
           end
+          replace
           aria-label="Home"
           title="Home"
           className={({ isActive }) =>
@@ -637,6 +640,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         </NavLink>
         <NavLink
           to="/explore"
+          replace
           aria-label="Explore"
           title="Explore"
           className={({ isActive }) =>
@@ -649,6 +653,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         </NavLink>
         <NavLink
           to="/create"
+          replace
           aria-label="Create"
           title="Create"
           className={({ isActive }) =>
@@ -661,6 +666,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         </NavLink>
         <NavLink
           to="/hub/for-you"
+          replace
           aria-label="For You"
           title="For You"
           className={({ isActive }) =>
@@ -673,6 +679,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         </NavLink>
         <NavLink
           to={currentUser ? `/profile/${currentUser.uid}` : '/auth'}
+          replace
           aria-label="Profile"
           title="Profile"
           className={({ isActive }) =>
@@ -702,7 +709,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               const inv = activeReadingInvite;
               dismissedInvitesRef.current.add(inv.id);
               setActiveReadingInvite(null);
-              navigate(`/hub/chats`);
+              navigate('/hub/chats', { replace: true });
             }}
           >
             <div className="flex items-center gap-1.5 text-xs font-bold text-[#202020] dark:text-white truncate">

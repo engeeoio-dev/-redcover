@@ -341,7 +341,7 @@ export const CreateBookPage: React.FC = () => {
     setActiveBookId(book.id);
     setWorkspaceOpen(true);
     setActiveScreen(initialScreen);
-    setSearchParams({ edit: book.id });
+    setSearchParams({ edit: book.id }, { replace: true });
   };
 
   // Start a brand new book in the studio workspace or Upload Book flow
@@ -385,7 +385,7 @@ export const CreateBookPage: React.FC = () => {
     if (initialFormat === 'pdf') setAvailableModes(['pdf', 'text', 'audio']);
     setWorkspaceOpen(true);
     setActiveScreen(initialFormat === 'pdf' ? 'details' : 'editor');
-    setSearchParams({});
+    setSearchParams({}, { replace: true });
   };
 
   const openUploadBookTab = () => {
@@ -393,7 +393,7 @@ export const CreateBookPage: React.FC = () => {
     setAvailableModes([]);
     setWorkspaceOpen(false);
     setDashboardTab('upload');
-    setSearchParams({});
+    setSearchParams({}, { replace: true });
   };
 
   const openCreateBookTab = () => {
@@ -401,7 +401,7 @@ export const CreateBookPage: React.FC = () => {
     setAvailableModes(['text', 'audio']);
     setWorkspaceOpen(false);
     setDashboardTab('new');
-    setSearchParams({});
+    setSearchParams({}, { replace: true });
   };
 
   // Cover Upload
@@ -1013,7 +1013,7 @@ export const CreateBookPage: React.FC = () => {
       );
 
       setActiveBookId(savedBookId);
-      setSearchParams({ edit: savedBookId });
+      setSearchParams({ edit: savedBookId }, { replace: true });
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       setLastSavedTime(timeStr);
       setSuccessMsg(
@@ -1039,7 +1039,7 @@ export const CreateBookPage: React.FC = () => {
       if (activeBookId === bookId) {
         setWorkspaceOpen(false);
         setActiveBookId(undefined);
-        setSearchParams({});
+        setSearchParams({}, { replace: true });
       }
       setSuccessMsg(`Deleted "${bookTitle}".`);
     } catch (err) {
@@ -2080,7 +2080,7 @@ export const CreateBookPage: React.FC = () => {
               type="button"
               onClick={() => {
                 setWorkspaceOpen(false);
-                setSearchParams({});
+                setSearchParams({}, { replace: true });
               }}
               className="p-1.5 rounded-lg hover:bg-[#FAFAFB] dark:hover:bg-[#26262E] text-xs font-semibold text-[#6E6E77] dark:text-[#9E9EA8] inline-flex items-center gap-1 cursor-pointer shrink-0"
               title="Back to All Books"

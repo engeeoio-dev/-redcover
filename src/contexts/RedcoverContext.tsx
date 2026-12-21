@@ -237,7 +237,7 @@ interface RedcoverContextValue {
   ) => Promise<string>;
   deleteBook: (bookId: string) => Promise<void>;
   updateBookStatusAdmin: (bookId: string, status: Book['status']) => Promise<void>;
-  updateUserProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'username' | 'bio' | 'photoURL' | 'coverURL' | 'showOnlineStatus' | 'publicActivity' | 'nameColor'>>) => Promise<void>;
+  updateUserProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'username' | 'bio' | 'photoURL' | 'coverURL' | 'showOnlineStatus' | 'publicActivity' | 'nameColor' | 'chatCardStyle'>>) => Promise<void>;
   updatePrivateSettings: (updates: Partial<Pick<UserPrivateInfo, 'readingReminders' | 'notificationSettings' | 'theme'>>) => Promise<void>;
   upgradeMembership: (plan: 'free' | 'premium') => Promise<void>;
   toggleFollowUser: (targetUser: UserProfile) => Promise<void>;
@@ -2533,6 +2533,7 @@ const finalProfile: UserProfile = {
           | 'showOnlineStatus'
           | 'publicActivity'
           | 'nameColor'
+          | 'chatCardStyle'
         >
       >
     ) => {
@@ -2570,6 +2571,7 @@ const finalProfile: UserProfile = {
         ...(updates.showOnlineStatus !== undefined ? { showOnlineStatus: updates.showOnlineStatus } : {}),
         ...(updates.publicActivity !== undefined ? { publicActivity: updates.publicActivity } : {}),
         ...(updates.nameColor !== undefined ? { nameColor: updates.nameColor } : {}),
+        ...(updates.chatCardStyle !== undefined ? { chatCardStyle: updates.chatCardStyle.slice(0, 6000) } : {}),
         updatedAt: new Date().toISOString(),
       };
 
@@ -2604,6 +2606,7 @@ const finalProfile: UserProfile = {
           if (updates.showOnlineStatus !== undefined) payload.showOnlineStatus = updates.showOnlineStatus;
           if (updates.publicActivity !== undefined) payload.publicActivity = updates.publicActivity;
           if (updates.nameColor !== undefined) payload.nameColor = updates.nameColor;
+          if (updates.chatCardStyle !== undefined) payload.chatCardStyle = updates.chatCardStyle.slice(0, 6000);
 
           await updateDoc(doc(db, 'users', firebaseUser.uid), payload).catch(() => {});
           await setDoc(doc(defaultDb, 'users', firebaseUser.uid), payload, { merge: true }).catch(() => {});

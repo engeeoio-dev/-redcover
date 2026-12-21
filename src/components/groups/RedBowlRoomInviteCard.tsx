@@ -103,7 +103,7 @@ export const RedBowlRoomInviteCard: React.FC<CardProps> = ({ room: suppliedRoom,
   const join = async () => {
     if (!room || joining) return;
     if (isMember) {
-      navigate(`/rooms?roomId=${encodeURIComponent(room.id)}`);
+      navigate(`/rooms?roomId=${encodeURIComponent(room.id)}`, { replace: true });
       return;
     }
     if (room.visibility === 'password' && !needsPassword) { setNeedsPassword(true); return; }
@@ -114,12 +114,12 @@ export const RedBowlRoomInviteCard: React.FC<CardProps> = ({ room: suppliedRoom,
       if (status === 'joined') {
         setIsMember(true);
         onNotice?.('You joined the room.', 'success');
-        navigate(`/rooms?roomId=${encodeURIComponent(room.id)}`);
+        navigate(`/rooms?roomId=${encodeURIComponent(room.id)}`, { replace: true });
       } else {
         onNotice?.('Join request sent to the room moderators.', 'success');
         // Keep the destination consistent for open, join, and approval-based invites.
         // The room view keeps messages hidden until a moderator approves membership.
-        navigate(`/rooms?roomId=${encodeURIComponent(room.id)}`);
+        navigate(`/rooms?roomId=${encodeURIComponent(room.id)}`, { replace: true });
       }
     } catch (reason) {
       const message = (reason as { message?: string })?.message || 'Could not join this room.';

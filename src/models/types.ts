@@ -57,6 +57,8 @@ export interface UserProfile {
   publicActivity: boolean;
   role: UserRole;
   nameColor?: string;
+  /** Public decoration shown on this reader's chat activity card. */
+  chatCardStyle?: string;
   createdAt: string;
   updatedAt: string;
 }

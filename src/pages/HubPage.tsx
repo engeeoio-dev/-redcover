@@ -60,6 +60,8 @@ import { Book, Chapter, Chat, ChatMessage, Friendship, getBookReaderPath, GroupM
 import { BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
 import { ChatView } from '../components/chat/ChatView';
 import { ChatActivityCard } from '../components/chat/ChatActivityCard';
+import { ChatCardCustomizerModal } from '../components/chat/ChatCardCustomizerModal';
+import { parseChatCardStyle } from '../components/chat/chatCardStyles';
 import { readChatPins, readMuteTimes, saveMuteTime, toggleChatPin } from '../components/chat/chatCardPreferences';
 import { ChatNotes } from '../components/chat/ChatNotes';
 import { ConversationList } from '../components/chat/ConversationList';
@@ -417,6 +419,7 @@ const AuthenticatedHubPage: React.FC<{
     searchParams.get('chatId') ? 'chat' : 'list'
   );
   const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'friends'>('all');
+  const [showChatCardCustomizer, setShowChatCardCustomizer] = useState(false);
   const [conversationSearch, setConversationSearch] = useState('');
   const [conversationSearchOpen, setConversationSearchOpen] = useState(false);
   const [chatPinRevision, setChatPinRevision] = useState(0);
@@ -1009,7 +1012,7 @@ const AuthenticatedHubPage: React.FC<{
     }
     setSelectedChatId(chatId);
     setMobileChatView('chat');
-    setSearchParams({ chatId });
+    setSearchParams({ chatId }, { replace: true });
     clearChatUnreadCount(chatId);
   };
 
@@ -1050,7 +1053,7 @@ const AuthenticatedHubPage: React.FC<{
       panel.style.transformOrigin = '';
     }
     setMobileChatView('list');
-    setSearchParams({});
+    setSearchParams({}, { replace: true });
   };
 
   const handleStartConversationWithUser = async (targetUser: UserProfile) => {
@@ -1265,7 +1268,7 @@ const AuthenticatedHubPage: React.FC<{
             { id: 'books', label: 'Your Books', to: '/hub/books', icon: Library, color: 'text-amber-500' },
             { id: 'history', label: 'History', to: '/hub/history', icon: Clock3, color: 'text-indigo-500' },
             ...(activeReadingSession ? [{ id: 'reading', label: 'Co-Reading', to: `/hub/reading?sessionId=${activeReadingSession.id}`, icon: BookOpen, color: 'text-emerald-500' }] : []),
-          ].map(({ id, label, to, icon: Icon, color }) => <Link key={id} to={to} aria-current={activeHubSection === id ? 'page' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-2 text-[11px] font-semibold leading-tight sm:gap-2 sm:px-4 sm:text-sm ${activeHubSection === id ? 'border-pink-300 bg-[#FCE5EE] text-[#9C265D] dark:border-[#854362] dark:bg-[#59243E] dark:text-pink-100' : 'border-[#E0E0E8] bg-white text-[#555560] hover:bg-black/5 dark:border-[#34343E] dark:bg-[#202028] dark:text-[#C4C4CE] dark:hover:bg-white/5'}`}>
+          ].map(({ id, label, to, icon: Icon, color }) => <Link key={id} to={to} replace aria-current={activeHubSection === id ? 'page' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-2 text-[11px] font-semibold leading-tight sm:gap-2 sm:px-4 sm:text-sm ${activeHubSection === id ? 'border-pink-300 bg-[#FCE5EE] text-[#9C265D] dark:border-[#854362] dark:bg-[#59243E] dark:text-pink-100' : 'border-[#E0E0E8] bg-white text-[#555560] hover:bg-black/5 dark:border-[#34343E] dark:bg-[#202028] dark:text-[#C4C4CE] dark:hover:bg-white/5'}`}>
             <Icon className={`h-4 w-4 shrink-0 sm:h-5 sm:w-5 ${color}`} /><span>{label}</span>
           </Link>)}
         </nav>
@@ -1273,13 +1276,13 @@ const AuthenticatedHubPage: React.FC<{
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       {activeHubSection === 'chats' && (
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[#DDDDE3] bg-white px-3 dark:border-[#2C2C35] dark:bg-[#16161A] sm:px-5">
-          <button type="button" onClick={() => navigate('/hub/for-you')} aria-label="Back to For You" title="Back to For You" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5E5EB] text-[#555560] transition hover:bg-[#F4F4F6] dark:border-[#363640] dark:text-[#C4C4CE] dark:hover:bg-white/10">
+          <button type="button" onClick={() => navigate('/hub/for-you', { replace: true })} aria-label="Back to For You" title="Back to For You" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5E5EB] text-[#555560] transition hover:bg-[#F4F4F6] dark:border-[#363640] dark:text-[#C4C4CE] dark:hover:bg-white/10">
             <ArrowLeft className="h-5 w-5" />
           </button>
           <h1 className="hidden text-sm font-bold text-[#202020] dark:text-white sm:block">Chats</h1>
           <div role="tablist" aria-label="Chat type" className="ml-auto flex rounded-xl bg-[#F1F1F4] p-1 dark:bg-[#202028]">
-            <button type="button" role="tab" aria-selected={chatActivityMode === 'direct'} onClick={() => navigate('/hub/chats')} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${chatActivityMode === 'direct' ? 'bg-white text-[#202020] shadow-sm dark:bg-[#34343E] dark:text-white' : 'text-[#777782] hover:text-[#202020] dark:text-[#A5A5B2] dark:hover:text-white'}`}>Direct Chats</button>
-            <button type="button" role="tab" aria-selected={chatActivityMode === 'groups'} onClick={() => navigate('/hub/groups')} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${chatActivityMode === 'groups' ? 'bg-white text-[#202020] shadow-sm dark:bg-[#34343E] dark:text-white' : 'text-[#777782] hover:text-[#202020] dark:text-[#A5A5B2] dark:hover:text-white'}`}>Groups</button>
+            <button type="button" role="tab" aria-selected={chatActivityMode === 'direct'} onClick={() => navigate('/hub/chats', { replace: true })} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${chatActivityMode === 'direct' ? 'bg-white text-[#202020] shadow-sm dark:bg-[#34343E] dark:text-white' : 'text-[#777782] hover:text-[#202020] dark:text-[#A5A5B2] dark:hover:text-white'}`}>Direct Chats</button>
+            <button type="button" role="tab" aria-selected={chatActivityMode === 'groups'} onClick={() => navigate('/hub/groups', { replace: true })} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${chatActivityMode === 'groups' ? 'bg-white text-[#202020] shadow-sm dark:bg-[#34343E] dark:text-white' : 'text-[#777782] hover:text-[#202020] dark:text-[#A5A5B2] dark:hover:text-white'}`}>Groups</button>
           </div>
           {chatActivityMode === 'direct' && <button type="button" onClick={() => setShowNewChatModal(true)} aria-label="New chat" title="New chat" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E43136] text-white transition hover:bg-[#C8282D] sm:w-auto sm:gap-1.5 sm:px-3">
             <Plus className="h-4 w-4" /><span className="hidden text-xs font-semibold sm:inline">New chat</span>
@@ -1456,6 +1459,7 @@ const AuthenticatedHubPage: React.FC<{
                   </button>
                 ))}
               </div>
+              <button type="button" onClick={() => setShowChatCardCustomizer(true)} className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-fuchsia-200 bg-gradient-to-r from-violet-50 to-pink-50 px-2 text-[10px] font-bold text-violet-700 transition hover:border-fuchsia-400 hover:shadow-sm dark:border-fuchsia-900/50 dark:from-violet-950/30 dark:to-pink-950/30 dark:text-fuchsia-200" title="Customize how your chat card looks to other readers"><Sparkles className="h-3.5 w-3.5" /><span className="hidden sm:inline">Card design</span><span className="sm:hidden">Design</span></button>
               <div className="ml-auto flex min-w-0 items-center justify-end gap-1">
                 {conversationSearchOpen && <input autoFocus type="search" value={conversationSearch} onChange={(e) => setConversationSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setConversationSearch(''); setConversationSearchOpen(false); } }} placeholder="Search conversations" className="h-8 w-[min(42vw,220px)] min-w-0 rounded-lg border border-[#DDDDE3] bg-[#FAFAFB] px-2 text-xs text-[#202020] outline-none focus:border-[#E43136] dark:border-[#2C2C35] dark:bg-[#0F0F12] dark:text-[#F4F4F6]" />}
                 <button type="button" aria-label={conversationSearchOpen ? 'Close conversation search' : 'Search conversations'} title="Search conversations" onClick={() => { if (conversationSearchOpen) setConversationSearch(''); setConversationSearchOpen((open) => !open); }} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#777782] transition hover:bg-[#F2F2F6] hover:text-[#E43136] dark:hover:bg-[#252530]">
@@ -1957,7 +1961,7 @@ const AuthenticatedHubPage: React.FC<{
             }}
             onStartChat={async (target) => {
               const cId = await startOrGetChat(target);
-              if (cId) navigate(`/hub/chats?chatId=${cId}`);
+              if (cId) navigate(`/hub/chats?chatId=${cId}`, { replace: true });
             }}
           />
         </div>
@@ -2216,7 +2220,7 @@ const AuthenticatedHubPage: React.FC<{
                     ? activeReadingSession.participantId
                     : activeReadingSession.hostId)
               )}
-              onExitSession={() => navigate('/hub/chats')}
+              onExitSession={() => navigate('/hub/chats', { replace: true })}
             />
           ) : (
             <div className="flex-1 flex items-center justify-center p-6">
@@ -2570,6 +2574,7 @@ const AuthenticatedHubPage: React.FC<{
       {/* =====================================================================
           MODAL 5: EDIT NICKNAME MODAL
       ===================================================================== */}
+      {showChatCardCustomizer && <ChatCardCustomizerModal user={currentUser} style={parseChatCardStyle(currentUser.chatCardStyle)} onClose={() => setShowChatCardCustomizer(false)} onSave={async (style) => { await updateUserProfile({ chatCardStyle: JSON.stringify(style) }); }} />}
       {nicknameModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div

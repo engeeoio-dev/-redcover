@@ -3,6 +3,7 @@ import { BellOff, Pin, Pencil, Trash2, X } from 'lucide-react';
 import { UserProfile } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
 import { formatPresenceStatus, subscribeUserPresence, UserPresenceState } from '../../services/firebase/presenceService';
+import { CHAT_CARD_PRESETS, parseChatCardStyle } from './chatCardStyles';
 
 interface Props {
   id: string; user?: UserProfile; name: string; username: string; unread: number;
@@ -55,6 +56,8 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
   }, [menu]);
   const presenceStatus = formatPresenceStatus(presence, user?.isOnline, user?.showOnlineStatus !== false);
   const activityLabel = user?.showOnlineStatus === false ? '' : presenceStatus.isOnline ? 'Active now' : presenceStatus.text || 'Activity unavailable';
+  const cardStyle = parseChatCardStyle(user?.chatCardStyle);
+  const cardPreset = CHAT_CARD_PRESETS.find((preset) => preset.id === cardStyle.presetId) || CHAT_CARD_PRESETS[0];
   return <>
     <div ref={cardRef} role="button" tabIndex={0} aria-label={`Open chat with ${name}`} aria-haspopup="menu"
       onPointerDown={(e) => { if (e.button !== 0) return; held.current = false; start.current = { x: e.clientX, y: e.clientY }; cancel(); hold.current = setTimeout(openMenu, 480); }}
@@ -63,25 +66,30 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
       onContextMenu={(e) => { e.preventDefault(); cancel(); openMenu(); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); openMenu(); } }}
       onClick={(event) => { if (held.current) { held.current = false; return; } onOpen(event.currentTarget.getBoundingClientRect()); }}
-      className={`chat-activity-card relative flex h-auto w-[150px] aspect-[20/23] min-w-0 cursor-pointer select-none flex-col overflow-hidden rounded-[1.15rem] border text-left shadow-sm ${unread ? 'chat-activity-card-unread border-[#E43136]/45' : 'border-[#DDDDE5] dark:border-[#34343E]'}`}>
+      className={`chat-activity-card relative flex h-auto w-[150px] aspect-[20/23] min-w-0 cursor-pointer select-none flex-col overflow-hidden rounded-[1.15rem] border text-left shadow-sm transition-[border-color,border-width,box-shadow] duration-200 ${unread ? 'chat-activity-card-unread border-2 border-[#E43136] shadow-[0_0_0_1px_rgba(228,49,54,0.12)]' : 'border-[#DDDDE5] dark:border-[#34343E]'}`}>
       <div className="chat-activity-card-top relative flex min-h-0 flex-[2] flex-col p-2.5 sm:p-3">
-        {pinned && <Pin aria-label="Pinned" className="absolute right-2 top-2 h-3.5 w-3.5 fill-[#E43136] text-[#E43136]" />}
-        <div className="flex min-w-0 items-start gap-1.5 pr-2 sm:gap-2">
+        <div aria-hidden="true" className="absolute inset-0" style={cardStyle.backgroundUrl ? { backgroundImage: `linear-gradient(135deg,rgba(9,12,24,.32),rgba(25,12,35,.44)),url("${cardStyle.backgroundUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: cardPreset.background }} />
+        {cardStyle.emoji && <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-3 z-[1] text-3xl drop-shadow-lg">{cardStyle.emoji}</span>}
+        {pinned && <Pin aria-label="Pinned" className="absolute right-2 top-2 z-[2] h-3.5 w-3.5 fill-white text-white drop-shadow" />}
+        <div className="relative z-[1] flex min-w-0 items-start gap-1.5 rounded-2xl border border-white/25 bg-black/35 p-2 pr-7 text-white shadow-lg backdrop-blur-md sm:gap-2 sm:p-2.5 sm:pr-7">
           <div className="chat-activity-avatar relative shrink-0 rounded-full p-[2px]">
             <UserAvatar user={user} name={name} size="sm" />
             {presenceStatus.isOnline && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#1D1D25]" />}
           </div>
-          <div className="min-w-0 pt-0.5"><p className="line-clamp-2 text-[12px] font-extrabold leading-[1.15] sm:text-sm">{name}</p><p className="mt-1 truncate text-[10px] font-medium text-[#777782] dark:text-[#A5A5B2]">@{username}</p></div>
+          <div className="min-w-0 pt-0.5"><p className="line-clamp-2 text-[12px] font-extrabold leading-[1.15] sm:text-sm">{name}</p><p className="mt-1 truncate text-[10px] font-medium text-white/80">@{username}</p></div>
         </div>
       </div>
       {muted && <BellOff aria-label="Muted" title="Muted" className="absolute bottom-2 left-2 z-10 h-3.5 w-3.5 text-[#777782] dark:text-[#B8B8C2]" />}
       <div className={`chat-activity-card-bottom flex min-h-0 flex-1 flex-col justify-center border-t border-black/5 px-2 py-1.5 dark:border-white/10 sm:px-3 ${muted ? 'pl-7' : ''}`}>
-        <p className={`truncate text-[11px] ${unread ? 'font-bold text-[#D82D39] dark:text-[#FF727B]' : 'text-[#555560] dark:text-[#C1C1CA]'}`}>{preview || 'No messages yet'}</p>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <p className={`min-w-0 flex-1 truncate text-[11px] ${unread ? 'font-bold text-[#D82D39] dark:text-[#FF727B]' : 'text-[#555560] dark:text-[#C1C1CA]'}`}>{preview || 'No messages yet'}</p>
+          {unread > 0 && <span aria-label={`${unread} unread message${unread === 1 ? '' : 's'}`} className="shrink-0 rounded-full bg-[#E43136] px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-white shadow-sm">{unread > 4 ? '4+' : unread} unread</span>}
+        </div>
         <div className="mt-1 flex min-w-0 items-center justify-between gap-1">
           <span className={`min-w-0 truncate text-[9px] font-semibold ${presenceStatus.isOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#858590] dark:text-[#A5A5B2]'}`}>
             {activityLabel}
           </span>
-          <span className="shrink-0 text-[9px] text-[#777782] dark:text-[#A5A5B2]">{time}{unread > 0 ? ` · ${unread}` : ''}</span>
+          <span className="shrink-0 text-[9px] text-[#777782] dark:text-[#A5A5B2]">{time}</span>
         </div>
       </div>
       {menu && <div role="menu" onClick={(event) => event.stopPropagation()} className={`chat-card-inline-menu ${closing ? 'chat-card-inline-menu-closing' : ''}`}>

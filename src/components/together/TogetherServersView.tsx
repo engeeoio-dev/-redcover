@@ -312,7 +312,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
 
   const selectServer = (serverId: string) => {
     setSelectedServerId(serverId);
-    setSearchParams({ serverId });
+    setSearchParams({ serverId }, { replace: true });
     setMembersOpen(false);
     setSettingsOpen(false);
   };
@@ -650,7 +650,7 @@ export const TogetherServersView: React.FC<TogetherServersViewProps> = ({ curren
           <>
             <header className="h-14 shrink-0 border-b border-[#E5E5EB] dark:border-[#2C2C35] px-3 sm:px-5 flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <button type="button" onClick={() => { setSelectedServerId(''); setSearchParams({}); }} className="lg:hidden p-1.5 rounded-lg text-[#777782]" aria-label="Back to server list">
+                <button type="button" onClick={() => { setSelectedServerId(''); setSearchParams({}, { replace: true }); }} className="lg:hidden p-1.5 rounded-lg text-[#777782]" aria-label="Back to server list">
                   <X className="h-4 w-4" />
                 </button>
                 <div className="min-w-0">

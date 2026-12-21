@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X, ZoomIn, ZoomOut } from 'lucide-react';
 
-type CropKind = 'avatar' | 'cover' | 'book-cover';
+type CropKind = 'avatar' | 'cover' | 'book-cover' | 'chat-card';
 
 interface ImageCropModalProps {
   file: File;
@@ -143,9 +143,9 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
           ? Math.min(1, maxCoverDimension / Math.max(sourceWidth, sourceHeight))
           : 1;
       canvas.width =
-        kind === 'avatar' ? 1024 : kind === 'book-cover' ? Math.max(1, Math.round(sourceWidth * coverScale)) : 1600;
+        kind === 'avatar' ? 1024 : kind === 'book-cover' ? Math.max(1, Math.round(sourceWidth * coverScale)) : kind === 'chat-card' ? 1200 : 1600;
       canvas.height =
-        kind === 'avatar' ? 1024 : kind === 'book-cover' ? Math.max(1, Math.round(sourceHeight * coverScale)) : 600;
+        kind === 'avatar' ? 1024 : kind === 'book-cover' ? Math.max(1, Math.round(sourceHeight * coverScale)) : kind === 'chat-card' ? 960 : 600;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('Could not prepare the cropped image.');
       if (kind === 'book-cover' && file.type !== 'image/png' && file.type !== 'image/webp') {
@@ -196,7 +196,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 id="image-crop-title" className="font-display text-lg font-bold">
-              Crop {kind === 'avatar' ? 'Profile Picture' : kind === 'book-cover' ? 'Book Cover' : 'Banner'}
+              Crop {kind === 'avatar' ? 'Profile Picture' : kind === 'book-cover' ? 'Book Cover' : kind === 'chat-card' ? 'Chat Card Background' : 'Banner'}
             </h2>
             <p className="mt-0.5 text-xs text-[#777780] dark:text-[#9E9EA9]">
               Drag to reposition, then adjust zoom.
@@ -224,7 +224,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
               ? 'aspect-square max-w-[min(76vw,380px)] rounded-full'
               : kind === 'book-cover'
               ? 'mx-auto aspect-[3/4] max-w-[min(76vw,320px)] rounded-lg'
-              : 'aspect-[8/3] rounded-xl'
+              : kind === 'chat-card' ? 'aspect-[5/4] max-w-[min(76vw,420px)] rounded-xl' : 'aspect-[8/3] rounded-xl'
           }`}
           style={{ cursor: 'grab' }}
         >

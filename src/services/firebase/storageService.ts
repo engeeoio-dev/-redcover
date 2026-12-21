@@ -687,6 +687,7 @@ export function normalizeUserDoc(id: string, raw: Record<string, any>): UserProf
     publicActivity: Boolean(raw.publicActivity ?? true),
     role: raw.role === 'admin' ? 'admin' : raw.role === 'author' ? 'author' : 'user',
     nameColor: raw.nameColor ? String(raw.nameColor) : undefined,
+    chatCardStyle: typeof raw.chatCardStyle === 'string' ? raw.chatCardStyle.slice(0, 6000) : undefined,
     createdAt: toIsoString(raw.createdAt),
     updatedAt: toIsoString(raw.updatedAt || raw.createdAt),
   };

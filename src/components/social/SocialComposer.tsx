@@ -173,7 +173,7 @@ export const SocialComposer: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => navigate('/create')}
+          onClick={() => navigate('/create', { replace: true })}
           className="py-1.5 px-3.5 rounded-lg bg-[#FFF3F4] dark:bg-[#2D1619] text-[#E43136] hover:bg-[#E43136] hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <PenTool className="w-3.5 h-3.5" />
