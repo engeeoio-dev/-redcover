@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Star,
   BookOpen,
   TrendingUp,
   PenTool,
@@ -32,12 +31,6 @@ const COMPOSER_MODES: {
     needsBook: true,
   },
   {
-    id: 'book_review',
-    label: 'Write a Review',
-    placeholder: 'Share your honest thoughts, favorite moments, and rating for this book...',
-    needsBook: true,
-  },
-  {
     id: 'reading_update',
     label: 'Reading Progress',
     placeholder: 'What chapter are you on and what do you think so far?',
@@ -59,7 +52,6 @@ export const SocialComposer: React.FC = () => {
   const [postType, setPostType] = useState<SocialPostType>('discussion');
   const [text, setText] = useState('');
   const [selectedBookId, setSelectedBookId] = useState<string>('');
-  const [rating, setRating] = useState<number>(5);
   const [progressPercentage, setProgressPercentage] = useState<number>(50);
   const [chapterNumber, setChapterNumber] = useState<number>(1);
   const [submitting, setSubmitting] = useState(false);
@@ -119,7 +111,6 @@ export const SocialComposer: React.FC = () => {
         postType,
         text: text.trim(),
         book: bookForPost,
-        rating: postType === 'book_review' ? rating : 0,
         progressPercentage:
           postType === 'reading_update'
             ? progressPercentage
@@ -160,15 +151,6 @@ export const SocialComposer: React.FC = () => {
       {/* Quick Action Bar */}
       <div className="mt-3.5 pt-3 border-t border-[#F1F1F4] dark:border-[#2C2C35] flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => openWithMode('book_review')}
-            className="py-1.5 px-3 rounded-lg text-xs font-medium text-[#202020] dark:text-[#F4F4F6] hover:bg-[#FFF3F4] dark:hover:bg-[#2D1619] hover:text-[#E43136] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Star className="w-3.5 h-3.5 text-[#E6A02C]" />
-            <span>Write a Review</span>
-          </button>
-
           <button
             type="button"
             onClick={() => openWithMode('book_recommendation')}
@@ -271,37 +253,6 @@ export const SocialComposer: React.FC = () => {
                 )}
               </div>
             )}
-
-          {/* Review Star Rating Control */}
-          {postType === 'book_review' && (
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-[#FFF3F4]/60 dark:bg-[#2D1619]/40 border border-[#E43136]/20">
-              <span className="text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">
-                Your Rating:
-              </span>
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    type="button"
-                    onClick={() => setRating(star)}
-                    aria-label={`Rate ${star} stars`}
-                    className="p-1 cursor-pointer transition-transform hover:scale-110"
-                  >
-                    <Star
-                      className={`w-4 h-4 ${
-                        star <= rating
-                          ? 'fill-[#E6A02C] text-[#E6A02C]'
-                          : 'text-[#DDDDE3] dark:text-[#2C2C35]'
-                      }`}
-                    />
-                  </button>
-                ))}
-              </div>
-              <span className="text-xs font-semibold text-[#E6A02C] tabular-nums">
-                {rating}.0 / 5.0
-              </span>
-            </div>
-          )}
 
           {/* Reading Progress Controls */}
           {postType === 'reading_update' && (

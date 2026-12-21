@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, Navigate, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { Book } from '../models/types';
@@ -24,6 +24,7 @@ import {
   Trash2,
   ChevronRight,
   User,
+  X,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { defaultDb, db, FIREBASE_PROJECT_INFO } from '../services/firebase/firebaseConfig';
@@ -121,6 +122,8 @@ export const ProfilePage: React.FC = () => {
   const [relationshipBusy, setRelationshipBusy] = useState<'follow' | 'friend' | ''>('');
   const [nameColorInput, setNameColorInput] = useState('');
   const [connectionsModal, setConnectionsModal] = useState<ProfileConnectionKind | null>(null);
+  const [profilePhotoPreviewOpen, setProfilePhotoPreviewOpen] = useState(false);
+  const avatarFileInputRef = useRef<HTMLInputElement>(null);
   const [livePresence, setLivePresence] = useState<UserPresenceState | null>(null);
   const [, setPresenceClock] = useState(0);
 
@@ -257,6 +260,7 @@ export const ProfilePage: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
+    if (field === 'avatar') setProfilePhotoPreviewOpen(false);
     setCropTarget({ file, field });
   };
 
@@ -292,12 +296,13 @@ export const ProfilePage: React.FC = () => {
           className="h-36 sm:h-48 bg-gradient-to-r from-[#FBE5E8] via-[#FFF3F4] to-[#FBE5E8] dark:from-[#2D1619] dark:to-[#16161A]"
         />
 
-        <div className="px-4 sm:px-8 pb-5 sm:pb-6 -mt-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div className="flex min-w-0 flex-col sm:flex-row sm:items-end gap-4">
+        <div className="px-4 sm:px-8 pb-5 sm:pb-6 -mt-10 flex flex-col justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <div className="flex items-end gap-4 sm:gap-5">
-              <div className="ring-4 ring-white dark:ring-[#16161A] rounded-full w-fit">
+              <button type="button" onClick={() => setProfilePhotoPreviewOpen(true)} aria-label="View profile photo" className="relative w-fit rounded-full ring-4 ring-white transition hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-violet-500 dark:ring-[#16161A]">
                 <UserAvatar user={profileUser} size="xl" showPresence />
-              </div>
+                {isSelf && <span className="absolute bottom-0 right-0 grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-[#E43136] text-white dark:border-[#16161A]"><Edit3 className="h-3.5 w-3.5" /></span>}
+              </button>
               <div className="flex items-end gap-3 pb-1 sm:gap-5 sm:pb-1">
                 {[
                   { kind: 'followers' as const, label: 'Followers', count: followerUsers.length },
@@ -317,7 +322,7 @@ export const ProfilePage: React.FC = () => {
                 ))}
               </div>
             </div>
-            <div className="min-w-0 pt-2">
+            <div className="min-w-0 pt-1">
               <div className="flex items-center gap-2.5">
                 <h1
                   className="font-display text-xl sm:text-2xl font-bold text-[#202020] dark:text-[#F4F4F6]"
@@ -759,6 +764,23 @@ export const ProfilePage: React.FC = () => {
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {profilePhotoPreviewOpen && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm animate-in fade-in duration-150" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfilePhotoPreviewOpen(false); }}>
+          <section role="dialog" aria-modal="true" aria-label="Profile photo preview" className="relative w-full max-w-md rounded-3xl border border-white/15 bg-[#15151B] p-4 text-white shadow-2xl animate-in zoom-in-95 duration-200">
+            <button type="button" onClick={() => setProfilePhotoPreviewOpen(false)} aria-label="Close profile photo" className="absolute right-3 top-3 z-10 rounded-full bg-black/50 p-2 text-white/80 hover:bg-black/70"><X className="h-4 w-4" /></button>
+            {profileUser.photoURL ? (
+              <img src={profileUser.photoURL} alt={`${profileUser.displayName}'s profile photo`} className="mx-auto aspect-square max-h-[min(68vh,440px)] w-full rounded-2xl object-cover" />
+            ) : (
+              <div className="mx-auto grid aspect-square max-h-[min(68vh,440px)] w-full place-items-center rounded-2xl bg-gradient-to-br from-cyan-500 via-violet-500 to-pink-500 text-7xl font-bold">{profileUser.displayName.slice(0, 1).toUpperCase()}</div>
+            )}
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <div className="min-w-0"><p className="truncate text-sm font-bold">{profileUser.displayName}</p><p className="truncate text-xs text-white/60">@{profileUser.username}</p></div>
+              {isSelf && <button type="button" onClick={() => avatarFileInputRef.current?.click()} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl bg-[#E43136] px-4 text-xs font-semibold text-white hover:bg-[#C92B31]"><Upload className="h-4 w-4" />Change photo</button>}
+            </div>
+            {isSelf && <input ref={avatarFileInputRef} type="file" accept="image/*" className="sr-only" onChange={(event) => void handleProfileImageUpload(event, 'avatar')} />}
+          </section>
         </div>
       )}
       {cropTarget && (

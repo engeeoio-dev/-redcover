@@ -53,7 +53,7 @@ export const PrivacyPolicyPage: React.FC = () => {
               <strong>Account & Profile Information:</strong> When you register an account, we collect your name, username, email address, password hash, and optional profile bio and avatar image.
             </li>
             <li>
-              <strong>User-Generated Content:</strong> Books, stories, chapters, covers, audio narrations, and PDF files you upload or publish, as well as comments, chapter annotations, reviews, and community posts.
+              <strong>User-Generated Content:</strong> Books, stories, chapters, covers, audio narrations, and original read files you upload or publish, as well as comments, chapter annotations, reviews, and community posts.
             </li>
             <li>
               <strong>Communication & Social Features:</strong> Messages exchanged within direct chats, group discussions, reading invitations, and friend lists.
@@ -94,7 +94,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           <ul className="list-disc pl-5 space-y-1.5">
             <li><strong>Google sign-in:</strong> Manages secure user authentication through OAuth.</li>
             <li><strong>Cloud Firestore & Realtime Database:</strong> Stores application metadata, book records, comments, and real-time chat messages.</li>
-            <li><strong>Cloud file storage:</strong> Securely hosts user-uploaded book covers, chapter PDFs, and avatars.</li>
+            <li><strong>Cloud file storage:</strong> Securely hosts user-uploaded book covers, original read files, and avatars.</li>
           </ul>
           <p>
             These processors handle your data strictly in accordance with modern security standards and industry best practices.

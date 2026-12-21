@@ -46,20 +46,11 @@ export const AnalyticsPage: React.FC = () => {
     const totalLikes = myBooks.reduce((acc, b) => acc + (b.likes || 0), 0);
     const totalSaves = myBooks.reduce((acc, b) => acc + (b.saves || 0), 0);
     const totalReviews = myBooks.reduce((acc, b) => acc + (b.reviewsCount || 0), 0);
-    const totalRatingCount = myBooks.reduce((acc, book) => acc + (book.reviewsCount || 0), 0);
-    const avgRating = totalRatingCount
-      ? (
-          myBooks.reduce((acc, book) => acc + (book.rating || 0) * (book.reviewsCount || 0), 0) /
-          totalRatingCount
-        ).toFixed(1)
-      : '—';
-
     return {
       totalViews,
       totalLikes,
       totalSaves,
       totalReviews,
-      avgRating,
     };
   }, [myBooks]);
 
@@ -160,9 +151,6 @@ export const AnalyticsPage: React.FC = () => {
           </div>
           <div className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-[#202020] dark:text-white">
             {accountStats.totalReviews.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-[#6E6E77] dark:text-[#9E9EA9]">
-            Average rating: {accountStats.avgRating}/5
           </div>
         </div>
       </div>
@@ -314,7 +302,7 @@ export const AnalyticsPage: React.FC = () => {
                 {/* Footer Controls */}
                 <div className="flex items-center justify-between pt-1">
                   <div className="text-[11px] text-[#6E6E77] dark:text-[#9E9EA8]">
-                    ⭐ {book.rating} ({book.reviewsCount} reviews)
+                    {book.reviewsCount} reader reviews
                   </div>
                   <div className="flex gap-2">
                     <Link

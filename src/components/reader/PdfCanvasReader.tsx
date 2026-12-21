@@ -478,7 +478,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
             disabled={currentPage <= 1}
             onClick={() => goToPage(currentPage - 1)}
             className="p-1.5 rounded-lg border border-current/15 disabled:opacity-35 hover:border-[#E43136] cursor-pointer"
-            title="Previous PDF Page"
+            title="Previous Original Read Page"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
@@ -502,7 +502,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                 if (!Number.isNaN(parsed)) goToPage(parsed);
                 else setPageInput(String(currentPage));
               }}
-              aria-label="Current PDF page number"
+              aria-label="Current Original Read page number"
               className="w-11 text-center py-1 px-1.5 rounded-md border border-current/20 bg-transparent font-semibold tabular-nums text-xs"
             />
             <span className="opacity-75 tabular-nums">/ {totalPages}</span>
@@ -513,7 +513,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
             disabled={currentPage >= totalPages}
             onClick={() => goToPage(currentPage + 1)}
             className="p-1.5 rounded-lg border border-current/15 disabled:opacity-35 hover:border-[#E43136] cursor-pointer"
-            title="Next PDF Page"
+            title="Next Original Read Page"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
@@ -625,10 +625,10 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               type="button"
               onClick={() => localFileInputRef.current?.click()}
               className="px-2 py-1 rounded-lg border border-current/20 hover:border-[#E43136] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
-              title="Open local PDF file in PDF.js canvas"
+              title="Open a local Original Read file"
             >
               <Upload className="w-3 h-3 text-[#E43136]" />
-              <span className="hidden lg:inline">Load Local PDF</span>
+              <span className="hidden lg:inline">Load Local Original Read</span>
             </button>
           )}
         </div>
@@ -652,10 +652,10 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                 <FileText className="w-5 h-5 text-[#E43136] animate-pulse" />
                 <div>
                   <h3 className="text-sm font-bold text-[#171717] dark:text-[#F5F5F7]">
-                    Rendering Original PDF Pages...
+                    Opening Original Read pages...
                   </h3>
                   <p className="text-xs text-[#777782]">
-                    Initializing PDF.js engine ({loadProgress}%)
+                    Initializing reader engine ({loadProgress}%)
                   </p>
                 </div>
               </div>
@@ -681,10 +681,10 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
               <AlertCircle className="w-6 h-6" />
             </div>
             <h3 className="text-base font-bold text-[#171717] dark:text-[#F5F5F7]">
-              Could Not Stream Raw PDF File
+              Could Not Open Original Read
             </h3>
             <p className="text-xs text-[#777782] leading-relaxed">
-              {errorMessage} You can retry loading the remote file or select the PDF from your device
+              {errorMessage.replace(/original pdf/gi, 'Original Read').replace(/\bpdf\b/gi, 'Original Read')} You can retry loading the remote file or select the original read file from your device
               {onSwitchToTextMode && <> or read the book in Redcover Text Reader mode</>}.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
@@ -694,7 +694,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                 className="py-2 px-4 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                Retry Loading PDF
+                Retry Original Read
               </button>
               <button
                 type="button"
@@ -702,7 +702,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                 className="py-2 px-4 rounded-xl border border-[#DDDCE3] dark:border-[#2A2A32] text-xs font-semibold text-[#171717] dark:text-[#F5F5F7] hover:border-[#E43136] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5 text-[#E43136]" />
-                Select Local PDF File
+                Select Original Read File
               </button>
               {onSwitchToTextMode && (
                 <button
@@ -782,7 +782,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                   </div>
 
                   <div className="pt-8 mt-8 border-t border-[#EBEBEF] flex items-center justify-between text-[11px] text-[#777782] tabular-nums">
-                    <span>Redcover PDF Print Sheet</span>
+                    <span>Redcover Original Read</span>
                     <span className="font-semibold text-[#171717]">
                       Page {sheet.pageNumber} of {synthesizedPrintPages.length}
                     </span>

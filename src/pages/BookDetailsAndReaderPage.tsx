@@ -6,7 +6,6 @@ import {
   Heart,
   Share2,
   Flag,
-  Star,
   Eye,
   ArrowLeft,
   ChevronLeft,
@@ -445,7 +444,6 @@ export const BookDetailsPage: React.FC = () => {
     books,
     booksLoading,
     users,
-    reviews,
     savedBooks,
     likedBooks,
     postLikes,
@@ -458,7 +456,6 @@ export const BookDetailsPage: React.FC = () => {
     toggleSaveBook,
     toggleLikeBook,
     toggleFollowUser,
-    submitReview,
     submitReport,
     incrementBookView,
     startOrGetChat,
@@ -546,14 +543,6 @@ export const BookDetailsPage: React.FC = () => {
     }
   };
 
-  const bookReviews = useMemo(
-    () =>
-      reviews
-        .filter((r) => r.bookId === bookId)
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    [reviews, bookId]
-  );
-
   const relatedBooks = useMemo(
     () => {
       const related = collapseGraphicNovelSeries(
@@ -572,9 +561,6 @@ export const BookDetailsPage: React.FC = () => {
     [books, bookId, book]
   );
 
-  const [ratingInput, setRatingInput] = useState(5);
-  const [reviewText, setReviewText] = useState('');
-  const [submittingReview, setSubmittingReview] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
   const [showShareModal, setShowShareModal] = useState(false);
@@ -694,18 +680,6 @@ export const BookDetailsPage: React.FC = () => {
     }
   };
 
-  const handleReviewSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reviewText.trim()) return;
-    setSubmittingReview(true);
-    try {
-      await submitReview(book, ratingInput, reviewText);
-      setReviewText('');
-    } finally {
-      setSubmittingReview(false);
-    }
-  };
-
   const handleReportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportReason.trim()) return;
@@ -741,7 +715,7 @@ export const BookDetailsPage: React.FC = () => {
                 {book.contentType === 'graphic_novel'
                   ? `${graphicNovelParts.length} ${graphicNovelParts.length === 1 ? 'episode' : 'episodes'} · Graphic novel series`
                   : book.format === 'pdf'
-                    ? `PDF Edition · Text, Original PDF & Audio (${totalChapterCount} Sections)`
+                    ? `Original Read Edition · Text & Audio (${totalChapterCount} Sections)`
                     : `${totalChapterCount} Chapters`}
               </span>
               <span aria-hidden="true">·</span>
@@ -817,18 +791,8 @@ export const BookDetailsPage: React.FC = () => {
               </div>
             )}
 
-            {/* Quick Ratings & Engagement Bar */}
+            {/* Engagement Bar */}
             <div className="flex flex-wrap items-center gap-4 sm:gap-6 py-3 border-y border-[#F1F1F4] dark:border-[#2C2C35] text-xs sm:text-sm tabular-nums">
-              <div className="flex items-center gap-1.5">
-                <Star className="w-4 h-4 fill-[#E6A02C] text-[#E6A02C]" />
-                <span className="font-bold text-[#202020] dark:text-[#F4F4F6]">
-                  {book.rating.toFixed(1)}
-                </span>
-                <span className="text-xs text-[#777780]">
-                  ({Math.max(book.reviewsCount, bookReviews.length)} reviews)
-                </span>
-              </div>
-
               <div className="flex items-center gap-1.5 text-[#777780] dark:text-[#9E9EA9]">
                 <Eye className="w-4 h-4" />
                 <span>{book.views.toLocaleString()} views</span>
@@ -885,7 +849,7 @@ export const BookDetailsPage: React.FC = () => {
                     className="py-2.5 px-4 sm:py-3 sm:px-5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] bg-white dark:bg-[#181820] text-[#202020] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer active:scale-98"
                   >
                     <FileText className="w-4 h-4 text-[#E43136]" />
-                    <span>Original PDF</span>
+                    <span>Original Read</span>
                   </button>
                 )}
 
@@ -1330,121 +1294,6 @@ export const BookDetailsPage: React.FC = () => {
             )}
           </div>
         )}
-      </section>
-
-      {/* Reviews Section */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-5">
-          <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-6 space-y-4">
-            <h2 className="font-display text-xl font-semibold text-[#202020] dark:text-[#F4F4F6]">
-              Write a Review
-            </h2>
-            <p className="text-xs text-[#777780] dark:text-[#9E9EA9]">
-              Share your thoughts with the author and fellow Redcover readers. One review per reader is synced in real time.
-            </p>
-
-            <form onSubmit={handleReviewSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-[#777780] mb-1.5">
-                  Your Rating
-                </label>
-                <div className="flex items-center gap-2">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setRatingInput(star)}
-                      className="p-1 cursor-pointer"
-                    >
-                      <Star
-                        className={`w-6 h-6 ${
-                          star <= ratingInput
-                            ? 'fill-[#E6A02C] text-[#E6A02C]'
-                            : 'text-[#DDDDE3] dark:text-[#2C2C35]'
-                        }`}
-                      />
-                    </button>
-                  ))}
-                  <span className="text-xs font-semibold ml-2 tabular-nums">
-                    {ratingInput}.0 / 5.0
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#777780] mb-1.5">
-                  Review Commentary
-                </label>
-                <textarea
-                  rows={4}
-                  required
-                  value={reviewText}
-                  onChange={(e) => setReviewText(e.target.value)}
-                  placeholder="What stood out to you about this book?"
-                  className="w-full rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] p-3 text-sm text-[#202020] dark:text-[#F4F4F6] focus:outline-none focus:border-[#E43136]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={submittingReview}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {submittingReview ? 'Publishing Review...' : 'Submit Review'}
-              </button>
-            </form>
-          </div>
-        </div>
-
-        <div className="lg:col-span-7 space-y-4">
-          <h2 className="font-display text-xl font-semibold text-[#202020] dark:text-[#F4F4F6]">
-            Reader Reviews ({bookReviews.length})
-          </h2>
-
-          {bookReviews.length > 0 ? (
-            <div className="space-y-3">
-              {bookReviews.map((rev) => (
-                <div
-                  key={rev.id}
-                  className="bg-white dark:bg-[#16161A] rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] p-4 space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <Link
-                      to={`/profile/${rev.userId}`}
-                      className="flex items-center gap-2.5 text-sm font-semibold text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136]"
-                    >
-                      <UserAvatar
-                        user={{
-                          displayName: rev.userName,
-                          photoURL: rev.userAvatar,
-                          isOnline: false,
-                          showOnlineStatus: false,
-                        }}
-                        size="sm"
-                      />
-                      <span>{rev.userName}</span>
-                    </Link>
-                    <div className="flex items-center gap-1 text-xs tabular-nums">
-                      <Star className="w-3.5 h-3.5 fill-[#E6A02C] text-[#E6A02C]" />
-                      <span className="font-semibold">{rev.rating}.0</span>
-                      <span className="text-[#777780] ml-2">
-                        {new Date(rev.createdAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                  </div>
-                  <p className="text-sm text-[#202020] dark:text-[#F4F4F6] leading-relaxed">
-                    {rev.text}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="No reader reviews yet"
-              description="Be the first reader to rate and review this book."
-            />
-          )}
-        </div>
       </section>
 
       {/* Related Books */}
@@ -2447,13 +2296,13 @@ export const ReaderPage: React.FC = () => {
       let nextBookmarks: SavedBookmarkItem[];
       if (existingPdfBm) {
         nextBookmarks = bookmarksList.filter((b) => b.id !== existingPdfBm.id);
-        addToast(`Removed bookmark from PDF Page ${currentPdfPage}.`, 'info');
+        addToast(`Removed bookmark from Original Read Page ${currentPdfPage}.`, 'info');
       } else {
         const newBm: SavedBookmarkItem = {
           id: `bm_pdf_${currentPdfPage}_${Date.now()}`,
           mode: 'pdf',
           chapterIndex: currentChapterIndex,
-          chapterTitle: `PDF Page ${currentPdfPage}`,
+          chapterTitle: `Original Read Page ${currentPdfPage}`,
           paragraphIndex: 0,
           pdfPage: currentPdfPage,
           snippet: `${book?.title} — Page ${currentPdfPage} of ${totalPdfPages}`,
@@ -2461,7 +2310,7 @@ export const ReaderPage: React.FC = () => {
           createdAt: new Date().toISOString(),
         };
         nextBookmarks = [newBm, ...bookmarksList];
-        addToast(`Bookmarked PDF Page ${currentPdfPage} in Firebase!`, 'success');
+        addToast(`Bookmarked Original Read Page ${currentPdfPage}.`, 'success');
       }
       const hasAny = nextBookmarks.length > 0;
       setBookmarksList(nextBookmarks);
@@ -2648,7 +2497,7 @@ export const ReaderPage: React.FC = () => {
       );
       setAiNormalizedText(cleanNarrative.text);
       addToast(
-        'AI PDF Cleaner: Converted text into smooth narration for the audio reader!',
+        'Original Read text cleaned into smooth narration for the audio reader!',
         'success'
       );
     } catch {
@@ -2880,7 +2729,7 @@ export const ReaderPage: React.FC = () => {
               </h1>
               <p className="text-[10px] sm:text-[11px] opacity-70 truncate leading-tight">
                 {readingMode === 'pdf'
-                  ? `Original PDF · Page ${currentPdfPage} of ${totalPdfPages}`
+                  ? `Original Read · Page ${currentPdfPage} of ${totalPdfPages}`
                   : currentChapter.title}
               </p>
             </div>
@@ -2937,7 +2786,7 @@ export const ReaderPage: React.FC = () => {
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>PDF</span>
+              <span>Original Read</span>
             </button>
           )}
 
@@ -3254,7 +3103,7 @@ export const ReaderPage: React.FC = () => {
               {readingMode === 'pdf' ? (
                 <div className="space-y-3">
                   <div className="px-1 flex items-center justify-between text-xs font-semibold opacity-75">
-                    <span>PDF Page Navigation</span>
+                    <span>Original Read Page Navigation</span>
                     <span>{totalPdfPages} Pages</span>
                   </div>
                   <div className="grid grid-cols-4 gap-2">
@@ -3365,7 +3214,7 @@ export const ReaderPage: React.FC = () => {
               <label className="block text-[11px] font-semibold opacity-80">
                 Personal Note for{' '}
                 {readingMode === 'pdf'
-                  ? `PDF Page ${currentPdfPage}`
+                  ? `Original Read Page ${currentPdfPage}`
                   : `Chapter ${currentChapter.chapterNumber}`}
               </label>
               <div className="flex items-center gap-2">
@@ -3386,7 +3235,7 @@ export const ReaderPage: React.FC = () => {
                       chapterIndex: currentChapterIndex,
                       chapterTitle:
                         readingMode === 'pdf'
-                          ? `PDF Page ${currentPdfPage}`
+                          ? `Original Read Page ${currentPdfPage}`
                           : currentChapter.title,
                       paragraphIndex: currentParagraphIdx,
                       pdfPage: readingMode === 'pdf' ? currentPdfPage : undefined,
@@ -4616,7 +4465,7 @@ export const ReaderPage: React.FC = () => {
                   </span>
                   <h4 className="text-xs sm:text-sm font-bold flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-violet-500" />
-                    <span>PDF to Audio Story Cleaner</span>
+                    <span>Original Read to Audio Story Cleaner</span>
                   </h4>
                   {aiNormalizedText && (
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold border border-emerald-500/20">
@@ -4625,7 +4474,7 @@ export const ReaderPage: React.FC = () => {
                   )}
                 </div>
                 <p className="text-xs opacity-75 max-w-xl leading-relaxed">
-                  Converts noisy PDF OCR extracts, broken headers, page numbers, and hyphenated lines into natural, flowing story narration for smooth audiobook listening.
+                  Converts noisy scanned text, broken headers, page numbers, and hyphenated lines into natural, flowing story narration for smooth audiobook listening.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -4653,7 +4502,7 @@ export const ReaderPage: React.FC = () => {
                       ? 'Cleaning with Gemini AI...'
                       : aiNormalizedText
                       ? 'Re-clean Chapter with AI'
-                      : 'Clean PDF with Free AI'}
+                      : 'Clean Original Read with Free AI'}
                   </span>
                 </button>
               </div>

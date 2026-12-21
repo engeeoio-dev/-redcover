@@ -11,7 +11,6 @@ import {
   X,
   Ban,
   BookOpen,
-  Star,
   UserPlus,
   Search,
   Plus,
@@ -1782,10 +1781,6 @@ const AuthenticatedHubPage: React.FC<{
                             >
                               {book?.title || rev.bookTitle || 'Book'}
                             </Link>
-                            <span className="inline-flex items-center gap-0.5 text-xs font-bold text-[#D97706] shrink-0">
-                              <Star className="w-3 h-3 fill-[#D97706]" />
-                              {rev.rating}
-                            </span>
                           </div>
                           <p className="text-xs text-[#6E6E77] line-clamp-2 mt-1">
                             {rev.text}

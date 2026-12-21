@@ -83,7 +83,7 @@ export const AboutPage: React.FC = () => {
             Independent Publishing
           </h3>
           <p className="text-xs sm:text-sm text-[#6E6E77] dark:text-[#9E9EA8] leading-relaxed">
-            Create, format, and publish your original stories or upload PDF manuscripts. Authors maintain full ownership of their work with comprehensive engagement stats.
+            Create, format, and publish your original stories or upload manuscripts for Original Read. Authors maintain full ownership of their work with comprehensive engagement stats.
           </p>
         </div>
 

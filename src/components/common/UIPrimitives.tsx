@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Star,
   Eye,
   Heart,
   Bookmark,
@@ -228,10 +227,6 @@ export const BookCard: React.FC<{
         <div className="flex items-center justify-between gap-1.5 text-[10px] sm:text-xs mb-1 sm:mb-1.5">
           <span className={`font-semibold truncate ${book.contentType === 'graphic_novel' ? 'rounded-full bg-[#E43136]/10 px-2 py-0.5 text-[#E43136]' : 'text-[#E43136]'}`}>
             {book.contentType === 'graphic_novel' ? 'GRAPHIC NOVEL' : book.category}
-          </span>
-          <span className="inline-flex items-center gap-0.5 sm:gap-1 text-[#202020] dark:text-[#F4F4F6] font-semibold tabular-nums shrink-0">
-            <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-[#E6A02C] text-[#E6A02C]" />
-            {book.rating.toFixed(1)}
           </span>
         </div>
 

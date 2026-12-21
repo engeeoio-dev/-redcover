@@ -261,6 +261,7 @@ export interface CommentThreadProps {
   targetTitle?: string;
   postLink?: string;
   expanded: boolean;
+  stickyComposer?: boolean;
   onToggleExpand: (expanded: boolean) => void;
   externalInputRef?: React.RefObject<HTMLTextAreaElement | null>;
   quickReactions?: string[];
@@ -278,6 +279,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   targetTitle,
   postLink,
   expanded,
+  stickyComposer = false,
   onToggleExpand,
   externalInputRef,
   quickReactions,
@@ -820,7 +822,8 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   };
 
   return (
-    <div className="pt-1.5 space-y-2.5">
+    <div className={stickyComposer ? 'flex h-full min-h-0 flex-col' : 'pt-1.5 space-y-2.5'}>
+      <div className={stickyComposer ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-2.5 pb-3' : ''}>
       {/* Header Bar when Comments Exist: View All Toggle + Sort Selector */}
       {allItemComments.length > 0 && (
         <div className="flex items-center justify-between gap-2">
@@ -873,7 +876,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       {visibleRootComments.length > 0 && (
         <div
           className={`space-y-2 ${
-            expanded ? 'max-h-[420px] overflow-y-auto pr-1' : ''
+            expanded && !stickyComposer ? 'max-h-[420px] overflow-y-auto pr-1' : ''
           }`}
         >
           {visibleRootComments.map((rootCmt) => {
@@ -970,6 +973,8 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
         </div>
       )}
 
+      </div>
+
       {reportingComment && (
         <ReportModal
           isOpen
@@ -990,8 +995,9 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       )}
 
       {/* Active Reply Banner */}
+      <div className={stickyComposer ? 'shrink-0 border-t border-[#ECECF0] bg-white pt-2.5 dark:border-[#2C2C35] dark:bg-[#16161A] sm:pt-3' : ''}>
       {replyTarget && (
-        <div className="px-3 py-1.5 rounded-lg bg-[#FFF3F4] dark:bg-[#2D1619] border border-[#E43136]/20 flex items-center justify-between gap-2 text-[11px] text-[#E43136]">
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[#E43136]/20 bg-[#FFF3F4] px-3 py-2 text-[11px] text-[#E43136] dark:bg-[#2D1619]">
           <span className="font-semibold truncate">
             Replying to @{replyTarget.replyToUsername} ({replyTarget.replyToName})
           </span>
@@ -1006,7 +1012,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       )}
 
       {/* Inline Comment Input with Quick Emoji Bar */}
-      <form onSubmit={handleSubmit} className="flex items-end gap-2">
+      <form onSubmit={handleSubmit} className={`flex items-end gap-2 ${stickyComposer ? 'pb-[max(.5rem,env(safe-area-inset-bottom))]' : ''}`}>
         <UserAvatar
           user={{
             displayName: currentUser?.displayName || 'Reader',
@@ -1047,7 +1053,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                 ? `Reply to @${replyTarget.replyToUsername}...`
                 : placeholder || `Add a comment for ${postAuthorName.split(' ')[0]}...`
             }
-            className="w-full min-h-9 max-h-[120px] resize-none overflow-y-auto py-2 pb-5 pl-3 pr-20 sm:pr-28 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] focus:border-[#E43136] focus:bg-white dark:focus:bg-[#16161A] focus:outline-none text-xs text-[#202020] dark:text-[#F4F4F6] transition-colors"
+            className={`w-full ${stickyComposer ? 'min-h-11' : 'min-h-9'} max-h-[120px] resize-none overflow-y-auto py-2 pb-5 pl-3 pr-20 sm:pr-28 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] focus:border-[#E43136] focus:bg-white dark:focus:bg-[#16161A] focus:outline-none text-xs text-[#202020] dark:text-[#F4F4F6] transition-colors`}
           />
 
           {mentionSuggestions.length > 0 && (
@@ -1105,7 +1111,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
         <button
           type="submit"
           disabled={submitting || !commentText.trim()}
-          className="py-1.5 sm:py-2 px-3 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-40 cursor-pointer shrink-0"
+          className={`shrink-0 rounded-xl bg-[#E43136] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#B9272D] disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 ${stickyComposer ? 'min-h-11 sm:px-4' : 'py-1.5 sm:py-2'}`}
         >
           <Send className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           <span>{replyTarget ? 'Reply' : 'Post'}</span>
@@ -1115,6 +1121,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       <p className="sr-only" aria-live="polite">
         {submitting ? 'Posting comment' : ''}
       </p>
+      </div>
     </div>
   );
 };

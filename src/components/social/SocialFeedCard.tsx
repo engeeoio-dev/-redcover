@@ -6,7 +6,6 @@ import {
   Share2,
   Bookmark,
   BookOpen,
-  Star,
   MoreHorizontal,
   UserPlus,
   UserCheck,
@@ -314,9 +313,9 @@ export const SocialFeedCard: React.FC<{
         };
       case 'book_review':
         return {
-          label: 'Reader Review',
-          bg: 'bg-[#FFF8EB] dark:bg-[#2B2112] text-[#C87D12] dark:text-[#E6A02C] border-[#E6A02C]/25',
-          icon: <Star className="w-3 h-3 fill-current" />,
+          label: 'Reader Thoughts',
+          bg: 'bg-[#EEF4FF] dark:bg-[#172033] text-[#3973B8] dark:text-[#8CB9F0] border-[#3973B8]/20',
+          icon: <MessageCircle className="w-3 h-3" />,
         };
       case 'reading_update':
         return {
@@ -657,10 +656,6 @@ export const SocialFeedCard: React.FC<{
                 {bookDisplayData.contentType === 'graphic_novel' && (
                   <span className="rounded bg-black/25 px-2 py-0.5 text-[10px] font-semibold text-white/80">{graphicNovelPartCount} {graphicNovelPartCount === 1 ? 'part' : 'parts'}</span>
                 )}
-                <span className="inline-flex items-center gap-0.5 font-semibold text-[#202020] dark:text-[#F4F4F6] tabular-nums">
-                  <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-[#E6A02C] text-[#E6A02C]" />
-                  {bookDisplayData.rating.toFixed(1)}
-                </span>
                 {bookDisplayData.views > 0 && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -702,11 +697,11 @@ export const SocialFeedCard: React.FC<{
                   <span>{bookDisplayData.contentType === 'graphic_novel' ? 'View series' : 'View details'}</span>
                 </Link>
                 <Link
-                  to={bookDisplayData.contentType === 'graphic_novel' ? `/graphic-novel/${bookDisplayData.id}` : `/read/${bookDisplayData.id}`}
+                  to={bookDisplayData.contentType === 'graphic_novel' ? `/graphic-novel-series/${bookDisplayData.id}` : `/book/${bookDisplayData.id}`}
                   className="py-1.5 px-3 sm:py-2 sm:px-3.5 rounded-lg sm:rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] text-[#202020] dark:text-[#F4F4F6] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#E43136] transition-colors"
                 >
                   <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#E43136]" />
-                  <span>{bookDisplayData.contentType === 'graphic_novel' ? 'Start reading' : 'Read'}</span>
+                  <span>{bookDisplayData.contentType === 'graphic_novel' ? 'View series' : 'View details'}</span>
                 </Link>
               </div>
             </div>
@@ -732,22 +727,6 @@ export const SocialFeedCard: React.FC<{
 
             <div className="flex-1 min-w-0 space-y-1.5 sm:space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex items-center gap-0.5 sm:gap-1">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star
-                      key={i}
-                      className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${
-                        i < item.rating
-                          ? 'fill-[#E6A02C] text-[#E6A02C]'
-                          : 'text-[#DDDDE3] dark:text-[#2C2C35]'
-                      }`}
-                    />
-                  ))}
-                  <span className="text-[11px] sm:text-xs font-bold text-[#202020] dark:text-[#F4F4F6] ml-1 tabular-nums">
-                    {item.rating.toFixed(1)}
-                  </span>
-                </div>
-
                 {bookDisplayData && (
                   <span className="text-[10px] sm:text-[11px] font-semibold text-[#E43136]">
                     {bookDisplayData.category}
@@ -905,11 +884,6 @@ export const SocialFeedCard: React.FC<{
                 <div className="min-w-0 flex-1 space-y-0.5 sm:space-y-1">
                   <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-[#777780] dark:text-[#9E9EA9]">
                     <span className="font-semibold text-[#E43136]">{bookDisplayData.category}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-0.5 text-[#202020] dark:text-[#F4F4F6] font-semibold tabular-nums">
-                      <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-[#E6A02C] text-[#E6A02C]" />
-                      {bookDisplayData.rating.toFixed(1)}
-                    </span>
                   </div>
 
                   <Link
@@ -1058,7 +1032,7 @@ export const SocialFeedCard: React.FC<{
                 <X className="h-5 w-5" />
               </button>
             </header>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5">
+            <div className="min-h-0 flex-1 overflow-hidden p-3 sm:p-5">
               <CommentThread
                 postId={item.id}
                 postAuthorId={item.authorId}
@@ -1067,6 +1041,7 @@ export const SocialFeedCard: React.FC<{
                 targetTitle={bookDisplayData?.title || item.text.slice(0, 60)}
                 postLink={postTargetLink}
                 expanded
+                stickyComposer
                 onToggleExpand={(expanded) => {
                   if (!expanded) setShowAllComments(false);
                 }}

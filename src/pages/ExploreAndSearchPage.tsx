@@ -24,7 +24,7 @@ import { Book, REDCOVER_CATEGORIES } from '../models/types';
 import { BookCard, EmptyState, UserCard } from '../components/common/UIPrimitives';
 import { collapseGraphicNovelSeries } from '../utils/graphicNovelSeries';
 
-type SortOption = 'popular' | 'rating' | 'views' | 'likes' | 'recent' | 'alpha';
+type SortOption = 'popular' | 'views' | 'likes' | 'recent' | 'alpha';
 
 export interface CategoryMeta {
   name: string;
@@ -156,8 +156,6 @@ export function resolveCanonicalCategory(book: Book): string {
 function sortBooksList(list: Book[], sortBy: SortOption): Book[] {
   return [...list].sort((a, b) => {
     switch (sortBy) {
-      case 'rating':
-        return b.rating - a.rating || b.views - a.views;
       case 'views':
         return b.views - a.views;
       case 'likes':
@@ -394,7 +392,7 @@ const CategoryCarouselSection: React.FC<{
                 No published books in {category.name} yet
               </p>
               <p className="text-[11px] sm:text-xs text-[#777780] dark:text-[#9E9EA9]">
-                Be the first Redcover author to publish a story or PDF book in {category.name}.
+                Be the first Redcover author to publish a story or Original Read book in {category.name}.
               </p>
             </div>
           </div>
@@ -654,7 +652,7 @@ export const ExplorePage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Format filters: All Formats, Stories, PDF Books */}
+            {/* Format filters: All Formats, Stories, Original Read */}
             <div className="flex items-center p-1 rounded-xl bg-[#F1F1F4] dark:bg-[#1F1F26]">
               {(['all', 'story', 'pdf'] as const).map((fmt) => (
                 <button
@@ -667,7 +665,7 @@ export const ExplorePage: React.FC = () => {
                       : 'text-[#777780] hover:text-[#202020] dark:hover:text-white'
                   }`}
                 >
-                  {fmt === 'all' ? 'All Formats' : fmt === 'pdf' ? 'PDF Books' : 'Stories'}
+                  {fmt === 'all' ? 'All Formats' : fmt === 'pdf' ? 'Original Read' : 'Stories'}
                 </button>
               ))}
             </div>
@@ -682,7 +680,6 @@ export const ExplorePage: React.FC = () => {
                 className="text-xs font-semibold bg-transparent text-[#202020] dark:text-[#F4F4F6] focus:outline-none cursor-pointer"
               >
                 <option value="popular">Most Popular</option>
-                <option value="rating">Highest Rated</option>
                 <option value="views">Most Viewed</option>
                 <option value="likes">Most Liked</option>
                 <option value="recent">Recently Published</option>
@@ -911,7 +908,7 @@ export const SearchPage: React.FC = () => {
   } = useRedcover();
 
   const navigate = useNavigate();
-  const [queryText, setQueryText] = useState('');
+  const [queryText, setQueryText] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const [activeTab, setActiveTab] = useState<'all' | 'books' | 'authors' | 'genres'>('all');
   const [showSecretWipeModal, setShowSecretWipeModal] = useState(false);
   const [isSecretWiping, setIsSecretWiping] = useState(false);

@@ -702,7 +702,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             <div className="w-7 h-7 rounded-full bg-purple-50 dark:bg-purple-900/30 text-purple-500 flex items-center justify-center">
               <FileText className="w-4 h-4" />
             </div>
-            <span>Document / PDF</span>
+            <span>Document</span>
           </button>
 
           <button

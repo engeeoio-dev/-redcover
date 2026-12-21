@@ -2,10 +2,6 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import {
   Flame,
-  Users,
-  Star,
-  UserPlus,
-  UserCheck,
   BookOpen,
   Heart,
   BookMarked,
@@ -15,7 +11,6 @@ import {
   Book,
   FeedFilterType,
   SocialPostType,
-  UserProfile,
   ReadingProgress,
 } from '../models/types';
 import { BookCover, UserAvatar } from '../components/common/UIPrimitives';
@@ -62,25 +57,12 @@ export const HomePage: React.FC = () => {
     friendships,
     firebaseUser,
     currentUser,
-    toggleFollowUser,
   } = useRedcover();
 
   const [feedFilter, setFeedFilter] = useState<FeedFilterType>('for_you');
   const [visibleFeedCount, setVisibleFeedCount] = useState<number>(25);
   const [feedSwitching, setFeedSwitching] = useState(false);
   const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
-  const [followBusyUid, setFollowBusyUid] = useState('');
-
-  const handleFollowToggle = async (person: UserProfile) => {
-    if (followBusyUid) return;
-    setFollowBusyUid(person.uid);
-    try {
-      await toggleFollowUser(person);
-    } finally {
-      setFollowBusyUid('');
-    }
-  };
-
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
@@ -481,49 +463,6 @@ export const HomePage: React.FC = () => {
     [publishedBooks]
   );
 
-  // Suggested Readers & Authors
-  const suggestedUsers = useMemo(() => {
-    const candidates: UserProfile[] = [...users];
-
-    collapseGraphicNovelSeries(publishedBooks).forEach((b) => {
-      if (b.authorId && !candidates.some((u) => u.uid === b.authorId)) {
-        candidates.push({
-          uid: b.authorId,
-          username:
-            b.authorUsername ||
-            b.authorName.toLowerCase().replace(/[^a-z0-9]/g, '') ||
-            'author',
-          displayName: b.authorName,
-          photoURL: b.authorAvatar || '',
-          coverURL: '',
-          bio: `Author of "${b.title}" (${b.category})`,
-          followersCount: 0,
-          followingCount: 0,
-          booksCount: 1,
-          streakDays: 0,
-          points: 0,
-          membershipPlan: 'free',
-          isOnline: true,
-          showOnlineStatus: true,
-          publicActivity: true,
-          role: 'author',
-          createdAt: b.createdAt,
-          updatedAt: b.createdAt,
-        });
-      }
-    });
-
-    return candidates
-      .filter((u) => u.uid && u.uid !== firebaseUser?.uid && !blockedSet.has(u.uid))
-      .sort((a, b) => {
-        const aFollowed = followingIds.has(a.uid) ? 1 : 0;
-        const bFollowed = followingIds.has(b.uid) ? 1 : 0;
-        if (aFollowed !== bFollowed) return aFollowed - bFollowed;
-        return b.booksCount * 5 + b.followersCount - (a.booksCount * 5 + a.followersCount);
-      })
-      .slice(0, 5);
-  }, [users, publishedBooks, firebaseUser, blockedSet, followingIds]);
-
   // Personal Reading Journey Stats (100% Backend-Driven)
   const myReadingStats = useMemo(() => {
     const completed = readingProgress.filter((p) => p.percentage >= 100).length;
@@ -594,12 +533,12 @@ export const HomePage: React.FC = () => {
                         </div>
                       </Link>
                       <Link
-                        to={`/read/${book.id}`}
-                        title={`Continue reading ${book.title}`}
-                        aria-label={`Continue reading ${book.title}`}
+                        to={`/book/${book.id}`}
+                        title={`View details for ${book.title}`}
+                        aria-label={`View details for ${book.title}`}
                         className="shrink-0 rounded-lg bg-[#FFF3F4] px-2 py-1 text-[10px] font-bold text-[#E43136] transition-colors hover:bg-[#E43136] hover:text-white dark:bg-[#2D1619]"
                       >
-                        Continue
+                        Details
                       </Link>
                     </div>
                   ))}
@@ -641,32 +580,6 @@ export const HomePage: React.FC = () => {
             </div>
           </section>
         )}
-
-        {/* Keep mobile reader discovery directly after the recent-reading shelf. */}
-        <aside aria-label="Community highlights" className="grid grid-cols-1 gap-3 lg:hidden">
-          {suggestedUsers.length > 0 && (
-            <section className="rounded-xl border border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#16161A]">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-xs font-bold">Suggested readers</h2>
-                <Link to="/explore" className="text-[11px] font-semibold text-[#E43136]">Explore</Link>
-              </div>
-              <div className="flex snap-x gap-2 overflow-x-auto pb-1 no-scrollbar">
-                {suggestedUsers.slice(0, 5).map((person) => (
-                  <div key={person.uid} className="flex w-44 shrink-0 snap-start items-center gap-2 rounded-xl border border-[#EEEEF2] p-2 dark:border-[#262630]">
-                    <Link to={`/profile/${person.uid}`} className="shrink-0"><UserAvatar user={person} size="sm" /></Link>
-                    <Link to={`/profile/${person.uid}`} className="min-w-0 flex-1">
-                      <span className="block truncate text-[11px] font-bold">{person.displayName}</span>
-                      <span className="block truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">@{person.username}</span>
-                    </Link>
-                    <button type="button" disabled={Boolean(followBusyUid)} onClick={() => void handleFollowToggle(person)} className="min-h-10 shrink-0 rounded-lg bg-[#FFF3F4] px-2 text-[10px] font-bold text-[#E43136] dark:bg-[#2D1619] disabled:opacity-60">
-                      {followBusyUid === person.uid ? 'Updating…' : followingIds.has(person.uid) ? 'Following' : 'Follow'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </aside>
 
         {/* Feed Filter Tabs: For You | Following | Latest | Trending */}
         <div className="bg-white dark:bg-[#16161A] rounded-xl sm:rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-1 sm:p-1.5 flex items-center justify-between gap-2">
@@ -780,89 +693,6 @@ export const HomePage: React.FC = () => {
         {/* SECONDARY COMMUNITY SIDEBAR (Desktop Only — Pinned with independent hover-scroll)   */}
         {/* ================================================================= */}
         <aside className="hidden lg:block lg:col-span-4 sticky top-4 max-h-[calc(100vh-5rem)] overflow-y-auto no-scrollbar space-y-5 min-w-0 pr-1">
-          {/* WIDGET 1: SUGGESTED READERS & AUTHORS */}
-          <section
-            aria-label="Suggested Readers and Authors"
-            className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#FFF3F4] dark:bg-[#2D1619] text-[#E43136] flex items-center justify-center shrink-0">
-                  <Users className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="font-display text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">
-                    Suggested Readers &amp; Authors
-                  </h2>
-                  <p className="text-[11px] text-[#777780] dark:text-[#9E9EA9]">
-                    Writers and readers to follow
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {suggestedUsers.length > 0 ? (
-              <div className="space-y-3">
-                {suggestedUsers.map((person) => {
-                  const isFollowing = followingIds.has(person.uid);
-                  return (
-                    <div
-                      key={person.uid}
-                      className="p-3 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#F1F1F4] dark:border-[#2C2C35] flex items-center justify-between gap-3"
-                    >
-                      <Link
-                        to={`/profile/${person.uid}`}
-                        className="flex items-center gap-2.5 min-w-0 group"
-                      >
-                        <UserAvatar user={person} size="md" showPresence />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#202020] dark:text-[#F4F4F6] group-hover:text-[#E43136] truncate">
-                            {person.displayName}
-                          </p>
-                          <p className="text-[11px] text-[#777780] dark:text-[#9E9EA9] truncate">
-                            @{person.username}
-                            {person.booksCount > 0
-                              ? ` · ${person.booksCount} ${
-                                  person.booksCount === 1 ? 'book' : 'books'
-                                }`
-                              : ''}
-                          </p>
-                        </div>
-                      </Link>
-
-                      <button
-                        type="button"
-                        disabled={Boolean(followBusyUid)}
-                        onClick={() => void handleFollowToggle(person)}
-                        className={`py-1.5 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors shrink-0 cursor-pointer disabled:opacity-60 ${
-                          isFollowing
-                            ? 'bg-[#F1F1F4] dark:bg-[#1F1F26] text-[#202020] dark:text-[#F4F4F6]'
-                            : 'bg-[#E43136] text-white hover:bg-[#B9272D]'
-                        }`}
-                      >
-                        {followBusyUid === person.uid ? <span>Updating…</span> : isFollowing ? (
-                          <>
-                            <UserCheck className="w-3.5 h-3.5" />
-                            <span>Following</span>
-                          </>
-                        ) : (
-                          <>
-                            <UserPlus className="w-3.5 h-3.5" />
-                            <span>Follow</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-xs text-[#777780] dark:text-[#9E9EA9]">
-                More community readers and authors will appear here as they join Redcover.
-              </p>
-            )}
-          </section>
-
           {/* WIDGET 2: WHAT READERS ARE READING */}
           <section
             aria-label="What Readers Are Reading"
@@ -1033,10 +863,6 @@ export const HomePage: React.FC = () => {
                         by {book.authorName}
                       </p>
                       <div className="flex items-center gap-2 pt-0.5 text-[11px] text-[#777780] dark:text-[#9E9EA9] tabular-nums">
-                        <span className="inline-flex items-center gap-0.5 text-[#202020] dark:text-[#F4F4F6] font-semibold">
-                          <Star className="w-3 h-3 fill-[#E6A02C] text-[#E6A02C]" />
-                          {book.rating.toFixed(1)}
-                        </span>
                         <span className="inline-flex items-center gap-0.5">
                           <Heart className="w-3 h-3 text-[#E43136]" />
                           {book.likes.toLocaleString()}
