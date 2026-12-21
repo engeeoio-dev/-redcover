@@ -760,7 +760,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
         {/* Message Bubble Body or Frameless Emoji (Instagram style) */}
         {isFramelessEmoji ? (
-          <div data-chat-bubble className={`chat-bubble-surface ${showActionDropdown ? 'chat-bubble-held' : ''} flex flex-col select-text ${isOwn ? 'order-2' : 'order-1'}`}>
+          <div data-chat-bubble className={`chat-bubble-surface ${showActionDropdown ? 'chat-bubble-held' : ''} flex flex-col select-none ${isOwn ? 'order-2' : 'order-1'}`}>
             <div
               className={`leading-none select-none tracking-tight ${
                 emojiInfo.count === 1
@@ -936,7 +936,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 {textWithoutRedBowlRoomLinks(displayText) && (
                   <p
                     style={{ fontSize: `${textScale}px`, lineHeight: 1.35 }}
-                    className="whitespace-pre-wrap break-words select-text"
+                    className="whitespace-pre-wrap break-words select-none"
                   >
                     {textWithoutRedBowlRoomLinks(displayText)}
                   </p>

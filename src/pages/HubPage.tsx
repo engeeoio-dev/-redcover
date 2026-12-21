@@ -416,6 +416,7 @@ const AuthenticatedHubPage: React.FC<{
   );
   const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'friends'>('all');
   const [conversationSearch, setConversationSearch] = useState('');
+  const [conversationSearchOpen, setConversationSearchOpen] = useState(false);
   const [chatPinRevision, setChatPinRevision] = useState(0);
   const [chatMuteTimes, setChatMuteTimes] = useState<Record<string, number>>(() => readMuteTimes(currentUser.uid));
   useEffect(() => {
@@ -1385,28 +1386,8 @@ const AuthenticatedHubPage: React.FC<{
               friendships={friendships}
             />
             {/* Fixed Left Controls */}
-            <div className="p-3 border-b border-[#DDDDE3] dark:border-[#2C2C35] space-y-2 shrink-0">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#6E6E77] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={conversationSearch}
-                  onChange={(e) => setConversationSearch(e.target.value)}
-                  placeholder="Search conversations..."
-                  className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] text-xs text-[#202020] dark:text-[#F4F4F6] focus:outline-none focus:border-[#E43136]"
-                />
-                {conversationSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setConversationSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#6E6E77]"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1">
+            <div className="flex min-w-0 items-center gap-1 border-b border-[#DDDDE3] px-3 py-2 dark:border-[#2C2C35] shrink-0">
+              <div className="flex min-w-0 items-center gap-1">
                 {[
                   { id: 'all', label: 'All' },
                   { id: 'unread', label: 'Unread' },
@@ -1425,6 +1406,12 @@ const AuthenticatedHubPage: React.FC<{
                     {tab.label}
                   </button>
                 ))}
+              </div>
+              <div className="ml-auto flex min-w-0 items-center justify-end gap-1">
+                {conversationSearchOpen && <input autoFocus type="search" value={conversationSearch} onChange={(e) => setConversationSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setConversationSearch(''); setConversationSearchOpen(false); } }} placeholder="Search conversations" className="h-8 w-[min(42vw,220px)] min-w-0 rounded-lg border border-[#DDDDE3] bg-[#FAFAFB] px-2 text-xs text-[#202020] outline-none focus:border-[#E43136] dark:border-[#2C2C35] dark:bg-[#0F0F12] dark:text-[#F4F4F6]" />}
+                <button type="button" aria-label={conversationSearchOpen ? 'Close conversation search' : 'Search conversations'} title="Search conversations" onClick={() => { if (conversationSearchOpen) setConversationSearch(''); setConversationSearchOpen((open) => !open); }} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#777782] transition hover:bg-[#F2F2F6] hover:text-[#E43136] dark:hover:bg-[#252530]">
+                  {conversationSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+                </button>
               </div>
             </div>
 

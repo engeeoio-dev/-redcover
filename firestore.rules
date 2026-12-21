@@ -1949,13 +1949,14 @@ service cloud.firestore {
         ])
           && data.keys().hasOnly([
             'id', 'authorId', 'authorName', 'authorAvatar', 'text',
-            'audienceUids', 'createdAt', 'expiresAt'
+            'audienceUids', 'createdAt', 'expiresAt', 'color'
           ])
           && isValidId(noteId)
           && data.id == noteId
           && data.authorId == noteId
           && data.authorName is string && data.authorName.size() <= 100
           && data.authorAvatar is string && data.authorAvatar.size() <= 5000
+          && (!('color' in data) || (data.color is string && data.color in ['rose', 'peach', 'amber', 'mint', 'sky', 'lilac']))
           && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
           && data.text.matches('^[^ ]+( [^ ]+){0,79}$')
           && data.audienceUids is list && data.audienceUids.size() <= 1000

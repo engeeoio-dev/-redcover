@@ -16,6 +16,7 @@ const NOTE_LIFETIME_MS = 24 * 60 * 60 * 1000;
 export const MAX_CHAT_NOTE_WORDS = 80;
 export const MAX_CHAT_NOTE_LENGTH = 2000;
 const MAX_REPLY_LENGTH = 280;
+export const CHAT_NOTE_COLORS = ['rose', 'peach', 'amber', 'mint', 'sky', 'lilac'] as const;
 
 export function normalizeChatNoteText(text: string): string {
   return text.trim().replace(/\s+/g, ' ');
@@ -53,6 +54,7 @@ export function subscribeVisibleChatNotes(
           authorName: String(data.authorName || 'Reader'),
           authorAvatar: String(data.authorAvatar || ''),
           text: String(data.text || ''),
+          color: CHAT_NOTE_COLORS.includes(data.color) ? data.color : 'rose',
           audienceUids: Array.isArray(data.audienceUids)
             ? data.audienceUids.filter((uid: unknown): uid is string => typeof uid === 'string')
             : [],
@@ -100,7 +102,8 @@ export function subscribeOwnChatNoteReplies(
 export async function saveChatNote(
   author: UserProfile,
   audienceUids: string[],
-  text: string
+  text: string,
+  color: string = 'rose'
 ): Promise<void> {
   const cleanText = normalizeChatNoteText(text);
   if (!cleanText || cleanText.length > MAX_CHAT_NOTE_LENGTH || countChatNoteWords(cleanText) > MAX_CHAT_NOTE_WORDS) {
@@ -118,6 +121,7 @@ export async function saveChatNote(
     authorName: author.displayName.slice(0, 100),
     authorAvatar: (author.photoURL || '').slice(0, 5000),
     text: cleanText,
+    color: CHAT_NOTE_COLORS.includes(color as typeof CHAT_NOTE_COLORS[number]) ? color : 'rose',
     audienceUids: uniqueAudience,
     createdAt: serverTimestamp(),
     expiresAt: Timestamp.fromMillis(Date.now() + NOTE_LIFETIME_MS),

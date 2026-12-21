@@ -232,6 +232,7 @@ export interface ChatNote {
   authorName: string;
   authorAvatar: string;
   text: string;
+  color?: string;
   audienceUids: string[];
   createdAt: string;
   expiresAt: string;

@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { MessageCircle, Plus, Send, X } from 'lucide-react';
+import { Check, MessageCircle, Plus, Send, X } from 'lucide-react';
 import { ChatNote, ChatNoteReply, Friendship, Follow, UserProfile } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
 import { useRedcover } from '../../contexts/RedcoverContext';
 import {
   countChatNoteWords,
+  CHAT_NOTE_COLORS,
   MAX_CHAT_NOTE_LENGTH,
   MAX_CHAT_NOTE_WORDS,
   saveChatNote,
@@ -21,6 +22,14 @@ interface ChatNotesProps {
 }
 
 const REPLY_MAX_LENGTH = 280;
+const NOTE_COLOR_STYLES: Record<string, { card: string; text: string; border: string; dot: string }> = {
+  rose: { card: 'linear-gradient(145deg,#FFF0F3,#F9D8E4)', text: '#7C243F', border: '#F0A9BF', dot: '#E94F78' },
+  peach: { card: 'linear-gradient(145deg,#FFF3E8,#FFD9C2)', text: '#784326', border: '#F2B98F', dot: '#F28B54' },
+  amber: { card: 'linear-gradient(145deg,#FFF8DA,#FCE89A)', text: '#675016', border: '#E9D06C', dot: '#D5A91D' },
+  mint: { card: 'linear-gradient(145deg,#E9FBF4,#C9F1E0)', text: '#185744', border: '#8BD8B8', dot: '#39B784' },
+  sky: { card: 'linear-gradient(145deg,#EAF7FF,#CDEBFF)', text: '#164C70', border: '#8CCDF1', dot: '#399ED7' },
+  lilac: { card: 'linear-gradient(145deg,#F4EEFF,#E4D5FF)', text: '#4D3675', border: '#BDA5EC', dot: '#9570DC' },
+};
 
 function isPermissionDenied(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'permission-denied';
@@ -50,6 +59,7 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
   const [replyTarget, setReplyTarget] = useState<ChatNote | null>(null);
   const [showReplies, setShowReplies] = useState(false);
   const [draft, setDraft] = useState('');
+  const [noteColor, setNoteColor] = useState<string>('rose');
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -136,6 +146,7 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
     setReplyTarget(null);
     setSubmitError('');
     setDraft(note?.text || '');
+    setNoteColor(note?.color || 'rose');
     setComposerMode('note');
   };
 
@@ -154,7 +165,7 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
     setSubmitError('');
     try {
       if (composerMode === 'note') {
-        await saveChatNote(currentUser, audienceUids, draft);
+        await saveChatNote(currentUser, audienceUids, draft, noteColor);
         addToast('Your note is shared for 24 hours.', 'success');
       } else if (replyTarget) {
         await sendChatNoteReply(replyTarget.authorId, currentUser, draft);
@@ -177,6 +188,7 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
   const renderNote = (note: ChatNote) => {
     const profile = userById.get(note.authorId);
     const name = profile?.displayName || note.authorName;
+    const colors = NOTE_COLOR_STYLES[note.color || 'rose'] || NOTE_COLOR_STYLES.rose;
     return (
       <div key={note.id} className="w-[104px] shrink-0 text-center">
         <button
@@ -186,7 +198,7 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
           className="flex w-full flex-col items-center gap-1.5 rounded-2xl p-1 transition hover:bg-[#F7F7FA] dark:hover:bg-white/5"
         >
           <span className="relative flex h-[116px] w-full items-end justify-center">
-            <span className="absolute inset-x-0 top-0 line-clamp-4 min-h-[58px] rounded-2xl border border-[#E5E5EB] bg-white px-2 py-2 text-[11px] leading-snug text-[#3D3D47] shadow-sm dark:border-[#3B3B46] dark:bg-[#24242D] dark:text-[#E5E5EA]">
+            <span style={{ background: colors.card, color: colors.text, borderColor: colors.border }} className="absolute inset-x-0 top-0 line-clamp-4 min-h-[58px] rounded-2xl border px-2 py-2 text-[11px] leading-snug shadow-sm">
               {note.text}
             </span>
             <span className="relative z-10 rounded-full bg-white p-1 ring-1 ring-[#E5E5EB] dark:bg-[#16161A] dark:ring-[#3B3B46]">
@@ -223,7 +235,7 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
             className="flex w-full flex-col items-center gap-1.5 rounded-2xl p-1 transition hover:bg-[#F7F7FA] dark:hover:bg-white/5"
           >
             <span className="relative flex h-[116px] w-full items-end justify-center">
-              <span className={`absolute inset-x-0 top-0 line-clamp-4 min-h-[58px] rounded-2xl border border-dashed border-[#C7C7D2] bg-[#FAFAFC] px-2 py-2 text-[11px] leading-snug text-[#777782] shadow-sm dark:border-[#484854] dark:bg-[#202028] dark:text-[#B7B7C2] ${ownNote ? '' : 'chat-note-float'}`}>
+              <span style={ownNote ? { background: (NOTE_COLOR_STYLES[ownNote.color || 'rose'] || NOTE_COLOR_STYLES.rose).card, color: (NOTE_COLOR_STYLES[ownNote.color || 'rose'] || NOTE_COLOR_STYLES.rose).text, borderColor: (NOTE_COLOR_STYLES[ownNote.color || 'rose'] || NOTE_COLOR_STYLES.rose).border } : undefined} className={`absolute inset-x-0 top-0 line-clamp-4 min-h-[58px] rounded-2xl border border-dashed border-[#C7C7D2] bg-[#FAFAFC] px-2 py-2 text-[11px] leading-snug text-[#777782] shadow-sm dark:border-[#484854] dark:bg-[#202028] dark:text-[#B7B7C2] ${ownNote ? '' : 'chat-note-float'}`}>
                 {ownNote?.text || 'Share a thought…'}
               </span>
               <span className="relative z-10 rounded-full bg-white p-1 ring-1 ring-[#E5E5EB] dark:bg-[#16161A] dark:ring-[#3B3B46]">
@@ -268,6 +280,16 @@ export const ChatNotes: React.FC<ChatNotesProps> = ({
             {composerMode === 'reply' && replyTarget && (
               <p className="mb-3 rounded-xl bg-[#F6F6F8] p-3 text-xs text-[#555560] dark:bg-[#25252D] dark:text-[#D0D0D8]">{replyTarget.text}</p>
             )}
+            {composerMode === 'note' && <div className="mb-3">
+              <p className="mb-2 text-xs font-semibold text-[#555560] dark:text-[#D0D0D8]">Choose note color</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Note color">
+                {CHAT_NOTE_COLORS.map((color) => {
+                  const style = NOTE_COLOR_STYLES[color];
+                  const selected = noteColor === color;
+                  return <button key={color} type="button" aria-label={`${color} note color`} aria-pressed={selected} onClick={() => setNoteColor(color)} className="flex h-9 w-9 items-center justify-center rounded-full border-2 transition hover:scale-110" style={{ background: style.card, borderColor: selected ? style.dot : style.border, boxShadow: selected ? `0 0 0 2px ${style.dot}33` : undefined }}>{selected && <Check className="h-4 w-4" style={{ color: style.text }} />}</button>;
+                })}
+              </div>
+            </div>}
             <textarea
               autoFocus
               value={draft}
