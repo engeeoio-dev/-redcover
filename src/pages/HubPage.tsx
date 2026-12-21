@@ -1445,7 +1445,7 @@ const AuthenticatedHubPage: React.FC<{
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                  <div className="chat-activity-grid">
                   {displayedChats.map((chat) => {
                     const partner = getChatPartner(chat);
                     const isSelected = Boolean(
