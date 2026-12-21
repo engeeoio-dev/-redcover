@@ -7,7 +7,7 @@ import { formatPresenceStatus, subscribeUserPresence, UserPresenceState } from '
 interface Props {
   id: string; user?: UserProfile; name: string; username: string; unread: number;
   preview: string; time: string; pinned: boolean; muted: boolean;
-  onOpen: () => void; onPin: () => void; onMute: (hours: number | null) => void;
+  onOpen: (origin?: DOMRect) => void; onPin: () => void; onMute: (hours: number | null) => void;
   onUnmute: () => void; onNickname: () => void; onDelete: () => void;
 }
 
@@ -62,7 +62,7 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
       onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
       onContextMenu={(e) => { e.preventDefault(); cancel(); openMenu(); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); openMenu(); } }}
-      onClick={() => { if (held.current) { held.current = false; return; } onOpen(); }}
+      onClick={(event) => { if (held.current) { held.current = false; return; } onOpen(event.currentTarget.getBoundingClientRect()); }}
       className={`chat-activity-card relative flex h-auto w-[150px] aspect-[20/23] min-w-0 cursor-pointer select-none flex-col overflow-hidden rounded-[1.15rem] border text-left shadow-sm ${unread ? 'chat-activity-card-unread border-[#E43136]/45' : 'border-[#DDDDE5] dark:border-[#34343E]'}`}>
       <div className="chat-activity-card-top relative flex min-h-0 flex-[2] flex-col p-2.5 sm:p-3">
         {pinned && <Pin aria-label="Pinned" className="absolute right-2 top-2 h-3.5 w-3.5 fill-[#E43136] text-[#E43136]" />}

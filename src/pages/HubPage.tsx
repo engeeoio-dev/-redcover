@@ -411,6 +411,9 @@ const AuthenticatedHubPage: React.FC<{
   const [selectedChatId, setSelectedChatId] = useState<string | null>(
     searchParams.get('chatId')
   );
+  const chatPanelRef = useRef<HTMLDivElement | null>(null);
+  const chatOpenOriginRef = useRef<DOMRect | null>(null);
+  const chatPendingOriginRef = useRef<DOMRect | null>(null);
   const [mobileChatView, setMobileChatView] = useState<'list' | 'chat'>(
     searchParams.get('chatId') ? 'chat' : 'list'
   );
@@ -997,11 +1000,58 @@ const AuthenticatedHubPage: React.FC<{
     );
   }, [users, currentUser.uid, newChatSearchQuery, friendUidSet]);
 
-  const handleSelectConversation = (chatId: string) => {
+  const handleSelectConversation = (chatId: string, origin?: DOMRect) => {
+    if (origin) {
+      chatOpenOriginRef.current = origin;
+      chatPendingOriginRef.current = origin;
+    } else {
+      chatOpenOriginRef.current = null;
+      chatPendingOriginRef.current = null;
+    }
     setSelectedChatId(chatId);
     setMobileChatView('chat');
     setSearchParams({ chatId });
     clearChatUnreadCount(chatId);
+  };
+
+  useEffect(() => {
+    const origin = chatPendingOriginRef.current;
+    const panel = chatPanelRef.current;
+    if (mobileChatView !== 'chat' || !origin || !panel) return;
+    chatPendingOriginRef.current = null;
+    const panelRect = panel.getBoundingClientRect();
+    const fromTransform = `translate(${origin.left - panelRect.left}px, ${origin.top - panelRect.top}px) scale(${Math.max(0.02, origin.width / panelRect.width)}, ${Math.max(0.02, origin.height / panelRect.height)})`;
+    panel.style.transformOrigin = 'top left';
+    const animation = panel.animate(
+      [
+        { transform: fromTransform, borderRadius: '18px', opacity: 0.72, filter: 'saturate(.85)' },
+        { transform: 'translate(0, 0) scale(1, 1)', borderRadius: '0px', opacity: 1, filter: 'saturate(1)' },
+      ],
+      { duration: 390, easing: 'cubic-bezier(.18,.78,.22,1)' }
+    );
+    void animation.finished.then(() => { panel.style.transformOrigin = ''; }).catch(() => { panel.style.transformOrigin = ''; });
+  }, [mobileChatView, selectedChatId]);
+
+  const handleCloseConversation = async () => {
+    const panel = chatPanelRef.current;
+    const origin = chatOpenOriginRef.current;
+    if (panel && origin) {
+      const panelRect = panel.getBoundingClientRect();
+      const toTransform = `translate(${origin.left - panelRect.left}px, ${origin.top - panelRect.top}px) scale(${Math.max(0.02, origin.width / panelRect.width)}, ${Math.max(0.02, origin.height / panelRect.height)})`;
+      panel.style.transformOrigin = 'top left';
+      try {
+        await panel.animate(
+          [
+            { transform: 'translate(0, 0) scale(1, 1)', borderRadius: '0px', opacity: 1 },
+            { transform: toTransform, borderRadius: '18px', opacity: 0.72 },
+          ],
+          { duration: 320, easing: 'cubic-bezier(.55,.05,.8,.35)' }
+        ).finished;
+      } catch { /* The panel may be removed by navigation while animating. */ }
+      panel.style.transformOrigin = '';
+    }
+    setMobileChatView('list');
+    setSearchParams({});
   };
 
   const handleStartConversationWithUser = async (targetUser: UserProfile) => {
@@ -1447,7 +1497,7 @@ const AuthenticatedHubPage: React.FC<{
                     const isFromMe = chat.lastSenderId === currentUser.uid;
                     const muted = Boolean(chat.mutedBy?.includes(currentUser.uid) || (chatMuteTimes[chat.id] && chatMuteTimes[chat.id] > Date.now()));
                     const pinned = readChatPins(currentUser.uid).includes(chat.id);
-                    return <ChatActivityCard key={chat.id} id={chat.id} user={partner.userObj || undefined} name={partner.displayName} username={partner.username} unread={unread} preview={`${isFromMe ? 'You' : partner.displayName}: ${previewText}`} time={formatRelativeChatTime(chat.updatedAt)} pinned={pinned} muted={muted} onOpen={() => handleSelectConversation(chat.id)} onPin={() => { if (!toggleChatPin(currentUser.uid, chat.id)) addToast('You can pin up to 3 chats. Unpin one first.', 'info'); else setChatPinRevision((v) => v + 1); }} onMute={(hours) => { const until = hours === null ? Number.MAX_SAFE_INTEGER : Date.now() + hours * 60 * 60 * 1000; saveMuteTime(currentUser.uid, chat.id, until); setChatMuteTimes(readMuteTimes(currentUser.uid)); void setChatMuted(chat.id, true); }} onUnmute={() => { saveMuteTime(currentUser.uid, chat.id, null); setChatMuteTimes(readMuteTimes(currentUser.uid)); void setChatMuted(chat.id, false); }} onNickname={() => { setNicknameModal({ chatId: chat.id, partnerUid: partner.uid, partnerName: partner.originalName, currentNickname: partner.nickname }); setNicknameInput(partner.nickname); }} onDelete={() => setDeleteConfirmChat({ chatId: chat.id, partnerName: partner.displayName })} />;
+                    return <ChatActivityCard key={chat.id} id={chat.id} user={partner.userObj || undefined} name={partner.displayName} username={partner.username} unread={unread} preview={`${isFromMe ? 'You' : partner.displayName}: ${previewText}`} time={formatRelativeChatTime(chat.updatedAt)} pinned={pinned} muted={muted} onOpen={(origin) => handleSelectConversation(chat.id, origin)} onPin={() => { if (!toggleChatPin(currentUser.uid, chat.id)) addToast('You can pin up to 3 chats. Unpin one first.', 'info'); else setChatPinRevision((v) => v + 1); }} onMute={(hours) => { const until = hours === null ? Number.MAX_SAFE_INTEGER : Date.now() + hours * 60 * 60 * 1000; saveMuteTime(currentUser.uid, chat.id, until); setChatMuteTimes(readMuteTimes(currentUser.uid)); void setChatMuted(chat.id, true); }} onUnmute={() => { saveMuteTime(currentUser.uid, chat.id, null); setChatMuteTimes(readMuteTimes(currentUser.uid)); void setChatMuted(chat.id, false); }} onNickname={() => { setNicknameModal({ chatId: chat.id, partnerUid: partner.uid, partnerName: partner.originalName, currentNickname: partner.nickname }); setNicknameInput(partner.nickname); }} onDelete={() => setDeleteConfirmChat({ chatId: chat.id, partnerName: partner.displayName })} />;
                   })}
                   </div>
 
@@ -1469,6 +1519,7 @@ const AuthenticatedHubPage: React.FC<{
 
           {/* RIGHT PANEL: Dedicated full-screen chat on mobile (fixed inset-0 like WhatsApp/Instagram), fluid compact right column on tablet & desktop */}
           <div
+            ref={chatPanelRef}
             className={`min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
               mobileChatView === 'list'
                 ? 'hidden md:flex md:flex-1 md:flex-col'
@@ -1495,10 +1546,7 @@ const AuthenticatedHubPage: React.FC<{
                 friendships={friendships}
                 isFriend={activePartnerRel?.isFriend ?? false}
                 friendship={activePartnerRel?.friendship}
-                onBack={() => {
-                  setMobileChatView('list');
-                  setSearchParams({});
-                }}
+                onBack={() => { void handleCloseConversation(); }}
                 onSendMessage={async (text, options) => {
                   if (!currentUser || !activePartner || !activeChat) return;
                   const stableMsgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;

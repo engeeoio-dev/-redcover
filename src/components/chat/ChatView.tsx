@@ -118,12 +118,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [chatPinned, setChatPinned] = useState(() => {
     return readChatPins(currentUserId).includes(chat.id);
   });
+  useEffect(() => {
+    const syncPinnedState = () => setChatPinned(readChatPins(currentUserId).includes(chat.id));
+    syncPinnedState();
+    window.addEventListener('rc-pinned-chats-changed', syncPinnedState);
+    window.addEventListener('storage', syncPinnedState);
+    return () => {
+      window.removeEventListener('rc-pinned-chats-changed', syncPinnedState);
+      window.removeEventListener('storage', syncPinnedState);
+    };
+  }, [currentUserId, chat.id]);
   const toggleChatPin = () => {
     if (!togglePinnedChat(currentUserId, chat.id)) {
       setProfileActionError('You can pin up to 3 chats. Unpin one first.');
       return;
     }
-    setChatPinned(!chatPinned);
+    setChatPinned(readChatPins(currentUserId).includes(chat.id));
   };
   const [forwardModalOpen, setForwardModalOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -481,7 +491,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   return (
     <div className="rc-chat-appearance flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]">
       {/* Fixed Chat Header */}
-      <div className="relative h-16 sm:h-14 shrink-0 px-3 sm:px-4 border-b border-[#E5E5EB] dark:border-[#22222A] bg-white/90 dark:bg-[#121217]/90 backdrop-blur-md flex items-center justify-between z-20">
+      <div className="relative mx-2 mt-2 h-14 shrink-0 rounded-2xl border border-[#E5E5EB] bg-white/92 px-3 shadow-[0_8px_28px_rgba(24,24,36,.10)] backdrop-blur-xl flex items-center justify-between z-20 dark:border-[#353541] dark:bg-[#171720]/92 dark:shadow-[0_8px_28px_rgba(0,0,0,.3)] sm:mx-3 sm:mt-3 sm:h-14 sm:px-4">
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           {onBack && (
             <button

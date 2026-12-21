@@ -48,6 +48,7 @@ const FEED_TABS: {
 export const HomePage: React.FC = () => {
   const {
     books,
+    likedBooks,
     users,
     reviews,
     booksLoading,
@@ -117,6 +118,17 @@ export const HomePage: React.FC = () => {
     () => books.filter((b) => b.status === 'published' && !blockedSet.has(b.authorId)),
     [books, blockedSet]
   );
+
+  const myLikedBooks = useMemo(() => {
+    if (!firebaseUser) return [];
+    const publishedById = new Map(publishedBooks.map((book) => [book.id, book]));
+    return collapseGraphicNovelSeries(
+      likedBooks
+        .filter((like) => like.userId === firebaseUser.uid)
+        .map((like) => publishedById.get(like.bookId))
+        .filter((book): book is Book => Boolean(book))
+    );
+  }, [firebaseUser?.uid, likedBooks, publishedBooks]);
 
   // User's preferred categories & affinities from reading progress & saved books
   const { preferredCategories, categoryAffinities } = useMemo(() => {
@@ -598,6 +610,36 @@ export const HomePage: React.FC = () => {
             </section>
 
           </>
+        )}
+
+        {firebaseUser && feedFilter === 'for_you' && myLikedBooks.length > 0 && (
+          <section
+            aria-label="Your liked books"
+            className="rounded-xl border border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#16161A] sm:rounded-2xl sm:p-4"
+          >
+            <div className="mb-3 flex items-center gap-2">
+              <Heart className="h-4 w-4 fill-[#E43136] text-[#E43136]" />
+              <h2 className="text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">Liked books</h2>
+              <span className="ml-auto text-[11px] text-[#777780] dark:text-[#9E9EA9]">Your collection</span>
+            </div>
+            <div className="flex snap-x gap-3 overflow-x-auto pb-1 no-scrollbar">
+              {myLikedBooks.map((book) => (
+                <Link
+                  key={book.id}
+                  to={`/book/${book.id}`}
+                  className="group flex w-[190px] shrink-0 snap-start items-center gap-3 rounded-xl border border-[#EEEEF2] bg-[#FAFAFB] p-2 transition-colors hover:border-[#E43136]/40 hover:bg-[#FFF7F7] dark:border-[#262630] dark:bg-[#1C1C23] dark:hover:bg-[#25191C]"
+                >
+                  <div className="h-[68px] w-[50px] shrink-0 overflow-hidden rounded-lg shadow-sm">
+                    <BookCover book={book} size="xs" className="h-full w-full" />
+                  </div>
+                  <span className="min-w-0 flex-1">
+                    <span className="block line-clamp-2 text-xs font-semibold text-[#202020] group-hover:text-[#E43136] dark:text-[#F4F4F6]">{book.title}</span>
+                    <span className="mt-1 block truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">{book.authorName}</span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
         )}
 
         {/* Keep mobile reader discovery directly after the recent-reading shelf. */}

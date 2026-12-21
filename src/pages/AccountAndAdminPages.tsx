@@ -109,11 +109,8 @@ export const ProfilePage: React.FC = () => {
   );
 
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'books' | 'reviews' | 'activity' | 'about' | 'followers' | 'following' | 'friends' | 'likes'
-  >(() => {
-    const requestedTab = searchParams.get('tab');
-    return requestedTab === 'likes' ? 'likes' : 'overview';
-  });
+    'overview' | 'books' | 'reviews' | 'activity' | 'about' | 'followers' | 'following' | 'friends'
+  >('overview');
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [displayNameInput, setDisplayNameInput] = useState('');
   const [usernameInput, setUsernameInput] = useState('');
@@ -216,13 +213,6 @@ export const ProfilePage: React.FC = () => {
   const mutualFollowers = !isSelf && currentUser
     ? users.filter((user) => currentViewerFriendIds.has(user.uid) && targetFollowerIds.has(user.uid))
     : [];
-  const profileLikedBooks = collapseGraphicNovelSeries(
-    likedBooks
-      .filter((like) => like.userId === profileUser.uid)
-      .map((like) => books.find((book) => book.id === like.bookId))
-      .filter((book): book is Book => Boolean(book))
-  );
-
   const userPublishedBooks = collapseGraphicNovelSeries(
     books.filter((b) => b.authorId === profileUser.uid && b.status === 'published')
   );
@@ -304,14 +294,15 @@ export const ProfilePage: React.FC = () => {
 
         <div className="px-4 sm:px-8 pb-5 sm:pb-6 -mt-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="flex min-w-0 flex-col sm:flex-row sm:items-end gap-4">
-            <div className="flex items-center gap-4 sm:gap-5">
+            <div className="flex items-end gap-4 sm:gap-5">
               <div className="ring-4 ring-white dark:ring-[#16161A] rounded-full w-fit">
                 <UserAvatar user={profileUser} size="xl" showPresence />
               </div>
-              <div className="flex items-center gap-4 sm:gap-5">
+              <div className="flex items-end gap-3 pb-1 sm:gap-5 sm:pb-1">
                 {[
                   { kind: 'followers' as const, label: 'Followers', count: followerUsers.length },
                   { kind: 'following' as const, label: 'Following', count: followingUsers.length },
+                  { kind: 'friends' as const, label: 'Friends', count: friendUsers.length },
                 ].map((stat) => (
                   <button
                     key={stat.kind}
@@ -446,31 +437,6 @@ export const ProfilePage: React.FC = () => {
           <p className="text-sm text-[#202020] dark:text-[#F4F4F6] max-w-2xl">{profileUser.bio}</p>
           <MutualFollowersPreview targetName={profileUser.displayName} people={mutualFollowers} />
 
-          {/* 12.2 Profile Statistics */}
-          <div className="grid grid-cols-2 gap-2 border-t border-[#F1F1F4] pt-4 tabular-nums dark:border-[#2C2C35] sm:grid-cols-3 lg:grid-cols-5">
-            {[
-              { label: 'Published Books', count: userPublishedBooks.length, kind: 'books' as const },
-              { label: 'Friends', count: friendUsers.length, kind: 'friends' as const },
-            ].map((stat) => (
-              <button
-                key={stat.kind}
-                type="button"
-                onClick={() => setConnectionsModal(stat.kind)}
-                className="group rounded-2xl border border-[#EEEEF2] bg-[#FAFAFB] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#E43136]/30 hover:bg-[#FFF5F5] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136] dark:border-[#2C2C35] dark:bg-[#1C1C23] dark:hover:bg-[#29191C]"
-              >
-                <span className="block text-lg font-bold transition-colors group-hover:text-[#E43136]">{stat.count.toLocaleString()}</span>
-                <span className="text-[11px] text-[#777780] dark:text-[#A4A4AE]">{stat.label}</span>
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setActiveTab('likes')}
-              className="group rounded-2xl border border-[#EEEEF2] bg-[#FAFAFB] px-3 py-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#E43136]/30 hover:bg-[#FFF5F5] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136] dark:border-[#2C2C35] dark:bg-[#1C1C23] dark:hover:bg-[#29191C]"
-            >
-              <span className="block text-lg font-bold transition-colors group-hover:text-[#E43136]">{profileLikedBooks.length.toLocaleString()}</span>
-              <span className="text-[11px] text-[#777780] dark:text-[#A4A4AE]">Liked Books</span>
-            </button>
-          </div>
         </div>
       </div>
 
@@ -479,7 +445,6 @@ export const ProfilePage: React.FC = () => {
         {(
           [
             { id: 'overview', label: 'Overview' },
-            { id: 'books', label: `Published Books (${userPublishedBooks.length})` },
             { id: 'reviews', label: `Reviews (${userReviews.length})` },
             ...(profileUser.publicActivity || isSelf
               ? [{ id: 'activity' as const, label: 'Reading Activity' }]
@@ -487,7 +452,6 @@ export const ProfilePage: React.FC = () => {
             { id: 'followers', label: `Followers (${followerUsers.length})` },
             { id: 'following', label: `Following (${followingUsers.length})` },
             { id: 'friends', label: `Friends (${friendUsers.length})` },
-            { id: 'likes', label: `Liked Books (${profileLikedBooks.length})` },
             { id: 'about', label: 'About' },
           ] as const
         ).map((tab) => (
@@ -532,27 +496,6 @@ export const ProfilePage: React.FC = () => {
             </div>
           ) : (
             <EmptyState title={`No ${activeTab} yet`} description="People will appear here as your community grows." />
-          )}
-        </section>
-      )}
-
-      {activeTab === 'likes' && (
-        <section className="space-y-4">
-          <h2 className="font-display text-lg font-semibold">Liked Books</h2>
-          {profileLikedBooks.length > 0 ? (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-              {profileLikedBooks.map((book) => (
-                <Link key={book.id} to={`/book/${book.id}`} className="min-w-0">
-                  <div className="mb-2 aspect-[3/4] overflow-hidden rounded-lg">
-                    <BookCover book={book} size="sm" className="h-full w-full" />
-                  </div>
-                  <p className="truncate text-xs font-semibold">{book.title}</p>
-                  <p className="truncate text-[11px] text-[#777780]">{book.authorName}</p>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <EmptyState title="No liked books" description="Books you like will appear here." />
           )}
         </section>
       )}
