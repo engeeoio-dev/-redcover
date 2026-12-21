@@ -14,7 +14,7 @@ export type NotificationCategory =
   | 'groups'
   | 'system';
 export type FriendshipStatus = 'pending' | 'accepted' | 'rejected' | 'blocked';
-export type AppTheme = 'light' | 'dark' | 'aurora' | 'sepia';
+export type AppTheme = 'light' | 'dark' | 'aurora' | 'aurora-light' | 'aurora-dark' | 'sepia';
 
 export const REDCOVER_SYSTEM_ACCOUNT = {
   email: 'engeeo.io@gmail.com',

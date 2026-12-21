@@ -206,10 +206,14 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const isAuthPage = location.pathname === '/auth';
   const isRedBallRoute = location.pathname.startsWith('/rooms');
 
-  const isDark = theme !== 'light';
+  const isDark = theme === 'dark' || theme === 'aurora-dark' || theme === 'aurora';
 
   const handleToggleTheme = () => {
-    setTheme(isDark ? 'light' : 'dark');
+    if (theme === 'aurora' || theme === 'aurora-light' || theme === 'aurora-dark') {
+      setTheme(isDark ? 'aurora-light' : 'aurora-dark');
+    } else {
+      setTheme(isDark ? 'light' : 'dark');
+    }
   };
 
   const dismissRoomMention = (mentionId?: string) => {
@@ -494,11 +498,10 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                           </span>
                           <span className="text-[10px] text-[#6E6E77] dark:text-[#9E9EA8]">Appearance</span>
                         </div>
-                        <div className="grid grid-cols-3 gap-1.5">
+                        <div className="grid grid-cols-2 gap-1.5">
                           {[
-                            { id: 'light', label: '☀️ Light', bg: '#FFFFFF', text: '#202020' },
-                            { id: 'dark', label: '🌙 Dark', bg: '#0A0A0D', text: '#FFFFFF' },
-                            { id: 'aurora', label: '🌌 Neon Aurora', bg: 'linear-gradient(135deg, #111831, #7738A8, #28BDEB)', text: '#FFFFFF' },
+                            { id: 'aurora-light', label: '🌌 Aurora Light', bg: 'linear-gradient(135deg, #E7FBFF, #E9E1FF 58%, #FFE0F0)', text: '#302458' },
+                            { id: 'aurora-dark', label: '🌌 Aurora Dark', bg: 'linear-gradient(135deg, #111831, #7738A8, #28BDEB)', text: '#FFFFFF' },
                           ].map((t) => {
                             const isSelected = theme === t.id;
                             return (
@@ -508,7 +511,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                                 onClick={() => setTheme(t.id as any)}
                                 className={`px-2 py-1.5 rounded-lg text-[10px] font-semibold flex items-center justify-center transition-all cursor-pointer border ${
                                   isSelected
-                                    ? 'border-[#E43136] ring-1 ring-[#E43136]'
+                                    ? 'border-violet-500 ring-1 ring-violet-500'
                                     : 'border-black/10 dark:border-white/10 hover:border-black/30'
                                 }`}
                                 style={{ background: t.bg, color: t.text }}

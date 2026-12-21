@@ -89,6 +89,7 @@
   grid-template-columns: repeat(auto-fill, 150px);
   max-width: 624px;
   align-content: start;
+  justify-content: start;
   gap: 8px;
 }
 .chat-activity-card {
@@ -167,6 +168,9 @@
 }
 @media (max-width: 360px) {
   .chat-activity-grid { grid-template-columns: repeat(auto-fill, 150px); gap: 6px; }
+}
+@media (max-width: 767px) {
+  .chat-activity-grid { justify-content: center; }
 }
 @keyframes chat-menu-open {
   from { opacity: 0; transform: scale(.72); }
@@ -262,7 +266,108 @@
   --rc-pale-pink: #1B0C0E;
 }
 
-/* Neon Aurora: vivid cyan, violet and magenta over deep midnight surfaces. */
+/* Neon Aurora Light: bright glass surfaces over vivid cyan, violet and rose light. */
+html.theme-aurora-light {
+  color-scheme: light;
+  --rc-primary: #6554E8;
+  --rc-primary-dark: #A63DE0;
+  --rc-soft-pink: #F9E7F5;
+  --rc-pale-pink: #F2ECFF;
+  --rc-white: #FFFFFF;
+  --rc-bg: #F5F6FF;
+  --rc-surface: #FFFFFF;
+  --rc-surface-elevated: #FCFBFF;
+  --rc-light-grey: #F1F0FA;
+  --rc-border: #DDD9F3;
+  --rc-text-primary: #211D3A;
+  --rc-text-secondary: #68647D;
+  background-color: #F5F6FF;
+  background-image:
+    radial-gradient(ellipse at 4% 2%, rgb(33 207 238 / 31%), transparent 34rem),
+    radial-gradient(ellipse at 96% 8%, rgb(245 90 184 / 26%), transparent 34rem),
+    radial-gradient(ellipse at 56% 100%, rgb(132 99 255 / 28%), transparent 42rem),
+    repeating-linear-gradient(135deg, rgb(255 255 255 / 28%) 0 1px, transparent 1px 9px);
+  background-attachment: fixed;
+}
+
+html.theme-aurora-light body {
+  background-color: transparent;
+  background-image:
+    radial-gradient(ellipse at 0% 0%, rgb(62 211 237 / 12%), transparent 40rem),
+    radial-gradient(ellipse at 100% 10%, rgb(230 99 195 / 12%), transparent 36rem);
+  background-attachment: fixed;
+  color: #211D3A;
+}
+
+html.theme-aurora-light [class*="bg-white"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-gray-50"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-gray-100"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  background-color: rgb(255 255 255 / 91%) !important;
+}
+
+html.theme-aurora-light [class*="bg-[#0A"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#0F"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#12"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#14"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#16"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#18"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#1A"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#1B"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#20"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#22"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#24"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#25"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#28"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#2C"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#2D"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#30"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#34"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#36"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  background-color: rgb(255 255 255 / 91%) !important;
+  color: #211D3A !important;
+}
+
+html.theme-aurora-light [class*="bg-[#FAFAFB"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#FFF3F4"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#FFF8F8"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="bg-[#F8FAFC"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  background-color: #F5F3FF !important;
+}
+
+html.theme-aurora-light [class*="border-gray-"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="border-[#2"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="border-[#3"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  border-color: #DDD9F3 !important;
+}
+
+html.theme-aurora-light [class*="text-[#F4F4F6"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="text-[#F5F5F7"]:not(.rc-chat-appearance):not(.rc-chat-appearance *),
+html.theme-aurora-light [class*="text-[#E5E5EA"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  color: #211D3A !important;
+}
+
+html.theme-aurora-light [class*="bg-[#E43136"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  background: linear-gradient(115deg, #13BFD9, #7652EE 55%, #E24EAA) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+
+html.theme-aurora-light [class*="rounded"][class*="border"]:not(.rc-chat-appearance):not(.rc-chat-appearance *) {
+  box-shadow: 0 8px 24px rgb(81 68 150 / 9%), 0 0 14px rgb(44 199 223 / 5%);
+}
+
+html.theme-aurora-light input:not(.rc-chat-appearance *),
+html.theme-aurora-light textarea:not(.rc-chat-appearance *),
+html.theme-aurora-light select:not(.rc-chat-appearance *) {
+  background-color: rgb(255 255 255 / 94%);
+  border-color: #D7D2F0;
+  color: #211D3A;
+}
+
+html.theme-aurora-light input:not(.rc-chat-appearance *)::placeholder,
+html.theme-aurora-light textarea:not(.rc-chat-appearance *)::placeholder { color: #827D9D; }
+
+/* Neon Aurora Dark: vivid cyan, violet and magenta over deep midnight surfaces. */
 html.theme-aurora {
   color-scheme: dark;
   --rc-primary: #2ED6F5;

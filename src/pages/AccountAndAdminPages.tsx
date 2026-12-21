@@ -49,8 +49,10 @@ export const ProfilePage: React.FC = () => {
     savedBooks,
     likedBooks,
     toggleFollowUser,
+    removeFollowerUser,
     sendFriendRequest,
     updateFriendshipStatus,
+    removeFriendship,
     blockUser,
     startOrGetChat,
     updateUserProfile,
@@ -302,8 +304,27 @@ export const ProfilePage: React.FC = () => {
 
         <div className="px-4 sm:px-8 pb-5 sm:pb-6 -mt-10 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="flex min-w-0 flex-col sm:flex-row sm:items-end gap-4">
-            <div className="ring-4 ring-white dark:ring-[#16161A] rounded-full w-fit">
-              <UserAvatar user={profileUser} size="xl" showPresence />
+            <div className="flex items-center gap-4 sm:gap-5">
+              <div className="ring-4 ring-white dark:ring-[#16161A] rounded-full w-fit">
+                <UserAvatar user={profileUser} size="xl" showPresence />
+              </div>
+              <div className="flex items-center gap-4 sm:gap-5">
+                {[
+                  { kind: 'followers' as const, label: 'Followers', count: followerUsers.length },
+                  { kind: 'following' as const, label: 'Following', count: followingUsers.length },
+                ].map((stat) => (
+                  <button
+                    key={stat.kind}
+                    type="button"
+                    onClick={() => setConnectionsModal(stat.kind)}
+                    aria-label={`View ${stat.count} ${stat.label.toLowerCase()}`}
+                    className="group flex min-w-[54px] flex-col items-center rounded-xl px-1.5 py-1 text-center transition hover:bg-[#F0EDFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:hover:bg-white/10"
+                  >
+                    <span className="text-base font-extrabold leading-tight text-[#211D3A] group-hover:text-violet-600 dark:text-white dark:group-hover:text-cyan-300">{stat.count.toLocaleString()}</span>
+                    <span className="text-[10px] font-medium text-[#777782] group-hover:text-violet-600 dark:text-[#A4A4AE] dark:group-hover:text-cyan-300">{stat.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="min-w-0 pt-2">
               <div className="flex items-center gap-2.5">
@@ -429,8 +450,6 @@ export const ProfilePage: React.FC = () => {
           <div className="grid grid-cols-2 gap-2 border-t border-[#F1F1F4] pt-4 tabular-nums dark:border-[#2C2C35] sm:grid-cols-3 lg:grid-cols-5">
             {[
               { label: 'Published Books', count: userPublishedBooks.length, kind: 'books' as const },
-              { label: 'Followers', count: followerUsers.length, kind: 'followers' as const },
-              { label: 'Following', count: followingUsers.length, kind: 'following' as const },
               { label: 'Friends', count: friendUsers.length, kind: 'friends' as const },
             ].map((stat) => (
               <button
@@ -811,6 +830,20 @@ export const ProfilePage: React.FC = () => {
         <ProfileConnectionsModal
           kind={connectionsModal}
           profileName={profileUser.displayName}
+          canRemovePeople={isSelf}
+          onRemovePerson={async (person) => {
+            if (connectionsModal === 'followers') {
+              await removeFollowerUser(person.uid);
+            } else if (connectionsModal === 'following') {
+              await toggleFollowUser(person);
+            } else if (connectionsModal === 'friends') {
+              const friendship = friendships.find((item) => item.status === 'accepted' && (
+                (item.requesterId === profileUser.uid && item.receiverId === person.uid) ||
+                (item.receiverId === profileUser.uid && item.requesterId === person.uid)
+              ));
+              if (friendship) await removeFriendship(friendship.id);
+            }
+          }}
           people={
             connectionsModal === 'followers'
               ? followerUsers
@@ -1013,11 +1046,12 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {[
-              { id: 'light', label: 'Light Mode', icon: '☀️', desc: 'Clean crisp paper white' },
-              { id: 'dark', label: 'Dark Mode', icon: '🌙', desc: 'Obsidian dark reader mode' },
-              { id: 'aurora', label: 'Neon Aurora', icon: '🌌', desc: 'Midnight surfaces with vivid aurora color' },
+              { id: 'aurora-light', label: 'Neon Aurora Light', icon: '🌌', desc: 'Glowing cyan, violet and rose on luminous surfaces' },
+              { id: 'aurora-dark', label: 'Neon Aurora Dark', icon: '🌌', desc: 'Bright aurora ribbons over deep midnight glass' },
+              { id: 'light', label: 'Classic Light', icon: '☀️', desc: 'Clean crisp paper white' },
+              { id: 'dark', label: 'Classic Dark', icon: '🌙', desc: 'Obsidian dark reader mode' },
               { id: 'sepia', label: 'Sepia Mode', icon: '🟫', desc: 'Warm paper-like sepia tone' },
             ].map((t) => {
               const isSelected = theme === t.id;

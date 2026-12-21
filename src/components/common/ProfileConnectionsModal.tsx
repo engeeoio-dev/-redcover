@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, ChevronRight, Users, X } from 'lucide-react';
+import { BookOpen, ChevronRight, UserMinus, Users, X } from 'lucide-react';
 import { Book, UserProfile } from '../../models/types';
 import { UserAvatar } from './UIPrimitives';
 
@@ -11,6 +11,8 @@ interface ProfileConnectionsModalProps {
   profileName: string;
   people?: UserProfile[];
   books?: Book[];
+  canRemovePeople?: boolean;
+  onRemovePerson?: (person: UserProfile) => Promise<void>;
   onClose: () => void;
 }
 
@@ -27,8 +29,13 @@ export const ProfileConnectionsModal: React.FC<ProfileConnectionsModalProps> = (
   profileName,
   people = [],
   books = [],
+  canRemovePeople = false,
+  onRemovePerson,
   onClose,
 }) => {
+  const [confirmUid, setConfirmUid] = useState<string | null>(null);
+  const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -109,21 +116,40 @@ export const ProfileConnectionsModal: React.FC<ProfileConnectionsModalProps> = (
             </div>
           ) : (
             <div className="space-y-2">
-              {people.map((person) => (
-                <Link
-                  key={person.uid}
-                  to={`/profile/${person.uid}`}
-                  onClick={onClose}
-                  className="flex items-center gap-3 rounded-2xl border border-transparent bg-[#FAFAFB] p-3 transition duration-200 hover:border-[#E43136]/20 hover:bg-[#FFF4F4] dark:bg-[#1B1B22] dark:hover:bg-[#29191C]"
-                >
-                  <UserAvatar user={person} size="md" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">{person.displayName}</span>
-                    <span className="block truncate text-xs text-[#777780] dark:text-[#A4A4AE]">@{person.username}</span>
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[#9A9AA3]" />
-                </Link>
-              ))}
+              {people.map((person) => {
+                const canRemove = canRemovePeople && Boolean(onRemovePerson) && ['followers', 'following', 'friends'].includes(kind);
+                const actionLabel = kind === 'following' ? 'Unfollow' : kind === 'friends' ? 'Remove' : 'Remove';
+                return <div key={person.uid} className="rounded-2xl border border-transparent bg-[#FAFAFB] p-2.5 transition hover:border-[#E43136]/20 dark:bg-[#1B1B22] dark:hover:border-[#E43136]/20">
+                  <div className="flex items-center gap-2.5">
+                    <Link to={`/profile/${person.uid}`} onClick={onClose} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 hover:bg-[#FFF4F4] dark:hover:bg-[#29191C]">
+                      <UserAvatar user={person} size="md" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{person.displayName}</span>
+                        <span className="block truncate text-xs text-[#777780] dark:text-[#A4A4AE]">@{person.username}</span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[#9A9AA3]" />
+                    </Link>
+                    {canRemove && <button type="button" disabled={busyUid === person.uid} onClick={() => { setActionError(''); setConfirmUid((current) => current === person.uid ? null : person.uid); }} className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#DDDDE5] px-2.5 py-2 text-[11px] font-semibold text-[#555560] transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-60 dark:border-[#393944] dark:text-[#D0D0D8] dark:hover:bg-rose-950/20">
+                      <UserMinus className="h-3.5 w-3.5" />{actionLabel}
+                    </button>}
+                  </div>
+                  {confirmUid === person.uid && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50 px-3 py-2 dark:bg-rose-950/20">
+                    <span className="text-[11px] text-[#555560] dark:text-[#D0D0D8]">{kind === 'following' ? `Unfollow ${person.displayName}?` : kind === 'friends' ? `Remove ${person.displayName} as a friend?` : `Remove ${person.displayName} from your followers?`}</span>
+                    <div className="flex items-center gap-1.5">
+                      <button type="button" onClick={() => setConfirmUid(null)} disabled={busyUid === person.uid} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-[#777780] hover:bg-black/5">Cancel</button>
+                      <button type="button" disabled={busyUid === person.uid} onClick={async () => {
+                        if (!onRemovePerson) return;
+                        setBusyUid(person.uid);
+                        setActionError('');
+                        try { await onRemovePerson(person); setConfirmUid(null); }
+                        catch { setActionError('Could not update this connection. Try again.'); }
+                        finally { setBusyUid(null); }
+                      }} className="rounded-lg bg-rose-600 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-rose-700 disabled:opacity-60">{busyUid === person.uid ? 'Updating…' : 'Confirm'}</button>
+                    </div>
+                  </div>}
+                  {confirmUid === person.uid && actionError && <p role="alert" className="mt-1.5 px-1 text-[10px] text-rose-600">{actionError}</p>}
+                </div>;
+              })}
             </div>
           )}
         </div>

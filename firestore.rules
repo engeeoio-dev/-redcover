@@ -375,7 +375,7 @@ service cloud.firestore {
       && data.email is string && data.email.size() <= 254
       && data.readingReminders is bool
       && data.notificationSettings is string && data.notificationSettings in ['all', 'important', 'none']
-      && data.theme is string && data.theme in ['light', 'dark', 'sepia']
+      && data.theme is string && data.theme in ['light', 'dark', 'aurora', 'aurora-light', 'aurora-dark', 'sepia']
       && data.subscriptionExpiry is string && data.subscriptionExpiry.size() <= 64
       && data.updatedAt is timestamp;
     }
@@ -1281,7 +1281,9 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && exists(/databases/$(database)/documents/users/$(request.auth.uid));
       allow update: if false;
-      allow delete: if isVerified() && isValidId(followId) && (existing().followerId == request.auth.uid || isAdmin());
+      allow delete: if isVerified() && isValidId(followId) && (
+        existing().followerId == request.auth.uid || existing().followingId == request.auth.uid || isAdmin()
+      );
     }
 
     // 10. Friendships

@@ -1746,7 +1746,7 @@ export const ReaderPage: React.FC = () => {
     } catch {}
     return {
       ...DEFAULT_READER_PREFS,
-      appearance: theme !== 'light' ? 'dark' : 'light',
+      appearance: theme === 'dark' || theme === 'aurora-dark' || theme === 'aurora' ? 'dark' : 'light',
     };
   });
 

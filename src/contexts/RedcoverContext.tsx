@@ -101,6 +101,12 @@ import {
   endReadingSession as endReadingSessionService,
 } from '../services/firebase/readingSessionService';
 
+function normalizeAppTheme(value: unknown, fallback: AppTheme = 'aurora-light'): AppTheme {
+  if (value === 'aurora') return 'aurora-dark';
+  if (value === 'light' || value === 'dark' || value === 'aurora-light' || value === 'aurora-dark' || value === 'sepia') return value;
+  return fallback;
+}
+
 const DEMO_BOOK_IDS = new Set([
   'rc-book-crimson-letters',
   'rc-book-compounding-mind',
@@ -235,6 +241,7 @@ interface RedcoverContextValue {
   updatePrivateSettings: (updates: Partial<Pick<UserPrivateInfo, 'readingReminders' | 'notificationSettings' | 'theme'>>) => Promise<void>;
   upgradeMembership: (plan: 'free' | 'premium') => Promise<void>;
   toggleFollowUser: (targetUser: UserProfile) => Promise<void>;
+  removeFollowerUser: (followerUid: string) => Promise<void>;
   sendFriendRequest: (targetUser: UserProfile) => Promise<void>;
   updateFriendshipStatus: (friendshipId: string, status: FriendshipStatus) => Promise<void>;
   cancelFriendRequest: (friendshipId: string) => Promise<void>;
@@ -336,8 +343,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [lastSyncedAt, setLastSyncedAt] = useState<string>(new Date().toISOString());
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [theme, setThemeState] = useState<AppTheme>(() => {
-    const saved = localStorage.getItem('rc_theme');
-    return saved === 'sepia' || saved === 'dark' || saved === 'aurora' ? saved : 'light';
+    return normalizeAppTheme(localStorage.getItem('rc_theme'));
   });
   const [recentSearches, setRecentSearches] = useState<string[]>(() => {
     try {
@@ -362,8 +368,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle('dark', theme === 'dark' || theme === 'aurora');
-    root.classList.toggle('theme-aurora', theme === 'aurora');
+    root.classList.toggle('dark', theme === 'dark' || theme === 'aurora' || theme === 'aurora-dark');
+    root.classList.toggle('theme-aurora', theme === 'aurora' || theme === 'aurora-dark');
+    root.classList.toggle('theme-aurora-light', theme === 'aurora-light');
     root.classList.toggle('theme-sepia', theme === 'sepia');
     root.dataset.theme = theme;
     document.getElementById('rc-custom-theme-styles')?.remove();
@@ -444,7 +451,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const privSnap = await getDoc(privRef);
       if (!privSnap.exists()) {
         const savedLocalTheme = localStorage.getItem('rc_theme');
-        const initTheme: AppTheme = savedLocalTheme === 'sepia' || savedLocalTheme === 'dark' || savedLocalTheme === 'aurora' ? savedLocalTheme : 'light';
+        const initTheme = normalizeAppTheme(savedLocalTheme);
         await setDoc(privRef, {
           uid: fbUser.uid,
           email: (fbUser.email || '').slice(0, 254),
@@ -470,7 +477,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const privSnap = await getDoc(privRef);
       if (!privSnap.exists()) {
         const savedLocalTheme = localStorage.getItem('rc_theme');
-        const defaultTheme: AppTheme = savedLocalTheme === 'sepia' || savedLocalTheme === 'dark' || savedLocalTheme === 'aurora' ? savedLocalTheme : 'light';
+        const defaultTheme = normalizeAppTheme(savedLocalTheme);
         await setDoc(privRef, {
           uid: fbUser.uid,
           email: (updates.email ?? fbUser.email ?? '').slice(0, 254),
@@ -582,14 +589,7 @@ const finalProfile: UserProfile = {
         if (snap.exists()) {
           const data = snap.data();
           const savedLocalTheme = localStorage.getItem('rc_theme');
-          const resolvedTheme: AppTheme =
-            data.theme === 'aurora' || savedLocalTheme === 'aurora'
-              ? 'aurora'
-              : data.theme === 'sepia' || savedLocalTheme === 'sepia'
-                ? 'sepia'
-                : data.theme === 'dark' || savedLocalTheme === 'dark'
-                  ? 'dark'
-                  : 'light';
+          const resolvedTheme = normalizeAppTheme(data.theme || savedLocalTheme, normalizeAppTheme(savedLocalTheme));
           const info: UserPrivateInfo = {
             uid: String(data.uid || firebaseUser.uid),
             email: String(data.email || firebaseUser.email || ''),
@@ -2802,6 +2802,27 @@ const finalProfile: UserProfile = {
     [firebaseUser, currentUser, follows, ensureUserProfile, ensureTargetUserInFirestore, sanitizeId, addToast]
   );
 
+  const removeFollowerUser = useCallback(async (followerUid: string) => {
+    if (!firebaseUser || !currentUser || currentUser.uid === followerUid) return;
+    const follow = follows.find((item) => item.followerId === followerUid && item.followingId === currentUser.uid);
+    if (!follow) {
+      addToast('This reader no longer follows you.', 'info');
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, 'follows', follow.id));
+      await updateDoc(doc(db, 'users', currentUser.uid), {
+        followersCount: Math.max(0, Number(currentUser.followersCount || 0) - 1),
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+      addToast('Follower removed.', 'success');
+    } catch (error) {
+      addToast('Could not remove this follower.', 'error');
+      handleFirestoreError(error, OperationType.DELETE, `follows/${follow.id}`);
+      throw error;
+    }
+  }, [firebaseUser, currentUser, follows, addToast]);
+
   const sendFriendRequest = useCallback(
     async (targetUser: UserProfile) => {
       if (!firebaseUser || !currentUser) {
@@ -4575,6 +4596,7 @@ const finalProfile: UserProfile = {
     updatePrivateSettings,
     upgradeMembership,
     toggleFollowUser,
+    removeFollowerUser,
     sendFriendRequest,
     updateFriendshipStatus,
     cancelFriendRequest,

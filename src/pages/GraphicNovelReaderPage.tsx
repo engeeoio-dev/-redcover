@@ -131,7 +131,7 @@ export const GraphicNovelReaderPage: React.FC = () => {
           fileURL={book.fileURL}
           chapters={[]}
           initialPage={1}
-          readerTheme={theme === 'dark' ? 'dark' : 'black'}
+          readerTheme={theme === 'dark' || theme === 'aurora-dark' || theme === 'aurora' ? 'dark' : 'black'}
           bookmarkedPages={[]}
           onPageChange={(current, total) => { setPage(current); setTotalPages(total); }}
           onTogglePageBookmark={() => {}}
