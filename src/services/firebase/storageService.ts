@@ -675,6 +675,7 @@ export function normalizeUserDoc(id: string, raw: Record<string, any>): UserProf
     bio: String(raw.bio || raw.about || 'Avid reader and writer on Redcover.').slice(0, 1000),
     followersCount: Number(raw.followersCount ?? raw.followers ?? 0),
     followingCount: Number(raw.followingCount ?? raw.following ?? 0),
+    friendsCount: Number(raw.friendsCount ?? 0),
     booksCount: Number(raw.booksCount ?? raw.publishedBooksCount ?? 0),
     streakDays: Number(raw.streakDays ?? raw.readingStreak ?? raw.streak ?? 0),
     points: Number(raw.points ?? raw.rewardPoints ?? 0),

@@ -110,17 +110,6 @@
 .dark .chat-activity-card-unread {
   background: linear-gradient(145deg, #321d27 0%, #281c2f 58%, #1c2434 100%);
 }
-.chat-activity-card-top::before {
-  position: absolute;
-  top: -26px;
-  right: -24px;
-  width: 92px;
-  height: 92px;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgba(236, 72, 153, .13), transparent 70%);
-  content: '';
-  pointer-events: none;
-}
 .chat-activity-avatar { background: linear-gradient(135deg, #fb7185, #a855f7 55%, #38bdf8); }
 .chat-activity-card-bottom { background: rgba(255, 255, 255, .45); }
 .dark .chat-activity-card-bottom { background: rgba(7, 9, 18, .16); }

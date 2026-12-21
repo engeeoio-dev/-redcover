@@ -48,6 +48,7 @@ export interface UserProfile {
   bio: string;
   followersCount: number;
   followingCount: number;
+  friendsCount?: number;
   booksCount: number;
   streakDays: number;
   points: number;

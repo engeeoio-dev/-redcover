@@ -1518,7 +1518,18 @@ const finalProfile: UserProfile = {
     defaultDbUsers.forEach(mergeUser);
     firestoreUsers.forEach(mergeUser);
     if (currentUser && !isSystemAccount(currentUser)) mergeUser(currentUser);
-    return Array.from(map.values()).filter((user) => !DEMO_USER_IDS.has(user.uid));
+    const canonicalCounts = new Map(firestoreUsers.map((user) => [user.uid, user]));
+    return Array.from(map.values())
+      .filter((user) => !DEMO_USER_IDS.has(user.uid))
+      .map((user) => {
+        const canonical = canonicalCounts.get(user.uid);
+        return canonical ? {
+          ...user,
+          followersCount: canonical.followersCount,
+          followingCount: canonical.followingCount,
+          friendsCount: canonical.friendsCount || 0,
+        } : user;
+      });
   }, [rtdbUsers, defaultDbUsers, firestoreUsers, currentUser]);
 
   // Merge starter book/chapter/paragraph discussions, bridged reviews, defaultDb comments, Firestore comments, and optimistic local comments
@@ -2745,20 +2756,9 @@ const finalProfile: UserProfile = {
       try {
         await ensureUserProfile(firebaseUser);
         await ensureTargetUserInFirestore(targetUser);
-        const targetSnap = await getDoc(doc(db, 'users', safeTargetUid));
 
         if (existingFollow) {
           await deleteDoc(doc(db, 'follows', existingFollow.id));
-          await updateDoc(doc(db, 'users', firebaseUser.uid), {
-            followingCount: Math.max(0, Math.round(Number(currentUser.followingCount) || 1) - 1),
-            updatedAt: serverTimestamp(),
-          }).catch(() => {});
-          if (targetSnap.exists()) {
-            await updateDoc(doc(db, 'users', safeTargetUid), {
-              followersCount: Math.max(0, Math.round(Number(targetSnap.data().followersCount ?? 1)) - 1),
-              updatedAt: serverTimestamp(),
-            }).catch(() => {});
-          }
           addToast(`Unfollowed ${targetUser.displayName}.`, 'info');
         } else {
           await setDoc(doc(db, 'follows', followId), {
@@ -2769,16 +2769,6 @@ const finalProfile: UserProfile = {
             followingName: (targetUser.displayName || 'Author').slice(0, 100),
             createdAt: serverTimestamp(),
           });
-          await updateDoc(doc(db, 'users', firebaseUser.uid), {
-            followingCount: Math.max(0, Math.round(Number(currentUser.followingCount) || 0)) + 1,
-            updatedAt: serverTimestamp(),
-          }).catch(() => {});
-          if (targetSnap.exists()) {
-            await updateDoc(doc(db, 'users', safeTargetUid), {
-              followersCount: Math.max(0, Math.round(Number(targetSnap.data().followersCount ?? 0))) + 1,
-              updatedAt: serverTimestamp(),
-            }).catch(() => {});
-          }
 
           const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
           await setDoc(doc(db, 'notifications', notifId), {
@@ -2814,10 +2804,6 @@ const finalProfile: UserProfile = {
     }
     try {
       await deleteDoc(doc(db, 'follows', follow.id));
-      await updateDoc(doc(db, 'users', currentUser.uid), {
-        followersCount: Math.max(0, Number(currentUser.followersCount || 0) - 1),
-        updatedAt: serverTimestamp(),
-      }).catch(() => {});
       addToast('Follower removed.', 'success');
     } catch (error) {
       addToast('Could not remove this follower.', 'error');

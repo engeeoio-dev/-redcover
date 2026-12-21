@@ -2574,7 +2574,7 @@ const AuthenticatedHubPage: React.FC<{
       {/* =====================================================================
           MODAL 5: EDIT NICKNAME MODAL
       ===================================================================== */}
-      {showChatCardCustomizer && <ChatCardCustomizerModal user={currentUser} style={parseChatCardStyle(currentUser.chatCardStyle)} onClose={() => setShowChatCardCustomizer(false)} onSave={async (style) => { await updateUserProfile({ chatCardStyle: JSON.stringify(style) }); }} />}
+      {showChatCardCustomizer && <ChatCardCustomizerModal user={currentUser} style={parseChatCardStyle(currentUser.chatCardStyle)} onClose={() => setShowChatCardCustomizer(false)} onSave={async (style) => { await updateUserProfile({ chatCardStyle: style ? JSON.stringify(style) : '' }); }} />}
       {nicknameModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div

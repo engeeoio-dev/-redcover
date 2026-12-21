@@ -338,10 +338,10 @@ service cloud.firestore {
         'uid', 'username', 'displayName', 'photoURL', 'coverURL', 'bio',
         'followersCount', 'followingCount', 'booksCount', 'streakDays', 'points',
         'membershipPlan', 'isOnline', 'showOnlineStatus', 'publicActivity',
-        'role', 'createdAt', 'updatedAt', 'chatCardStyle'
+        'role', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
         'uid', 'username', 'displayName', 'photoURL', 'coverURL', 'bio',
-        'followersCount', 'followingCount', 'booksCount', 'streakDays', 'points',
+        'followersCount', 'followingCount', 'friendsCount', 'booksCount', 'streakDays', 'points',
         'membershipPlan', 'isOnline', 'showOnlineStatus', 'publicActivity',
         'role', 'createdAt', 'updatedAt', 'chatCardStyle'
       ])
@@ -353,6 +353,7 @@ service cloud.firestore {
       && data.bio is string && data.bio.size() <= 1000
       && data.followersCount is int && data.followersCount >= 0
       && data.followingCount is int && data.followingCount >= 0
+      && (!data.keys().hasAny(['friendsCount']) || (data.friendsCount is int && data.friendsCount >= 0))
       && data.booksCount is int && data.booksCount >= 0
       && data.streakDays is int && data.streakDays >= 0
       && data.points is int && data.points >= 0
@@ -984,7 +985,7 @@ service cloud.firestore {
               'username', 'displayName', 'photoURL', 'coverURL', 'bio',
               'isOnline', 'showOnlineStatus', 'publicActivity', 'streakDays',
               'points', 'booksCount', 'followersCount', 'followingCount',
-              'membershipPlan', 'chatCardStyle', 'updatedAt'
+              'friendsCount', 'membershipPlan', 'chatCardStyle', 'updatedAt'
             ])
           ) ||
           (

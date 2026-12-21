@@ -7,7 +7,7 @@ const { getStorage } = require('firebase-admin/storage');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const logger = require('firebase-functions/logger');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { beforeUserCreated } = require('firebase-functions/v2/identity');
 const { setGlobalOptions } = require('firebase-functions/v2');
 
@@ -31,6 +31,53 @@ const PERMISSIONS = {
 const MAX_EVENT_MESSAGE = 400;
 // Long enough for PDF.js range requests while remaining short-lived.
 const SIGNED_READ_TTL_MS = 15 * 60 * 1000;
+
+async function aggregateCount(query) {
+  const result = await query.count().get();
+  return Number(result.data().count || 0);
+}
+
+async function refreshProfileSocialCounts(uid) {
+  const safeUid = safeId(uid);
+  if (!safeUid) return null;
+  const [followersCount, followingCount, requestedFriends, receivedFriends] = await Promise.all([
+    aggregateCount(db.collection('follows').where('followingId', '==', safeUid)),
+    aggregateCount(db.collection('follows').where('followerId', '==', safeUid)),
+    aggregateCount(db.collection('friendships').where('requesterId', '==', safeUid).where('status', '==', 'accepted')),
+    aggregateCount(db.collection('friendships').where('receiverId', '==', safeUid).where('status', '==', 'accepted')),
+  ]);
+  const counts = { followersCount, followingCount, friendsCount: requestedFriends + receivedFriends };
+  const profileRef = db.collection('users').doc(safeUid);
+  const profile = await profileRef.get();
+  if (profile.exists && Object.entries(counts).some(([key, value]) => profile.get(key) !== value)) {
+    await profileRef.update({ ...counts, updatedAt: FieldValue.serverTimestamp() });
+  }
+  return counts;
+}
+
+function changedRelationshipUids(event) {
+  const before = event.data?.before?.exists ? event.data.before.data() : null;
+  const after = event.data?.after?.exists ? event.data.after.data() : null;
+  return new Set([before?.followerId, before?.followingId, before?.requesterId, before?.receiverId,
+    after?.followerId, after?.followingId, after?.requesterId, after?.receiverId].filter(Boolean).map(safeId));
+}
+
+exports.syncFollowProfileCounts = onDocumentWritten({ document: 'follows/{followId}', database: DATABASE_ID }, async (event) => {
+  await Promise.all(Array.from(changedRelationshipUids(event), refreshProfileSocialCounts));
+});
+
+exports.syncFriendProfileCounts = onDocumentWritten({ document: 'friendships/{friendshipId}', database: DATABASE_ID }, async (event) => {
+  await Promise.all(Array.from(changedRelationshipUids(event), refreshProfileSocialCounts));
+});
+
+exports.getPublicProfileConnectionCounts = onCall({ region: 'us-central1' }, async (request) => {
+  if (!request.auth?.uid) fail('unauthenticated', 'Sign in to view reader connection counts.');
+  const uid = safeId(request.data?.userId);
+  if (!uid || uid.length > 128) fail('invalid-argument', 'A valid reader ID is required.');
+  const profile = await db.collection('users').doc(uid).get();
+  if (!profile.exists) fail('not-found', 'Reader profile not found.');
+  return await refreshProfileSocialCounts(uid);
+});
 
 function fail(code, message) {
   throw new HttpsError(code, message);

@@ -1,6 +1,6 @@
 export interface ChatCardStyle {
-  presetId: string;
-  emoji: string;
+  presetId?: string;
+  emoji?: string;
   backgroundUrl?: string;
 }
 
@@ -17,23 +17,22 @@ export const CHAT_CARD_PRESETS = [
   { id: 'lavender', name: 'Lavender Haze', emoji: '🦋', background: 'linear-gradient(135deg,#312e81,#7c3aed 55%,#f0abfc)' },
 ] as const;
 
-export const DEFAULT_CHAT_CARD_STYLE: ChatCardStyle = {
-  presetId: 'aurora',
-  emoji: CHAT_CARD_PRESETS[0].emoji,
-};
-
-export function parseChatCardStyle(value?: string): ChatCardStyle {
-  if (!value) return DEFAULT_CHAT_CARD_STYLE;
+export function parseChatCardStyle(value?: string): ChatCardStyle | null {
+  if (!value?.trim()) return null;
   try {
     const parsed = JSON.parse(value) as Partial<ChatCardStyle>;
+    const presetId = CHAT_CARD_PRESETS.some((preset) => preset.id === parsed.presetId) ? parsed.presetId : undefined;
+    const emoji = typeof parsed.emoji === 'string' ? parsed.emoji.slice(0, 8) : undefined;
+    const backgroundUrl = typeof parsed.backgroundUrl === 'string' && parsed.backgroundUrl.startsWith('https://')
+      ? parsed.backgroundUrl.slice(0, 5000)
+      : undefined;
+    if (!presetId && !emoji && !backgroundUrl) return null;
     return {
-      presetId: CHAT_CARD_PRESETS.some((preset) => preset.id === parsed.presetId) ? parsed.presetId! : DEFAULT_CHAT_CARD_STYLE.presetId,
-      emoji: typeof parsed.emoji === 'string' ? parsed.emoji.slice(0, 8) : DEFAULT_CHAT_CARD_STYLE.emoji,
-      ...(typeof parsed.backgroundUrl === 'string' && parsed.backgroundUrl.startsWith('https://')
-        ? { backgroundUrl: parsed.backgroundUrl.slice(0, 5000) }
-        : {}),
+      ...(presetId ? { presetId } : {}),
+      ...(emoji ? { emoji } : {}),
+      ...(backgroundUrl ? { backgroundUrl } : {}),
     };
   } catch {
-    return DEFAULT_CHAT_CARD_STYLE;
+    return null;
   }
 }

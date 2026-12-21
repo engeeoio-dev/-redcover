@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, Navigate, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
 import { Book } from '../models/types';
 import {
   Edit3,
@@ -27,7 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
-import { defaultDb, db, FIREBASE_PROJECT_INFO } from '../services/firebase/firebaseConfig';
+import { defaultDb, db, FIREBASE_PROJECT_INFO, functions } from '../services/firebase/firebaseConfig';
 import { normalizeUserDoc, uploadFileToRedcoverStorage } from '../services/firebase/storageService';
 import { ImageCropModal } from '../components/common/ImageCropModal';
 import { BookCard, BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
@@ -64,6 +65,9 @@ export const ProfilePage: React.FC = () => {
   const [searchParams] = useSearchParams();
 
   const [liveProfileRecord, setLiveProfileRecord] = useState<ReturnType<typeof normalizeUserDoc> | null>(null);
+  const [verifiedConnectionCounts, setVerifiedConnectionCounts] = useState<{
+    uid: string; followersCount: number; followingCount: number; friendsCount: number;
+  } | null>(null);
   const [profileLookupReady, setProfileLookupReady] = useState(false);
   useEffect(() => {
     setLiveProfileRecord(null);
@@ -90,7 +94,7 @@ export const ProfilePage: React.FC = () => {
   const profileUser = useMemo(
     () => {
       if (!targetUid) return null;
-      const record = users.find((u) => u.uid === targetUid) || liveProfileRecord || (currentUser?.uid === targetUid ? currentUser : null);
+      const record = liveProfileRecord || users.find((u) => u.uid === targetUid) || (currentUser?.uid === targetUid ? currentUser : null);
       if (record) return record;
       const authoredBooks = books.filter((book) => book.authorId === targetUid);
       const authorBook = authoredBooks[0];
@@ -108,6 +112,29 @@ export const ProfilePage: React.FC = () => {
     },
     [users, targetUid, currentUser, liveProfileRecord, books]
   );
+
+  useEffect(() => {
+    if (!targetUid || !currentUser) {
+      setVerifiedConnectionCounts(null);
+      return;
+    }
+    let active = true;
+    setVerifiedConnectionCounts(null);
+    const getCounts = httpsCallable<{ userId: string }, { followersCount: number; followingCount: number; friendsCount: number }>(functions, 'getPublicProfileConnectionCounts');
+    void getCounts({ userId: targetUid }).then(({ data }) => {
+      if (active) setVerifiedConnectionCounts({ uid: targetUid, ...data });
+    }).catch((error) => console.warn('Could not refresh public reader connection counts:', error));
+    return () => { active = false; };
+  }, [targetUid, currentUser?.uid]);
+
+  useEffect(() => {
+    if (profileUser) setVerifiedConnectionCounts({
+      uid: profileUser.uid,
+      followersCount: profileUser.followersCount || 0,
+      followingCount: profileUser.followingCount || 0,
+      friendsCount: profileUser.friendsCount || 0,
+    });
+  }, [profileUser?.uid, profileUser?.followersCount, profileUser?.followingCount, profileUser?.friendsCount]);
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'books' | 'reviews' | 'activity' | 'about' | 'followers' | 'following' | 'friends'
@@ -146,6 +173,15 @@ export const ProfilePage: React.FC = () => {
     undefined,
     profileUser?.showOnlineStatus ?? true
   );
+
+  const displayedConnectionCounts = verifiedConnectionCounts?.uid === profileUser?.uid
+    ? verifiedConnectionCounts
+    : {
+        uid: profileUser?.uid || '',
+        followersCount: profileUser?.followersCount || 0,
+        followingCount: profileUser?.followingCount || 0,
+        friendsCount: profileUser?.friendsCount || 0,
+      };
 
   if (!profileUser) {
     if (!profileLookupReady) return <div className="mx-auto mt-12 max-w-lg rounded-2xl border border-[#333345] bg-[#121729] p-8 text-center text-sm text-[#BFC9E5]">Loading reader profile…</div>;
@@ -305,9 +341,9 @@ export const ProfilePage: React.FC = () => {
               </button>
               <div className="flex items-end gap-3 pb-1 sm:gap-5 sm:pb-1">
                 {[
-                  { kind: 'followers' as const, label: 'Followers', count: followerUsers.length },
-                  { kind: 'following' as const, label: 'Following', count: followingUsers.length },
-                  { kind: 'friends' as const, label: 'Friends', count: friendUsers.length },
+                  { kind: 'followers' as const, label: 'Followers', count: displayedConnectionCounts.followersCount },
+                  { kind: 'following' as const, label: 'Following', count: displayedConnectionCounts.followingCount },
+                  { kind: 'friends' as const, label: 'Friends', count: displayedConnectionCounts.friendsCount },
                 ].map((stat) => (
                   <button
                     key={stat.kind}
@@ -454,9 +490,9 @@ export const ProfilePage: React.FC = () => {
             ...(profileUser.publicActivity || isSelf
               ? [{ id: 'activity' as const, label: 'Reading Activity' }]
               : []),
-            { id: 'followers', label: `Followers (${followerUsers.length})` },
-            { id: 'following', label: `Following (${followingUsers.length})` },
-            { id: 'friends', label: `Friends (${friendUsers.length})` },
+            { id: 'followers', label: `Followers (${displayedConnectionCounts.followersCount})` },
+            { id: 'following', label: `Following (${displayedConnectionCounts.followingCount})` },
+            { id: 'friends', label: `Friends (${displayedConnectionCounts.friendsCount})` },
             { id: 'about', label: 'About' },
           ] as const
         ).map((tab) => (

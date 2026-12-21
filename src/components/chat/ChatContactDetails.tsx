@@ -430,9 +430,9 @@ export const ChatContactDetails: React.FC<ChatContactDetailsProps> = ({
               {user.bio && <RedBowlRoomLinkPreviews text={user.bio} />}
               <div className="mt-5 grid w-full max-w-xl grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
-                  { kind: 'followers' as const, label: 'Followers', count: followerUsers.length },
-                  { kind: 'following' as const, label: 'Following', count: followingUsers.length },
-                  { kind: 'friends' as const, label: 'Friends', count: friendUsers.length },
+                  { kind: 'followers' as const, label: 'Followers', count: user.followersCount || 0 },
+                  { kind: 'following' as const, label: 'Following', count: user.followingCount || 0 },
+                  { kind: 'friends' as const, label: 'Friends', count: user.friendsCount ?? friendUsers.length },
                   { kind: 'books' as const, label: 'Books', count: publishedBooks.length },
                 ].map((stat) => (
                   <button
