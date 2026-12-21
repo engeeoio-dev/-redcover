@@ -41,7 +41,7 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
       onContextMenu={(e) => { e.preventDefault(); cancel(); openMenu(); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); openMenu(); } }}
       onClick={() => { if (held.current) { held.current = false; return; } onOpen(); }}
-      className={`chat-activity-card relative flex aspect-[2/3] max-h-[270px] min-w-0 cursor-pointer select-none flex-col overflow-hidden rounded-[1.15rem] border text-left shadow-sm ${unread ? 'chat-activity-card-unread border-[#E43136]/45' : 'border-[#DDDDE5] dark:border-[#34343E]'}`}>
+      className={`chat-activity-card relative flex aspect-[4/5] max-h-[250px] min-w-0 cursor-pointer select-none flex-col overflow-hidden rounded-[1.15rem] border text-left shadow-sm ${unread ? 'chat-activity-card-unread border-[#E43136]/45' : 'border-[#DDDDE5] dark:border-[#34343E]'}`}>
       <div className="chat-activity-card-top relative flex min-h-0 flex-[2] flex-col p-2.5 sm:p-3">
         {pinned && <Pin aria-label="Pinned" className="absolute right-2 top-2 h-3.5 w-3.5 fill-[#E43136] text-[#E43136]" />}
         <div className="flex min-w-0 items-start gap-1.5 pr-2 sm:gap-2">
