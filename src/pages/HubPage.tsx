@@ -60,6 +60,8 @@ import { useRedcover } from '../contexts/RedcoverContext';
 import { Book, Chapter, Chat, ChatMessage, Friendship, getBookReaderPath, GroupMessage, UserProfile } from '../models/types';
 import { BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
 import { ChatView } from '../components/chat/ChatView';
+import { ChatActivityCard } from '../components/chat/ChatActivityCard';
+import { readChatPins, readMuteTimes, saveMuteTime, toggleChatPin } from '../components/chat/chatCardPreferences';
 import { ChatNotes } from '../components/chat/ChatNotes';
 import { ConversationList } from '../components/chat/ConversationList';
 import { SocialHubTab } from '../components/social/SocialHubTab';
@@ -380,7 +382,6 @@ const AuthenticatedHubPage: React.FC<{
   }, [location.pathname]);
 
   const chatActivityMode = location.pathname.includes('/hub/groups') ? 'groups' : 'direct';
-  const [workspaceNavOpen, setWorkspaceNavOpen] = useState(true);
   const [discoverySearch, setDiscoverySearch] = useState('');
   const [discoverySeed] = useState(() => Math.random());
   const discoveryUsers = useMemo(() => {
@@ -416,6 +417,7 @@ const AuthenticatedHubPage: React.FC<{
   const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'friends'>('all');
   const [conversationSearch, setConversationSearch] = useState('');
   const [chatPinRevision, setChatPinRevision] = useState(0);
+  const [chatMuteTimes, setChatMuteTimes] = useState<Record<string, number>>(() => readMuteTimes(currentUser.uid));
   useEffect(() => {
     const refresh = () => setChatPinRevision((value) => value + 1);
     window.addEventListener('rc-pinned-chats-changed', refresh);
@@ -923,6 +925,29 @@ const AuthenticatedHubPage: React.FC<{
     return Array.from(map.values());
   }, [chats, users, currentUser?.uid, friendUidSet]);
 
+  useEffect(() => {
+    const refreshMutes = () => setChatMuteTimes(readMuteTimes(currentUser.uid));
+    window.addEventListener('storage', refreshMutes);
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const stored = readMuteTimes(currentUser.uid);
+      let changed = false;
+      Object.entries(stored).forEach(([chatId, until]) => {
+        if (until <= now) {
+          delete stored[chatId];
+          changed = true;
+          const chat = chats.find((item) => item.id === chatId);
+          if (chat?.mutedBy?.includes(currentUser.uid)) void setChatMuted(chatId, false);
+        }
+      });
+      if (changed) {
+        localStorage.setItem(`rc_chat_mute_times_${currentUser.uid}`, JSON.stringify(stored));
+        setChatMuteTimes(stored);
+      }
+    }, 30_000);
+    return () => { window.removeEventListener('storage', refreshMutes); window.clearInterval(timer); };
+  }, [currentUser.uid, chats, setChatMuted]);
+
   const totalUnreadChats = useMemo(() => {
     return deduplicatedChats.reduce((acc, c) => {
       const partner = getChatPartner(c);
@@ -951,8 +976,7 @@ const AuthenticatedHubPage: React.FC<{
         (chat.lastMessage || '').toLowerCase().includes(q)
       );
     }).sort((a, b) => {
-      let pins: string[] = [];
-      try { pins = JSON.parse(localStorage.getItem(`rc_pinned_chats_${currentUser.uid}`) || '[]'); } catch {}
+      const pins = readChatPins(currentUser.uid);
       return Number(pins.includes(b.id)) - Number(pins.includes(a.id));
     });
   }, [deduplicatedChats, conversationSearch, chatFilter, friendUidSet, activePartner, currentUser.uid, chatPinRevision]);
@@ -1180,15 +1204,9 @@ const AuthenticatedHubPage: React.FC<{
   );
 
   return (
-    <div className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto flex overflow-hidden bg-white dark:bg-[#16161A] md:border-x border-[#DDDDE3] dark:border-[#2C2C35]">
-      <aside className={`${activeHubSection === 'chats' ? 'hidden' : ''} ${workspaceNavOpen ? 'w-[128px] sm:w-[210px] lg:w-[238px] p-1.5 sm:p-3' : 'w-10 p-1'} shrink-0 overflow-hidden border-r border-[#DDDDE3] bg-[#FAFAFC] dark:border-[#2C2C35] dark:bg-[#141419] transition-[width,padding] duration-300 ease-in-out`}>
-        <div className={`mb-2 flex items-center ${workspaceNavOpen ? 'justify-between gap-1 px-1.5 pt-1' : 'justify-center pt-1'}`}>
-          {workspaceNavOpen && <span className="text-[10px] font-bold uppercase tracking-wider text-[#A04B9C] sm:text-xs">Workspace</span>}
-          <button type="button" onClick={() => setWorkspaceNavOpen((open) => !open)} aria-label={workspaceNavOpen ? 'Collapse workspace navigation' : 'Expand workspace navigation'} title={workspaceNavOpen ? 'Collapse workspace' : 'Expand workspace'} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6E6E77] hover:bg-black/5 dark:text-[#C4C4CE] dark:hover:bg-white/10">
-            {workspaceNavOpen ? <ArrowLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-          </button>
-        </div>
-        {workspaceNavOpen && <nav aria-label="Workspace navigation" className="space-y-1 animate-in slide-in-from-left-2 fade-in duration-300">
+    <div className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto flex flex-col overflow-hidden bg-white dark:bg-[#16161A] md:border-x border-[#DDDDE3] dark:border-[#2C2C35]">
+      <div className={`${activeHubSection === 'chats' ? 'hidden' : ''} shrink-0 border-b border-[#DDDDE3] bg-[#FAFAFC] p-2 sm:px-4 sm:py-3 dark:border-[#2C2C35] dark:bg-[#141419]`}>
+        <nav aria-label="Workspace navigation" className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {[
             { id: 'for-you', label: 'For You', to: '/hub/for-you', icon: Sparkles, color: 'text-pink-500' },
             { id: 'friends', label: 'Friends', to: '/hub/social', icon: UsersRound, color: 'text-violet-500' },
@@ -1197,11 +1215,11 @@ const AuthenticatedHubPage: React.FC<{
             { id: 'books', label: 'Your Books', to: '/hub/books', icon: Library, color: 'text-amber-500' },
             { id: 'history', label: 'History', to: '/hub/history', icon: Clock3, color: 'text-indigo-500' },
             ...(activeReadingSession ? [{ id: 'reading', label: 'Co-Reading', to: `/hub/reading?sessionId=${activeReadingSession.id}`, icon: BookOpen, color: 'text-emerald-500' }] : []),
-          ].map(({ id, label, to, icon: Icon, color }) => <Link key={id} to={to} className={`flex items-center gap-1.5 rounded-xl px-1.5 py-2.5 text-[11px] font-semibold leading-tight sm:gap-3 sm:px-3 sm:text-sm ${activeHubSection === id ? 'bg-[#FCE5EE] text-[#9C265D] dark:bg-[#59243E] dark:text-pink-100' : 'text-[#555560] hover:bg-black/5 dark:text-[#C4C4CE] dark:hover:bg-white/5'}`}>
+          ].map(({ id, label, to, icon: Icon, color }) => <Link key={id} to={to} aria-current={activeHubSection === id ? 'page' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-2 text-[11px] font-semibold leading-tight sm:gap-2 sm:px-4 sm:text-sm ${activeHubSection === id ? 'border-pink-300 bg-[#FCE5EE] text-[#9C265D] dark:border-[#854362] dark:bg-[#59243E] dark:text-pink-100' : 'border-[#E0E0E8] bg-white text-[#555560] hover:bg-black/5 dark:border-[#34343E] dark:bg-[#202028] dark:text-[#C4C4CE] dark:hover:bg-white/5'}`}>
             <Icon className={`h-4 w-4 shrink-0 sm:h-5 sm:w-5 ${color}`} /><span>{label}</span>
           </Link>)}
-        </nav>}
-      </aside>
+        </nav>
+      </div>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       {activeHubSection === 'chats' && (
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[#DDDDE3] bg-white px-3 dark:border-[#2C2C35] dark:bg-[#16161A] sm:px-5">
@@ -1356,7 +1374,7 @@ const AuthenticatedHubPage: React.FC<{
         <div className="flex-1 min-h-0 flex overflow-hidden">
           {/* LEFT PANEL: Responsive conversation list (Compact tablet, full-screen mobile, fixed desktop) */}
           <div
-            className={`w-full md:w-[35%] md:min-w-[260px] md:max-w-[320px] lg:w-[30%] lg:min-w-[290px] lg:max-w-[360px] border-r border-[#DDDDE3] dark:border-[#2C2C35] flex-col min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
+            className={`w-full md:w-[62%] md:max-w-[960px] border-r border-[#DDDDE3] dark:border-[#2C2C35] flex-col min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
               mobileChatView === 'chat' ? 'hidden md:flex' : 'flex'
             }`}
           >
@@ -1411,7 +1429,7 @@ const AuthenticatedHubPage: React.FC<{
             </div>
 
             {/* Independently Scrollable Conversation List */}
-            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#F1F1F4] dark:divide-[#2C2C35]">
+            <div className="flex-1 min-h-0 overflow-y-auto p-2 sm:p-3">
               {displayedChats.length === 0 ? (
                 <div className="p-6 text-center space-y-2.5">
                   <p className="text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">
@@ -1427,6 +1445,7 @@ const AuthenticatedHubPage: React.FC<{
                 </div>
               ) : (
                 <>
+                  <div className="grid grid-cols-3 gap-2 sm:gap-3">
                   {displayedChats.map((chat) => {
                     const partner = getChatPartner(chat);
                     const isSelected = Boolean(
@@ -1439,149 +1458,11 @@ const AuthenticatedHubPage: React.FC<{
                     const unread = isSelected ? 0 : rawUnread;
                     const previewText = formatConversationPreview(chat.lastMessage);
                     const isFromMe = chat.lastSenderId === currentUser.uid;
-
-                    return (
-                      <div
-                        key={chat.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => handleSelectConversation(chat.id)}
-                        className={`group relative w-full px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex items-center gap-2.5 sm:gap-3 text-left transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#FFF3F4] dark:bg-[#E43136]/15 border-l-3 border-l-[#E43136]'
-                            : 'hover:bg-[#FAFAFB] dark:hover:bg-[#1E1E24]'
-                        }`}
-                      >
-                        <div className="shrink-0">
-                          <UserAvatar
-                            user={{
-                              uid: partner.uid,
-                              displayName: partner.displayName,
-                              photoURL: partner.photoURL,
-                              isOnline: partner.isOnline,
-                              showOnlineStatus: partner.showOnlineStatus,
-                            }}
-                            size="sm"
-                            showPresence
-                          />
-                        </div>
-
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-1">
-                            <div className="flex items-center gap-1.5 min-w-0 truncate">
-                              <span
-                                className={`text-xs sm:text-sm truncate ${
-                                  unread > 0
-                                    ? 'font-bold text-[#202020] dark:text-white'
-                                    : 'font-semibold text-[#202020] dark:text-[#F4F4F6]'
-                                }`}
-                                style={partner.userObj?.nameColor ? { color: partner.userObj.nameColor } : undefined}
-                              >
-                                {partner.displayName}
-                              </span>
-                              {partner.nickname && (
-                                <span className="text-[10px] text-[#8E8E98] truncate shrink-0">
-                                  ({partner.originalName})
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-1 shrink-0">
-                              <span className="text-[10px] text-[#6E6E77]">
-                                {formatRelativeChatTime(chat.updatedAt)}
-                              </span>
-
-                              {/* 3-dots actions menu button */}
-                              <div className="relative">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveCardMenuId(activeCardMenuId === chat.id ? null : chat.id);
-                                  }}
-                                  className="p-1 rounded-md text-[#8E8E98] hover:text-[#202020] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                                  title="Chat options"
-                                >
-                                  <MoreVertical className="w-3.5 h-3.5" />
-                                </button>
-
-                                {activeCardMenuId === chat.id && (
-                                  <>
-                                    <div
-                                      className="fixed inset-0 z-30"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setActiveCardMenuId(null);
-                                      }}
-                                    />
-                                    <div
-                                      className="absolute right-0 top-6 w-36 rounded-xl bg-white dark:bg-[#1A1A22] border border-[#DDDDE3] dark:border-[#2A2A36] shadow-xl py-1 z-40 text-xs"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setActiveCardMenuId(null);
-                                          setNicknameModal({
-                                            chatId: chat.id,
-                                            partnerUid: partner.uid,
-                                            partnerName: partner.originalName,
-                                            currentNickname: partner.nickname,
-                                          });
-                                          setNicknameInput(partner.nickname);
-                                        }}
-                                        className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-[#FFF3F4] dark:hover:bg-[#252530] text-[#202020] dark:text-white cursor-pointer"
-                                      >
-                                        <Edit3 className="w-3.5 h-3.5 text-[#E43136]" />
-                                        <span>{partner.nickname ? 'Edit Nickname' : 'Set Nickname'}</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setActiveCardMenuId(null);
-                                          setDeleteConfirmChat({
-                                            chatId: chat.id,
-                                            partnerName: partner.displayName,
-                                          });
-                                        }}
-                                        className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-red-50 dark:hover:bg-red-950/20 text-red-600 dark:text-red-400 cursor-pointer"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                        <span>Delete Chat</span>
-                                      </button>
-                                    </div>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          {unread > 0 && (
-                            <p className="mt-0.5 text-[11px] font-bold text-[#E43136] dark:text-[#FF6268]" aria-label={`${unread} unseen messages`}>
-                              New message{unread === 1 ? '' : 's'} · {unread} unseen
-                            </p>
-                          )}
-                          <div className="flex items-center justify-between gap-2 mt-0.5">
-                            <p
-                              className={`text-xs truncate ${
-                                unread > 0
-                                  ? 'font-semibold text-[#202020] dark:text-[#F4F4F6]'
-                                  : 'text-[#6E6E77] dark:text-[#9E9EA8]'
-                              }`}
-                            >
-                              {isFromMe && chat.lastMessage ? 'You: ' : ''}
-                              {previewText}
-                            </p>
-                            {unread > 0 && (
-                              <span className="px-1.5 py-0.5 rounded-full bg-[#E43136] text-white text-[10px] font-bold leading-none shrink-0">
-                                {unread}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
+                    const muted = Boolean(chat.mutedBy?.includes(currentUser.uid) || (chatMuteTimes[chat.id] && chatMuteTimes[chat.id] > Date.now()));
+                    const pinned = readChatPins(currentUser.uid).includes(chat.id);
+                    return <ChatActivityCard key={chat.id} id={chat.id} user={partner.userObj || undefined} name={partner.displayName} username={partner.username} unread={unread} preview={`${isFromMe ? 'You' : partner.displayName}: ${previewText}`} time={formatRelativeChatTime(chat.updatedAt)} pinned={pinned} muted={muted} onOpen={() => handleSelectConversation(chat.id)} onPin={() => { if (!toggleChatPin(currentUser.uid, chat.id)) addToast('You can pin up to 3 chats. Unpin one first.', 'info'); else setChatPinRevision((v) => v + 1); }} onMute={(hours) => { const until = hours === null ? Number.MAX_SAFE_INTEGER : Date.now() + hours * 60 * 60 * 1000; saveMuteTime(currentUser.uid, chat.id, until); setChatMuteTimes(readMuteTimes(currentUser.uid)); void setChatMuted(chat.id, true); }} onUnmute={() => { saveMuteTime(currentUser.uid, chat.id, null); setChatMuteTimes(readMuteTimes(currentUser.uid)); void setChatMuted(chat.id, false); }} onNickname={() => { setNicknameModal({ chatId: chat.id, partnerUid: partner.uid, partnerName: partner.originalName, currentNickname: partner.nickname }); setNicknameInput(partner.nickname); }} onDelete={() => setDeleteConfirmChat({ chatId: chat.id, partnerName: partner.displayName })} />;
                   })}
+                  </div>
 
                   {filteredChats.length > visibleChatsCount && (
                     <div className="p-2.5 text-center">

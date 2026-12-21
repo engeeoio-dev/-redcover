@@ -58,6 +58,29 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     setTheme,
   } = useRedcover();
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [dropdownClosing, setDropdownClosing] = useState(false);
+  const dropdownTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeDropdown = () => {
+    setDropdownClosing(true);
+    if (dropdownTimer.current) clearTimeout(dropdownTimer.current);
+    dropdownTimer.current = setTimeout(() => {
+      setDropdownOpen(false);
+      setDropdownClosing(false);
+    }, 180);
+  };
+  const toggleDropdown = () => {
+    if (dropdownOpen && !dropdownClosing) { closeDropdown(); return; }
+    if (dropdownTimer.current) clearTimeout(dropdownTimer.current);
+    setDropdownClosing(false);
+    setDropdownOpen(true);
+  };
+  useEffect(() => () => { if (dropdownTimer.current) clearTimeout(dropdownTimer.current); }, []);
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') closeDropdown(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [dropdownOpen]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [activeReadingInvite, setActiveReadingInvite] = useState<ReadingInvitation | null>(null);
   const [activeRoomMention, setActiveRoomMention] = useState<import('../../models/types').NotificationItem | null>(null);
@@ -390,7 +413,9 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setDropdownOpen((o) => !o)}
+                  onClick={toggleDropdown}
+                  aria-label="Account menu"
+                  aria-expanded={dropdownOpen && !dropdownClosing}
                   className="flex items-center rounded-full focus:outline-none cursor-pointer"
                 >
                   <UserAvatar user={currentUser || { uid: firebaseUser.uid, displayName: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Redcover reader', photoURL: firebaseUser.photoURL || '', showOnlineStatus: false }} size="sm" showPresence={Boolean(currentUser)} />
@@ -400,9 +425,9 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                   <>
                     <div
                       className="fixed inset-0 z-40"
-                      onClick={() => setDropdownOpen(false)}
+                      onClick={closeDropdown}
                     />
-                    <div className="absolute right-0 mt-2 w-60 rounded-xl bg-white dark:bg-[#0A0A0D] border border-[#DDDDE3] dark:border-[#22222A] shadow-xl py-1.5 z-50">
+                    <div className={`account-menu-panel ${dropdownClosing ? 'account-menu-closing' : ''} absolute right-0 mt-2 w-60 rounded-xl bg-white dark:bg-[#0A0A0D] border border-[#DDDDE3] dark:border-[#22222A] shadow-xl py-1.5 z-50`}>
                       <div className="px-4 py-2 border-b border-[#F1F1F4] dark:border-[#22222A]">
                         <p className="text-xs font-bold text-[#202020] dark:text-[#F5F5F7] truncate">
                           {currentUser?.displayName || firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Redcover reader'}
@@ -414,7 +439,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
                       <Link
                         to={`/profile/${firebaseUser.uid}`}
-                        onClick={() => setDropdownOpen(false)}
+                        onClick={closeDropdown}
                         className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#202020] dark:text-[#F5F5F7] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"
                       >
                         <User className="w-3.5 h-3.5 text-[#6E6E77] dark:text-[#9E9EA8]" />
@@ -422,7 +447,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                       </Link>
                       <Link
                         to="/hub/books"
-                        onClick={() => setDropdownOpen(false)}
+                        onClick={closeDropdown}
                         className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#202020] dark:text-[#F5F5F7] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"
                       >
                         <BookMarked className="w-3.5 h-3.5 text-[#6E6E77] dark:text-[#9E9EA8]" />
@@ -430,7 +455,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                       </Link>
                       <Link
                         to="/analytics"
-                        onClick={() => setDropdownOpen(false)}
+                        onClick={closeDropdown}
                         className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#202020] dark:text-[#F5F5F7] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"
                       >
                         <TrendingUp className="w-3.5 h-3.5 text-[#E43136]" />
@@ -438,7 +463,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                       </Link>
                       <Link
                         to="/settings"
-                        onClick={() => setDropdownOpen(false)}
+                        onClick={closeDropdown}
                         className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#202020] dark:text-[#F5F5F7] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"
                       >
                         <Settings className="w-3.5 h-3.5 text-[#6E6E77] dark:text-[#9E9EA8]" />
@@ -446,7 +471,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                       </Link>
                       <Link
                         to="/about"
-                        onClick={() => setDropdownOpen(false)}
+                        onClick={closeDropdown}
                         className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#202020] dark:text-[#F5F5F7] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"
                       >
                         <Info className="w-3.5 h-3.5 text-[#6E6E77] dark:text-[#9E9EA8]" />
@@ -454,7 +479,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                       </Link>
                       <Link
                         to="/contact"
-                        onClick={() => setDropdownOpen(false)}
+                        onClick={closeDropdown}
                         className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#202020] dark:text-[#F5F5F7] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"
                       >
                         <Mail className="w-3.5 h-3.5 text-[#6E6E77] dark:text-[#9E9EA8]" />
@@ -498,7 +523,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                       {isAdmin && (
                         <Link
                           to="/admin"
-                          onClick={() => setDropdownOpen(false)}
+                          onClick={closeDropdown}
                           className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#E43136] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"
                         >
                           <Shield className="w-3.5 h-3.5" />
@@ -509,7 +534,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                         <button
                           type="button"
                           onClick={() => {
-                            setDropdownOpen(false);
+                            closeDropdown();
                             void logout().then(() => navigate('/auth', { replace: true }));
                           }}
                           className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#D9363E] hover:bg-[#FFF3F4] dark:hover:bg-[#121217] cursor-pointer"

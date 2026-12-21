@@ -1,5 +1,25 @@
 @import "tailwindcss";
 
+.account-menu-panel {
+  transform-origin: top right;
+  animation: account-menu-enter 220ms cubic-bezier(.2,.8,.2,1) both;
+}
+.account-menu-panel.account-menu-closing {
+  animation: account-menu-exit 180ms ease-in both;
+  pointer-events: none;
+}
+@keyframes account-menu-enter {
+  from { opacity: 0; transform: translateY(-8px) scale(.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes account-menu-exit {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-8px) scale(.92); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-menu-panel, .account-menu-panel.account-menu-closing { animation-duration: 1ms; }
+}
+
 @media (max-width: 767px) {
   .chat-composer form { padding: .5rem .65rem; gap: .35rem; }
   .chat-composer form > button { min-width: 44px; min-height: 44px; }
@@ -53,6 +73,17 @@
   animation: chat-menu-close 170ms ease-in both;
   pointer-events: none;
 }
+.chat-card-action {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: .625rem;
+  border-radius: .625rem;
+  padding: .55rem .65rem;
+  text-align: left;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.chat-card-action:hover { background: rgba(228, 49, 54, .09); }
 @keyframes chat-menu-open {
   from { opacity: 0; transform: scale(.72); }
   to { opacity: 1; transform: scale(1); }

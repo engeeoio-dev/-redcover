@@ -41,6 +41,7 @@ import { ChatSizeModal } from './ChatSizeModal';
 import { ForwardModal } from './ForwardModal';
 import { ReportModal } from './ReportModal';
 import { ChatContactDetails } from './ChatContactDetails';
+import { readChatPins, toggleChatPin as togglePinnedChat } from './chatCardPreferences';
 import { subscribeUserPresence, formatPresenceStatus, UserPresenceState } from '../../services/firebase/presenceService';
 import { sendRtdbChatSystemEvent, setRtdbChatTyping, subscribeRtdbChatTyping } from '../../services/firebase/rtdbChatService';
 import { db } from '../../services/firebase/firebaseConfig';
@@ -115,16 +116,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [reportUserOpen, setReportUserOpen] = useState(false);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
   const [chatPinned, setChatPinned] = useState(() => {
-    try { return (JSON.parse(localStorage.getItem(`rc_pinned_chats_${currentUserId}`) || '[]') as string[]).includes(chat.id); } catch { return false; }
+    return readChatPins(currentUserId).includes(chat.id);
   });
   const toggleChatPin = () => {
-    try {
-      const key = `rc_pinned_chats_${currentUserId}`;
-      const ids: string[] = JSON.parse(localStorage.getItem(key) || '[]');
-      localStorage.setItem(key, JSON.stringify(chatPinned ? ids.filter((id) => id !== chat.id) : [...ids.filter((id) => id !== chat.id), chat.id]));
-      setChatPinned(!chatPinned);
-      window.dispatchEvent(new Event('rc-pinned-chats-changed'));
-    } catch { setProfileActionError('Could not save chat pin on this device.'); }
+    if (!togglePinnedChat(currentUserId, chat.id)) {
+      setProfileActionError('You can pin up to 3 chats. Unpin one first.');
+      return;
+    }
+    setChatPinned(!chatPinned);
   };
   const [forwardModalOpen, setForwardModalOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
