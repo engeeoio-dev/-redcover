@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Sparkles } from 'lucide-react';
 import { Moment, UserProfile, Friendship } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
@@ -12,6 +12,95 @@ interface MomentsBarProps {
   friendships: Friendship[];
   allUsers: UserProfile[];
 }
+
+type MiniCard = { kind: 'photo'; url: string } | { kind: 'text'; text: string };
+
+const buildMiniCards = (moment?: Moment | null): MiniCard[] => {
+  if (!moment) return [];
+  const cards: MiniCard[] = moment.photos.slice(0, 2).map((url) => ({ kind: 'photo', url }));
+  const text = (moment.text || '').trim();
+  if (text) cards.push({ kind: 'text', text });
+  return cards.slice(0, 3);
+};
+
+const MiniMomentCards: React.FC<{ cards: MiniCard[] }> = ({ cards }) => {
+  if (cards.length === 0) return null;
+  let photoIndex = 0;
+  return (
+    <>
+      {cards.map((card, i) => {
+        let pos = '';
+        if (card.kind === 'photo') {
+          pos =
+            photoIndex === 0
+              ? 'w-7 h-7 -top-1 -left-1 -rotate-12'
+              : 'w-7 h-7 -top-1 -right-1 rotate-12';
+          photoIndex += 1;
+        } else {
+          pos = 'w-8 h-7 -bottom-1 -right-1 rotate-6';
+        }
+        return (
+          <div
+            key={card.kind === 'photo' ? `photo-${i}` : 'text'}
+            className={`pointer-events-none absolute z-0 overflow-hidden rounded-lg border-2 border-white dark:border-[#16161A] shadow-md ${pos}`}
+          >
+            {card.kind === 'photo' ? (
+              <img src={card.url} alt="" draggable={false} className="w-full h-full object-cover" />
+            ) : (
+              <div className="w-full h-full bg-gradient-to-br from-[#E43136] via-[#B9272D] to-[#5B1F3A] p-[3px] text-[6px] leading-[7px] font-medium text-white break-words">
+                {card.text}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+};
+
+const ScrollingName: React.FC<{ text: string }> = ({ text }) => {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const textRef = useRef<HTMLSpanElement | null>(null);
+  const [overflow, setOverflow] = useState(false);
+
+  useEffect(() => {
+    const measure = () => {
+      const wrap = wrapRef.current;
+      const span = textRef.current;
+      if (!wrap || !span) return;
+      setOverflow(span.scrollWidth > wrap.clientWidth + 1);
+    };
+    measure();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && wrapRef.current) {
+      ro = new ResizeObserver(measure);
+      ro.observe(wrapRef.current);
+    }
+    return () => ro?.disconnect();
+  }, [text]);
+
+  return (
+    <div ref={wrapRef} className="w-full overflow-hidden">
+      {overflow ? (
+        <div
+          className="moment-name-track"
+          style={{ animationDuration: `${Math.max(4, text.length * 0.32)}s` }}
+        >
+          <span ref={textRef} className="pr-4">
+            {text}
+          </span>
+          <span className="pr-4" aria-hidden="true">
+            {text}
+          </span>
+        </div>
+      ) : (
+        <span ref={textRef} className="block truncate">
+          {text}
+        </span>
+      )}
+    </div>
+  );
+};
 
 function readSeenIds(userId: string): Set<string> {
   try {
@@ -92,78 +181,73 @@ export const MomentsBar: React.FC<MomentsBarProps> = ({
             if (myMoment) openMoment(myMoment);
             else setIsCreateOpen(true);
           }}
-          className="flex w-14 shrink-0 flex-col items-center gap-1 cursor-pointer group"
+          className="flex w-[84px] shrink-0 flex-col items-center gap-1.5 cursor-pointer group"
         >
-          <div
-            className="relative w-12 h-12 rounded-full p-0.5 bg-gradient-to-tr from-[#E43136] to-[#FF8A00] moment-wave transition-transform group-hover:scale-105"
-            style={{ animationDelay: '0s', animationDuration: '2.6s' }}
-          >
-            <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-[#121217] p-0.5">
-              {myMoment?.photos[0] ? (
-                <img src={myMoment.photos[0]} alt="Your moment" className="w-full h-full rounded-full object-cover" />
-              ) : (
-                <UserAvatar photoURL={currentUser?.photoURL} name={currentUser?.displayName || 'You'} size="md" />
+          <div className="relative w-[84px] h-[80px] flex items-center justify-center">
+            <MiniMomentCards cards={buildMiniCards(myMoment)} />
+            <div
+              className="relative z-10 w-16 h-16 rounded-full p-[2.5px] bg-gradient-to-tr from-[#E43136] to-[#FF8A00] moment-wave transition-transform group-hover:scale-105"
+              style={{ animationDelay: '0s', animationDuration: '2.6s' }}
+            >
+              <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-[#121217] p-0.5">
+                <UserAvatar
+                  photoURL={currentUser?.photoURL}
+                  name={currentUser?.displayName || 'You'}
+                  size="lg"
+                  className="!w-full !h-full"
+                />
+              </div>
+              {!myMoment && (
+                <div className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#E43136] text-white flex items-center justify-center shadow-md border-2 border-white dark:border-[#16161A]">
+                  <Plus className="w-3 h-3" />
+                </div>
               )}
             </div>
-            {!myMoment && (
-              <div className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-[#E43136] text-white flex items-center justify-center shadow-md border-2 border-white dark:border-[#16161A]">
-                <Plus className="w-2.5 h-2.5" />
-              </div>
-            )}
           </div>
-          <span className="text-[10px] font-medium text-[#202020] dark:text-[#F4F4F6] max-w-[56px] truncate">
-            {myMoment ? 'Your Story' : 'Add Moment'}
-          </span>
+          <div className="w-[80px] text-center text-[10px] font-medium text-[#202020] dark:text-[#F4F4F6]">
+            <ScrollingName text={myMoment ? 'Your Story' : 'Add Moment'} />
+          </div>
         </button>
 
         {/* Other moments: unseen first (newest first), seen ones moved to the end */}
         {sortedOtherMoments.map((moment, index) => {
           const seen = seenIds.has(moment.id);
-          const hasPhoto = moment.photos.length > 0;
-          const label = moment.text.trim() || userMap.get(moment.authorId)?.displayName || moment.authorName;
+          const author = userMap.get(moment.authorId);
+          const label = author?.displayName || moment.authorName || author?.username || 'Reader';
+          const avatarUrl = author?.photoURL || moment.authorAvatar || '';
           return (
             <button
               key={moment.id}
               type="button"
               onClick={() => openMoment(moment)}
-              title={moment.text || moment.authorName}
-              className={`flex w-14 shrink-0 flex-col items-center gap-1 cursor-pointer group ${seen ? 'opacity-60' : ''}`}
+              title={moment.text || label}
+              className={`flex w-[84px] shrink-0 flex-col items-center gap-1.5 cursor-pointer group ${seen ? 'opacity-60' : ''}`}
             >
-              <div
-                className={`relative w-12 h-12 shrink-0 rounded-full p-0.5 transition-transform group-hover:scale-105 ${
-                  seen
-                    ? 'bg-[#C9C9D2] dark:bg-[#3A3A46]'
-                    : 'bg-gradient-to-tr from-[#E43136] to-[#FF8A00] moment-wave'
-                }`}
-                style={
-                  !seen
-                    ? { animationDelay: `${(index % 5) * 0.22}s`, animationDuration: `${2.3 + (index % 3) * 0.25}s` }
-                    : undefined
-                }
-              >
-                <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-[#121217] p-0.5">
-                  {hasPhoto ? (
-                    <img
-                      src={moment.photos[0]}
-                      alt={moment.authorName}
-                      className="w-full h-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <UserAvatar photoURL={moment.authorAvatar} name={moment.authorName} size="md" />
+              <div className="relative w-[84px] h-[80px] flex items-center justify-center">
+                <MiniMomentCards cards={buildMiniCards(moment)} />
+                <div
+                  className={`relative z-10 w-16 h-16 shrink-0 rounded-full p-[2.5px] transition-transform group-hover:scale-105 ${
+                    seen
+                      ? 'bg-[#C9C9D2] dark:bg-[#3A3A46]'
+                      : 'bg-gradient-to-tr from-[#E43136] to-[#FF8A00] moment-wave'
+                  }`}
+                  style={
+                    !seen
+                      ? { animationDelay: `${(index % 5) * 0.22}s`, animationDuration: `${2.3 + (index % 3) * 0.25}s` }
+                      : undefined
+                  }
+                >
+                  <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-[#121217] p-0.5">
+                    <UserAvatar photoURL={avatarUrl} name={label} size="lg" className="!w-full !h-full" />
+                  </div>
+                  {!seen && (
+                    <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#E43136] border-2 border-white dark:border-[#16161A]" />
                   )}
                 </div>
-                {!seen && (
-                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#E43136] border-2 border-white dark:border-[#16161A]" />
-                )}
-                {hasPhoto && moment.photos.length > 1 && (
-                  <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-black/70 px-1 text-[8px] font-bold text-white leading-3">
-                    {moment.photos.length}
-                  </span>
-                )}
               </div>
-              <span className="text-[10px] font-medium text-[#202020] dark:text-[#F4F4F6] max-w-[56px] truncate">
-                {label}
-              </span>
+              <div className="w-[80px] text-center text-[10px] font-medium text-[#202020] dark:text-[#F4F4F6]">
+                <ScrollingName text={label} />
+              </div>
             </button>
           );
         })}

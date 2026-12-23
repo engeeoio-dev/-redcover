@@ -56,6 +56,16 @@
   50% { transform: translateY(-10px) rotate(5deg) scale(1.06); }
   75% { transform: translateY(-5px) rotate(-2deg) scale(1.03); }
 }
+.moment-name-track {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: moment-marquee linear infinite;
+  will-change: transform;
+}
+@keyframes moment-marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
 .moment-popup-enter {
   animation: moment-popup-in 280ms cubic-bezier(.2,.8,.2,1) both;
   transform-origin: center;
@@ -83,7 +93,8 @@
   .chat-note-float,
   .moment-wave,
   .moment-popup-enter,
-  .moment-zoom-enter { animation: none; }
+  .moment-zoom-enter,
+  .moment-name-track { animation: none; }
   .moment-card { transition: none; }
 }
 
