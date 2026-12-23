@@ -56,7 +56,7 @@ import { db, storage } from '../services/firebase/firebaseConfig';
 import { toIsoString } from '../services/firebase/storageService';
 import { markRtdbMessagesRead } from '../services/firebase/rtdbChatService';
 import { useRedcover } from '../contexts/RedcoverContext';
-import { Book, Chapter, Chat, ChatMessage, Friendship, getBookReaderPath, GroupMessage, UserProfile } from '../models/types';
+import { Book, Chapter, Chat, ChatMessage, Friendship, getBookReaderPath, GroupMessage, Moment, UserProfile } from '../models/types';
 import { BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
 import { ChatView } from '../components/chat/ChatView';
 import { ChatActivityCard } from '../components/chat/ChatActivityCard';
@@ -66,6 +66,7 @@ import { readChatPins, readMuteTimes, saveMuteTime, toggleChatPin } from '../com
 
 import { ConversationList } from '../components/chat/ConversationList';
 import { SocialHubTab } from '../components/social/SocialHubTab';
+import { MomentViewerModal } from '../components/social/MomentViewerModal';
 import { GroupChatView } from '../components/groups/GroupChatView';
 import { CreateGroupModal } from '../components/groups/CreateGroupModal';
 import { SharedReadingSessionView } from '../components/reading/SharedReadingSessionView';
@@ -279,6 +280,7 @@ const AuthenticatedHubPage: React.FC<{
     reactToGroupMessage,
     forwardChatMessage,
     inviteToReadTogether,
+    savedMoments,
   } = useRedcover();
 
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(() =>
@@ -286,6 +288,7 @@ const AuthenticatedHubPage: React.FC<{
   );
   const [groupInviteBusyId, setGroupInviteBusyId] = useState<string | null>(null);
   const [showCreateGroupModal, setShowCreateGroupModal] = useState<boolean>(false);
+  const [selectedSavedMoment, setSelectedSavedMoment] = useState<Moment | null>(null);
 
   const myGroups = useMemo(() => {
     if (!currentUser) return [];
@@ -1423,6 +1426,31 @@ const AuthenticatedHubPage: React.FC<{
             <h1 className="text-2xl font-bold sm:text-3xl">For You</h1>
             <p className="mt-1 text-sm text-[#626273] dark:text-[#C4C4D4]">Discover readers and explore your community.</p>
           </div>
+          {savedMoments.length > 0 && (
+            <div className="mb-5 rounded-2xl border border-[#E2E2EB] bg-white p-4 dark:border-[#343440] dark:bg-[#1A1A22]">
+              <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold sm:text-base">
+                <Bookmark className="h-4 w-4 text-violet-500" />
+                <span>Saved Moments</span>
+              </h2>
+              <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+                {savedMoments.map((moment) => (
+                  <button
+                    key={moment.id}
+                    type="button"
+                    onClick={() => setSelectedSavedMoment(moment)}
+                    className="flex w-20 shrink-0 flex-col items-center gap-1.5 cursor-pointer"
+                  >
+                    <div className="h-16 w-16 rounded-full bg-gradient-to-tr from-violet-500 to-pink-500 p-0.5">
+                      <div className="h-full w-full overflow-hidden rounded-full bg-white p-0.5 dark:bg-[#121217]">
+                        <UserAvatar photoURL={moment.authorAvatar} name={moment.authorName} size="lg" />
+                      </div>
+                    </div>
+                    <span className="w-full truncate text-[11px] font-medium">{moment.authorName}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <label className="relative mb-4 block">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#858590]" />
             <input type="search" value={discoverySearch} onChange={(event) => setDiscoverySearch(event.target.value)} placeholder="Search usernames" className="h-11 w-full rounded-2xl border border-[#DDDDE5] bg-[#FAFAFC] pl-10 pr-3 text-sm outline-none focus:border-violet-400 dark:border-[#363641] dark:bg-[#202028]" />
@@ -1435,6 +1463,13 @@ const AuthenticatedHubPage: React.FC<{
             </Link>)}
           </div> : <p className="text-sm text-[#777782]">No readers found.</p>}
         </div>
+        {selectedSavedMoment && (
+          <MomentViewerModal
+            moment={selectedSavedMoment}
+            onClose={() => setSelectedSavedMoment(null)}
+            currentUserId={currentUser.uid}
+          />
+        )}
       </section>}
       {activeHubSection === 'chats' && chatActivityMode === 'direct' && (
         <div className="flex-1 min-h-0 flex overflow-hidden">

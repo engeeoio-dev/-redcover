@@ -80,10 +80,18 @@ import {
   SocialPostType,
   UserPrivateInfo,
   UserProfile,
+  Moment,
   isSystemAccount,
 } from '../models/types';
 import { initUserPresence } from '../services/firebase/presenceService';
 import { assignUniqueRedCodeToBook as assignUniqueRedCodeService } from '../services/firebase/redCodeService';
+import {
+  subscribeVisibleMoments,
+  createMoment as createMomentService,
+  saveMomentToForYou as saveMomentToForYouService,
+  removeSavedMoment as removeSavedMomentService,
+  fetchSavedMoments as fetchSavedMomentsService,
+} from '../services/firebase/momentsService';
 import {
   createGroup as createGroupService,
   inviteUserToGroup as inviteUserToGroupService,
@@ -160,6 +168,8 @@ interface RedcoverContextValue {
   readingInvitations: ReadingInvitation[];
   notifications: NotificationItem[];
   reports: ReportItem[];
+  moments: Moment[];
+  savedMoments: Moment[];
   booksLoading: boolean;
   realtimeSyncCount: number;
   lastSyncedAt: string;
@@ -202,6 +212,9 @@ interface RedcoverContextValue {
   }) => Promise<void>;
   deleteSocialPost: (postId: string) => Promise<void>;
   updateSocialPost: (postId: string, text: string) => Promise<void>;
+  createMoment: (audienceUids: string[], text: string, photoFiles: File[]) => Promise<void>;
+  saveMomentToForYou: (momentId: string) => Promise<void>;
+  removeSavedMoment: (momentId: string) => Promise<void>;
   toggleLikePost: (
     postId: string,
     backingPost?: SocialPost | null,
@@ -335,6 +348,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [readingInvitations, setReadingInvitations] = useState<ReadingInvitation[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
+  const [moments, setMoments] = useState<Moment[]>([]);
+  const [savedMoments, setSavedMoments] = useState<Moment[]>([]);
 
   const [booksLoading, setBooksLoading] = useState<boolean>(true);
   const [realtimeSyncCount, setRealtimeSyncCount] = useState<number>(0);
@@ -565,7 +580,7 @@ const finalProfile: UserProfile = {
             booksCount: 0,
             streakDays: 0,
             points: 0,
-            membershipPlan: savedPlan,
+            membershipPlan: (cachedProfile as UserProfile | null)?.membershipPlan || 'free',
             isOnline: true,
             showOnlineStatus: true,
             publicActivity: true,
@@ -1395,6 +1410,16 @@ const finalProfile: UserProfile = {
       (err) => handleFirestoreError(err, OperationType.LIST, 'readingInvitations')
     );
 
+    const unsubMoments = subscribeVisibleMoments(
+      uid,
+      (mList) => {
+        setMoments(mList);
+        bumpSync();
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'moments')
+    );
+    fetchSavedMomentsService(uid).then(setSavedMoments).catch(() => {});
+
     return () => {
       unsubMyBooks();
       unsubProgress();
@@ -1414,6 +1439,7 @@ const finalProfile: UserProfile = {
       unsubReadingInvs();
       unsubNotifs();
       unsubReports();
+      unsubMoments();
     };
   }, [firebaseUser, currentUser?.role, bumpSync]);
 
@@ -3973,6 +3999,53 @@ const finalProfile: UserProfile = {
     [addToast]
   );
 
+  const createMoment = useCallback(
+    async (audienceUids: string[], text: string, photoFiles: File[]) => {
+      if (!currentUser || !firebaseUser) {
+        addToast('Please sign in to share a moment.', 'info');
+        return;
+      }
+      try {
+        await createMomentService(currentUser, audienceUids, text, photoFiles);
+        addToast('Moment shared successfully!', 'success');
+      } catch (err: any) {
+        addToast(err?.message || 'Failed to share moment.', 'error');
+        throw err;
+      }
+    },
+    [currentUser, firebaseUser, addToast]
+  );
+
+  const saveMomentToForYou = useCallback(
+    async (momentId: string) => {
+      if (!firebaseUser) return;
+      try {
+        await saveMomentToForYouService(momentId, firebaseUser.uid);
+        addToast('Saved to For You!', 'success');
+        const updated = await fetchSavedMomentsService(firebaseUser.uid);
+        setSavedMoments(updated);
+      } catch (err) {
+        addToast('Failed to save moment.', 'error');
+      }
+    },
+    [firebaseUser, addToast]
+  );
+
+  const removeSavedMoment = useCallback(
+    async (momentId: string) => {
+      if (!firebaseUser) return;
+      try {
+        await removeSavedMomentService(momentId, firebaseUser.uid);
+        addToast('Removed from saved moments.', 'info');
+        const updated = await fetchSavedMomentsService(firebaseUser.uid);
+        setSavedMoments(updated);
+      } catch (err) {
+        addToast('Failed to remove saved moment.', 'error');
+      }
+    },
+    [firebaseUser, addToast]
+  );
+
   const createSocialPost = useCallback(
     async (input: {
       postType: SocialPostType;
@@ -4517,6 +4590,8 @@ const finalProfile: UserProfile = {
     readingInvitations,
     notifications,
     reports,
+    moments,
+    savedMoments,
     booksLoading,
     realtimeSyncCount,
     lastSyncedAt,
@@ -4545,6 +4620,9 @@ const finalProfile: UserProfile = {
     createSocialPost,
     deleteSocialPost,
     updateSocialPost,
+    createMoment,
+    saveMomentToForYou,
+    removeSavedMoment,
     toggleLikePost,
     toggleLikeComment,
     addPostComment,

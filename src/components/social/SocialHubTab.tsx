@@ -19,6 +19,8 @@ import { UserAvatar } from '../common/UIPrimitives';
 import { PresenceDot } from '../common/PresenceDot';
 import { generateFriendSuggestions, computeMutualFriends } from '../../services/social/discoveryService';
 import { isSystemAccount } from '../../models/types';
+import { useRedcover } from '../../contexts/RedcoverContext';
+import { MomentsBar } from './MomentsBar';
 
 interface SocialHubTabProps {
   section?: 'friends' | 'requests' | 'blocked';
@@ -61,6 +63,7 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
   const [unblockingId, setUnblockingId] = useState<string | null>(null);
   const [busyFriendshipId, setBusyFriendshipId] = useState<string | null>(null);
   const [busyGroupInviteId, setBusyGroupInviteId] = useState<string | null>(null);
+  const { moments } = useRedcover();
 
   const userMap = useMemo(() => {
     const map = new Map<string, UserProfile>();
@@ -188,6 +191,13 @@ export const SocialHubTab: React.FC<SocialHubTabProps> = ({
 
       {/* Main Content Area */}
       <div className="max-w-4xl mx-auto w-full p-4 sm:p-6 flex-1">
+        <MomentsBar
+          currentUserId={currentUserId}
+          currentUser={currentUser}
+          moments={moments}
+          friendships={friendships}
+          allUsers={allUsers}
+        />
         {/* TAB 1: FRIENDS LIST */}
         {activeSubTab === 'friends' && (
           <div>

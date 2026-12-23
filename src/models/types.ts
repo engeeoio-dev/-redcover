@@ -230,6 +230,19 @@ export interface Friendship {
 }
 
 
+export interface Moment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar: string;
+  text: string;
+  photos: string[];
+  createdAt: string;
+  expiresAt: string;
+  audienceUids: string[];
+  savedBy: string[];
+}
+
 export interface Chat {
   id: string;
   participantA: string;
