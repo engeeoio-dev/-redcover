@@ -66,7 +66,9 @@ service firebase.storage {
         && request.resource.size > 0
         && request.resource.size <= 10 * 1024 * 1024
         && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-      allow delete: if request.auth != null && request.auth.uid == userId;
+      allow delete: if request.auth != null
+        && userId.matches('^[A-Za-z0-9_-]{1,64}$')
+        && objectName.matches('^[A-Za-z0-9_-]{1,64}_[0-9]{1,2}_[0-9]{13}$');
     }
 
     // No client access to other Storage paths, including Headquarters assets.

@@ -241,6 +241,8 @@ export interface Moment {
   expiresAt: string;
   audienceUids: string[];
   savedBy: string[];
+  savedAt?: Record<string, string>;
+  highlightedBy?: string[];
 }
 
 export interface Chat {

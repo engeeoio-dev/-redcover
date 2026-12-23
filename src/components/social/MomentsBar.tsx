@@ -48,7 +48,7 @@ const MiniMomentCards: React.FC<{ cards: MiniCard[] }> = ({ cards }) => {
           <div
             key={card.kind === 'photo' ? `photo-${i}` : 'text'}
             className={`pointer-events-none absolute z-0 moment-wave ${pos}`}
-            style={{ animationDelay: `${(i % 5) * 0.25}s`, animationDuration: `${2.1 + (i % 3) * 0.3}s` }}
+            style={{ animationDelay: `${(i % 5) * 0.4}s`, animationDuration: `${4.4 + (i % 3) * 0.5}s` }}
           >
             <div className={`overflow-hidden rounded-lg border-2 border-white dark:border-[#16161A] shadow-md ${inner}`}>
               {card.kind === 'photo' ? (

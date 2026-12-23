@@ -90,6 +90,7 @@ import {
   createMoment as createMomentService,
   saveMomentToForYou as saveMomentToForYouService,
   removeSavedMoment as removeSavedMomentService,
+  toggleMomentHighlight as toggleMomentHighlightService,
   fetchSavedMoments as fetchSavedMomentsService,
 } from '../services/firebase/momentsService';
 import {
@@ -215,6 +216,7 @@ interface RedcoverContextValue {
   createMoment: (audienceUids: string[], text: string, photoFiles: File[]) => Promise<void>;
   saveMomentToForYou: (momentId: string) => Promise<void>;
   removeSavedMoment: (momentId: string) => Promise<void>;
+  toggleMomentHighlight: (momentId: string, makePublic: boolean) => Promise<void>;
   replyToMoment: (moment: Moment, text: string) => Promise<void>;
   toggleLikePost: (
     postId: string,
@@ -4039,11 +4041,26 @@ const finalProfile: UserProfile = {
       if (!firebaseUser) return;
       try {
         await removeSavedMomentService(momentId, firebaseUser.uid);
-        addToast('Removed from saved moments.', 'info');
+        addToast('Moment permanently removed.', 'info');
         const updated = await fetchSavedMomentsService(firebaseUser.uid);
         setSavedMoments(updated);
       } catch (err) {
         addToast('Failed to remove saved moment.', 'error');
+      }
+    },
+    [firebaseUser, addToast]
+  );
+
+  const toggleMomentHighlight = useCallback(
+    async (momentId: string, makePublic: boolean) => {
+      if (!firebaseUser) return;
+      try {
+        await toggleMomentHighlightService(momentId, firebaseUser.uid, makePublic);
+        addToast(makePublic ? 'Moment added to your profile highlights.' : 'Moment removed from your profile highlights.', 'success');
+        const updated = await fetchSavedMomentsService(firebaseUser.uid);
+        setSavedMoments(updated);
+      } catch (err) {
+        addToast('Failed to update moment visibility.', 'error');
       }
     },
     [firebaseUser, addToast]
@@ -4705,6 +4722,7 @@ const finalProfile: UserProfile = {
     createMoment,
     saveMomentToForYou,
     removeSavedMoment,
+    toggleMomentHighlight,
     replyToMoment,
     toggleLikePost,
     toggleLikeComment,

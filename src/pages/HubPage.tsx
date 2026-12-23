@@ -300,6 +300,8 @@ const AuthenticatedHubPage: React.FC<{
     inviteToReadTogether,
     moments,
     savedMoments,
+    removeSavedMoment,
+    toggleMomentHighlight,
   } = useRedcover();
 
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(() =>
@@ -448,6 +450,7 @@ const AuthenticatedHubPage: React.FC<{
     searchParams.get('chatId') ? 'chat' : 'list'
   );
   const [chatFilter, setChatFilter] = useState<'all' | 'unread' | 'friends'>('all');
+  const [friendSearchQuery, setFriendSearchQuery] = useState('');
   const [showChatCardCustomizer, setShowChatCardCustomizer] = useState(false);
   const [conversationSearch, setConversationSearch] = useState('');
   const [conversationSearchOpen, setConversationSearchOpen] = useState(false);
@@ -1031,6 +1034,37 @@ const AuthenticatedHubPage: React.FC<{
     );
   }, [users, currentUser.uid, newChatSearchQuery, friendUidSet]);
 
+  const friendSearchNormalized = friendSearchQuery.trim().replace(/^@/, '').toLowerCase();
+  const friendsTabFriends = useMemo(() => {
+    return [...acceptedFriends]
+      .filter((friend) => {
+        if (!friendSearchNormalized) return true;
+        return `${friend.displayName} ${friend.username}`.toLowerCase().includes(friendSearchNormalized);
+      })
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }, [acceptedFriends, friendSearchNormalized]);
+
+  const friendsTabPeople = useMemo(() => {
+    if (!friendSearchNormalized) return [];
+    return users
+      .filter((person) => {
+        if (person.uid === currentUser.uid) return false;
+        if (friendUidSet.has(person.uid)) return false;
+        if (blockedByMeSet.has(person.uid) || blockedMeSet.has(person.uid)) return false;
+        return `${person.displayName} ${person.username}`.toLowerCase().includes(friendSearchNormalized);
+      })
+      .sort((a, b) => a.displayName.localeCompare(b.displayName))
+      .slice(0, 20);
+  }, [users, currentUser.uid, friendSearchNormalized, friendUidSet, blockedByMeSet, blockedMeSet]);
+
+  const findAcceptedFriendshipWith = (targetUid: string) =>
+    friendships.find(
+      (f) =>
+        f.status === 'accepted' &&
+        ((f.requesterId === currentUser.uid && f.receiverId === targetUid) ||
+          (f.requesterId === targetUid && f.receiverId === currentUser.uid))
+    );
+
   const handleSelectConversation = (chatId: string, origin?: DOMRect) => {
     chatClosingRef.current = false;
     chatAnimationRef.current?.cancel();
@@ -1458,7 +1492,7 @@ const AuthenticatedHubPage: React.FC<{
             >
               <span className="flex items-center gap-2 text-sm font-bold sm:text-base">
                 <Bookmark className="h-4 w-4 text-violet-500" />
-                <span>Saved Moments</span>
+                <span>Moments</span>
                 <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-950/50 dark:text-violet-200">{savedMoments.length}</span>
               </span>
               <ChevronRight className={`h-4 w-4 text-[#858590] transition-transform ${showSavedMoments ? 'rotate-90' : ''}`} />
@@ -1467,22 +1501,69 @@ const AuthenticatedHubPage: React.FC<{
               savedMoments.length === 0 ? (
                 <p className="mt-2 rounded-2xl border border-dashed border-[#E2E2EB] p-4 text-center text-xs text-[#777782] dark:border-[#343440]">No saved moments yet. Save moments from the Chats tab.</p>
               ) : (
-                <div className="mt-2 flex gap-3 overflow-x-auto rounded-2xl border border-[#E2E2EB] bg-white p-3 no-scrollbar dark:border-[#343440] dark:bg-[#1A1A22]">
-                  {savedMoments.map((moment) => (
-                    <button
-                      key={moment.id}
-                      type="button"
-                      onClick={() => setSelectedSavedMomentId(moment.id)}
-                      className="flex w-20 shrink-0 flex-col items-center gap-1.5 cursor-pointer"
-                    >
-                      <div className="h-16 w-16 rounded-full bg-gradient-to-tr from-violet-500 to-pink-500 p-0.5">
-                        <div className="h-full w-full overflow-hidden rounded-full bg-white p-0.5 dark:bg-[#121217]">
-                          <UserAvatar photoURL={moment.authorAvatar} name={moment.authorName} size="lg" />
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  {savedMoments.map((moment) => {
+                    const isPublic = (moment.highlightedBy || []).includes(currentUser.uid);
+                    const savedAtIso = moment.savedAt?.[currentUser.uid] || moment.createdAt;
+                    const savedDate = savedAtIso
+                      ? new Date(savedAtIso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+                      : '';
+                    return (
+                      <div key={moment.id} className="rounded-2xl border border-[#E2E2EB] bg-white p-3 dark:border-[#343440] dark:bg-[#1A1A22]">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSavedMomentId(moment.id)}
+                          className="flex w-full items-center gap-3 text-left cursor-pointer"
+                        >
+                          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-[#E43136] via-[#B9272D] to-[#5B1F3A]">
+                            {moment.photos[0] ? (
+                              <img src={moment.photos[0]} alt={`${moment.authorName}'s moment`} className="h-full w-full object-cover" />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center p-1.5 text-center text-[9px] font-medium leading-tight text-white line-clamp-3 overflow-hidden">
+                                {moment.text || 'Moment'}
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate text-sm font-semibold">{moment.authorName}</span>
+                              {isPublic && (
+                                <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">Public</span>
+                              )}
+                            </div>
+                            {moment.text && (
+                              <p className="mt-0.5 line-clamp-2 text-xs text-[#6E6E77] dark:text-[#A5A5B2]">{moment.text}</p>
+                            )}
+                            <p className="mt-1 text-[10px] text-[#8E8E98]">Saved {savedDate}</p>
+                          </div>
+                        </button>
+                        <div className="mt-2.5 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void toggleMomentHighlight(moment.id, !isPublic)}
+                            className={`flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition-colors ${
+                              isPublic
+                                ? 'border border-[#DDDDE3] text-[#555560] hover:border-violet-400 dark:border-[#3A3A46] dark:text-[#C1C1CA]'
+                                : 'bg-violet-600 text-white hover:bg-violet-700'
+                            }`}
+                          >
+                            {isPublic ? 'Make private' : 'Make public'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm('Remove this moment permanently? It will be deleted from Firebase storage too.')) {
+                                void removeSavedMoment(moment.id);
+                              }
+                            }}
+                            className="rounded-lg border border-red-200 px-2.5 py-1.5 text-[11px] font-semibold text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-300 dark:hover:bg-red-950/40 cursor-pointer"
+                          >
+                            Remove
+                          </button>
                         </div>
                       </div>
-                      <span className="w-full truncate text-[11px] font-medium">{moment.authorName}</span>
-                    </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )
             )}
@@ -1560,7 +1641,136 @@ const AuthenticatedHubPage: React.FC<{
 
             {/* Independently Scrollable Conversation List */}
             <div className="flex-1 min-h-0 overflow-y-auto p-2 sm:p-3">
-              {displayedChats.length === 0 ? (
+              {chatFilter === 'friends' ? (
+                <div className="space-y-3">
+                  <label className="relative block">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#858590]" />
+                    <input
+                      type="search"
+                      value={friendSearchQuery}
+                      onChange={(e) => setFriendSearchQuery(e.target.value)}
+                      placeholder="Search friends or add new friends..."
+                      className="h-10 w-full rounded-xl border border-[#DDDDE3] bg-[#FAFAFB] pl-9 pr-3 text-xs text-[#202020] outline-none focus:border-[#E43136] dark:border-[#2C2C35] dark:bg-[#0F0F12] dark:text-[#F4F4F6]"
+                    />
+                  </label>
+
+                  {friendsTabFriends.length > 0 && (
+                    <div>
+                      <p className="px-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#858590]">
+                        Your Friends ({friendsTabFriends.length})
+                      </p>
+                      <div className="space-y-1.5">
+                        {friendsTabFriends.map((friend) => {
+                          const friendship = findAcceptedFriendshipWith(friend.uid);
+                          return (
+                            <div
+                              key={friend.uid}
+                              className="flex items-center gap-2 rounded-xl border border-[#E9E9EE] bg-white p-2 dark:border-[#2C2C35] dark:bg-[#1A1A22]"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => void handleStartConversationWithUser(friend)}
+                                className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
+                              >
+                                <UserAvatar user={friend} size="md" showPresence />
+                                <span className="min-w-0">
+                                  <span className="block truncate text-xs font-semibold">{friend.displayName}</span>
+                                  <span className="block truncate text-[10px] text-[#858590]">@{friend.username}</span>
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleStartConversationWithUser(friend)}
+                                title="Message"
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E43136]/10 text-[#E43136] hover:bg-[#E43136] hover:text-white transition-colors cursor-pointer"
+                              >
+                                <MessageSquare className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!friendship) return;
+                                  if (!window.confirm(`Remove ${friend.displayName} from friends?`)) return;
+                                  await removeFriendship(friendship.id);
+                                }}
+                                title="Remove friend"
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E1E1E8] text-[#777782] hover:border-red-300 hover:bg-red-50 hover:text-red-600 dark:border-[#34343E] dark:hover:bg-red-950/30 cursor-pointer"
+                              >
+                                <UserMinus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {friendSearchNormalized && (
+                    <div>
+                      <p className="px-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#858590]">
+                        People ({friendsTabPeople.length})
+                      </p>
+                      {friendsTabPeople.length === 0 ? (
+                        <p className="rounded-xl border border-dashed border-[#E2E2EB] p-4 text-center text-xs text-[#777782] dark:border-[#343440]">
+                          No readers found for "{friendSearchQuery.trim()}".
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {friendsTabPeople.map((person) => {
+                            const rel = getUserRelationship(person.uid);
+                            return (
+                              <div
+                                key={person.uid}
+                                className="flex items-center gap-2 rounded-xl border border-[#E9E9EE] bg-white p-2 dark:border-[#2C2C35] dark:bg-[#1A1A22]"
+                              >
+                                <Link to={`/profile/${person.uid}`} className="flex min-w-0 flex-1 items-center gap-2.5">
+                                  <UserAvatar user={person} size="md" />
+                                  <span className="min-w-0">
+                                    <span className="block truncate text-xs font-semibold">{person.displayName}</span>
+                                    <span className="block truncate text-[10px] text-[#858590]">@{person.username}</span>
+                                  </span>
+                                </Link>
+                                {rel.isIncomingPending && rel.friendship ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void updateFriendshipStatus(rel.friendship!.id, 'accepted')}
+                                    className="shrink-0 rounded-lg bg-[#E43136] px-2.5 py-1.5 text-[10px] font-semibold text-white cursor-pointer"
+                                  >
+                                    Accept
+                                  </button>
+                                ) : rel.isSentPending ? (
+                                  <span className="shrink-0 rounded-lg border border-[#DDDDE3] px-2.5 py-1.5 text-[10px] font-semibold text-[#777782] dark:border-[#34343E]">
+                                    Requested
+                                  </span>
+                                ) : rel.isBlockedByMe || rel.hasBlockedMe ? (
+                                  <span className="shrink-0 rounded-lg border border-[#DDDDE3] px-2.5 py-1.5 text-[10px] font-semibold text-[#777782] dark:border-[#34343E]">
+                                    Blocked
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => void sendFriendRequest(person)}
+                                    className="flex shrink-0 items-center gap-1 rounded-lg border border-[#E43136] px-2.5 py-1.5 text-[10px] font-semibold text-[#E43136] hover:bg-[#E43136] hover:text-white transition-colors cursor-pointer"
+                                  >
+                                    <UserPlus className="h-3 w-3" />
+                                    Add Friend
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {!friendSearchNormalized && friendsTabFriends.length === 0 && (
+                    <p className="rounded-xl border border-dashed border-[#E2E2EB] p-5 text-center text-xs text-[#777782] dark:border-[#343440]">
+                      No friends yet. Search people above to send friend requests.
+                    </p>
+                  )}
+                </div>
+              ) : displayedChats.length === 0 ? (
                 <div className="p-6 text-center space-y-2.5">
                   <p className="text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">
                     No conversations found
@@ -1613,13 +1823,15 @@ const AuthenticatedHubPage: React.FC<{
           {/* RIGHT PANEL: Dedicated full-screen chat on mobile (fixed inset-0 like WhatsApp/Instagram), fluid compact right column on tablet & desktop */}
           <div
             ref={chatPanelRef}
-            className={`min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
+            className={`min-h-0 bg-white dark:bg-[#16161A] md:static md:inset-auto md:z-auto md:flex md:flex-1 md:items-center md:justify-center md:bg-[#F4F4F6] md:p-3 md:dark:bg-[#0F0F12] ${
               mobileChatView === 'list'
                 ? 'hidden'
                 : 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]'
             }`}
           >
             {activeChat && activePartner ? (
+              <div className="desktop-chat-square-container">
+                <div className="desktop-chat-square-frame md:rounded-3xl md:border md:border-[#E4E4EC] md:shadow-xl md:dark:border-[#2E2E39]">
               <ChatView
                 key={activeChat.id}
                 chat={activeChat}
@@ -1775,6 +1987,8 @@ const AuthenticatedHubPage: React.FC<{
                   }
                 }}
               />
+                </div>
+              </div>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
                 <MessageSquare className="w-8 h-8 text-[#E43136] mb-2" />

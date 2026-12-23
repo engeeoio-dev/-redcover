@@ -496,7 +496,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           {onBack && (
             <button
               onClick={onBack}
-              className="md:hidden w-8 h-8 -ml-1 rounded-lg text-[#6E6E77] hover:text-[#202020] dark:hover:text-white flex items-center justify-center cursor-pointer active:bg-black/5 dark:active:bg-white/5 transition-colors shrink-0"
+              className="w-8 h-8 -ml-1 rounded-lg text-[#6E6E77] hover:text-[#202020] dark:hover:text-white flex items-center justify-center cursor-pointer active:bg-black/5 dark:active:bg-white/5 transition-colors shrink-0"
               aria-label="Back to conversations"
               title="Back"
             >

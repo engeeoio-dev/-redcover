@@ -46,15 +46,40 @@
   50% { transform: translateY(-5px) rotate(1deg); }
 }
 .moment-wave {
-  animation: moment-wave 2.4s ease-in-out infinite;
+  animation: moment-wave 4.8s ease-in-out infinite;
   transform-origin: center;
   will-change: transform;
 }
 @keyframes moment-wave {
-  0%, 100% { transform: translateY(2px) rotate(-5deg) scale(1); }
-  25% { transform: translateY(-6px) rotate(2deg) scale(1.04); }
-  50% { transform: translateY(-10px) rotate(5deg) scale(1.06); }
-  75% { transform: translateY(-5px) rotate(-2deg) scale(1.03); }
+  0%, 100% { transform: translateY(0) rotate(-1.2deg); }
+  50% { transform: translateY(-3px) rotate(1.2deg) scale(1.012); }
+}
+.desktop-chat-square-container {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  container-type: size;
+}
+.desktop-chat-square-frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+@media (min-width: 768px) {
+  .desktop-chat-square-container {
+    align-items: center;
+    justify-content: center;
+  }
+  .desktop-chat-square-frame {
+    flex: 0 0 auto;
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
+  }
 }
 .moment-name-track {
   display: inline-flex;
