@@ -30,27 +30,35 @@ const MiniMomentCards: React.FC<{ cards: MiniCard[] }> = ({ cards }) => {
     <>
       {cards.map((card, i) => {
         let pos = '';
+        let inner = '';
         if (card.kind === 'photo') {
-          pos =
-            photoIndex === 0
-              ? 'w-7 h-7 -top-1 -left-1 -rotate-12'
-              : 'w-7 h-7 -top-1 -right-1 rotate-12';
+          if (photoIndex === 0) {
+            pos = '-top-1 -left-1';
+            inner = 'w-7 h-7 -rotate-12';
+          } else {
+            pos = '-top-1 -right-1';
+            inner = 'w-7 h-7 rotate-12';
+          }
           photoIndex += 1;
         } else {
-          pos = 'w-8 h-7 -bottom-1 -right-1 rotate-6';
+          pos = '-bottom-1 -right-1';
+          inner = 'w-8 h-7 rotate-6';
         }
         return (
           <div
             key={card.kind === 'photo' ? `photo-${i}` : 'text'}
-            className={`pointer-events-none absolute z-0 overflow-hidden rounded-lg border-2 border-white dark:border-[#16161A] shadow-md ${pos}`}
+            className={`pointer-events-none absolute z-0 moment-wave ${pos}`}
+            style={{ animationDelay: `${(i % 5) * 0.25}s`, animationDuration: `${2.1 + (i % 3) * 0.3}s` }}
           >
-            {card.kind === 'photo' ? (
-              <img src={card.url} alt="" draggable={false} className="w-full h-full object-cover" />
-            ) : (
-              <div className="w-full h-full bg-gradient-to-br from-[#E43136] via-[#B9272D] to-[#5B1F3A] p-[3px] text-[6px] leading-[7px] font-medium text-white break-words">
-                {card.text}
-              </div>
-            )}
+            <div className={`overflow-hidden rounded-lg border-2 border-white dark:border-[#16161A] shadow-md ${inner}`}>
+              {card.kind === 'photo' ? (
+                <img src={card.url} alt="" draggable={false} className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full bg-gradient-to-br from-[#E43136] via-[#B9272D] to-[#5B1F3A] p-[3px] text-[6px] leading-[7px] font-medium text-white break-words">
+                  {card.text}
+                </div>
+              )}
+            </div>
           </div>
         );
       })}
@@ -185,10 +193,7 @@ export const MomentsBar: React.FC<MomentsBarProps> = ({
         >
           <div className="relative w-[84px] h-[80px] flex items-center justify-center">
             <MiniMomentCards cards={buildMiniCards(myMoment)} />
-            <div
-              className="relative z-10 w-16 h-16 rounded-full p-[2.5px] bg-gradient-to-tr from-[#E43136] to-[#FF8A00] moment-wave transition-transform group-hover:scale-105"
-              style={{ animationDelay: '0s', animationDuration: '2.6s' }}
-            >
+            <div className="relative z-10 w-16 h-16 rounded-full p-[2.5px] bg-gradient-to-tr from-[#E43136] to-[#FF8A00] transition-transform group-hover:scale-105">
               <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-[#121217] p-0.5">
                 <UserAvatar
                   photoURL={currentUser?.photoURL}
@@ -229,13 +234,8 @@ export const MomentsBar: React.FC<MomentsBarProps> = ({
                   className={`relative z-10 w-16 h-16 shrink-0 rounded-full p-[2.5px] transition-transform group-hover:scale-105 ${
                     seen
                       ? 'bg-[#C9C9D2] dark:bg-[#3A3A46]'
-                      : 'bg-gradient-to-tr from-[#E43136] to-[#FF8A00] moment-wave'
+                      : 'bg-gradient-to-tr from-[#E43136] to-[#FF8A00]'
                   }`}
-                  style={
-                    !seen
-                      ? { animationDelay: `${(index % 5) * 0.22}s`, animationDuration: `${2.3 + (index % 3) * 0.25}s` }
-                      : undefined
-                  }
                 >
                   <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-[#121217] p-0.5">
                     <UserAvatar photoURL={avatarUrl} name={label} size="lg" className="!w-full !h-full" />

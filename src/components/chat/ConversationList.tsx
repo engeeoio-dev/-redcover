@@ -192,11 +192,17 @@ export const ConversationList: React.FC<ConversationListProps> = ({
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <p className="text-[11px] text-[#6E6E77] dark:text-[#9E9EA8] truncate pr-2">
+                    <p
+                      className={`text-[11px] truncate pr-2 ${
+                        unread > 0
+                          ? 'font-bold text-amber-500 dark:text-yellow-400'
+                          : 'text-[#6E6E77] dark:text-[#9E9EA8]'
+                      }`}
+                    >
                       {chat.lastMessage || 'No messages yet'}
                     </p>
                     {unread > 0 && (
-                      <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#E43136] text-white shrink-0">
+                      <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-yellow-400 text-[#1A1A1F] shrink-0">
                         {unread}
                       </span>
                     )}
