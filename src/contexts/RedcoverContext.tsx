@@ -27,7 +27,8 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { ref as rtdbRef, onValue } from 'firebase/database';
-import { auth, db, defaultDb, rtdb, googleProvider } from '../services/firebase/firebaseConfig';
+import { auth, db, defaultDb, rtdb, googleProvider, functions } from '../services/firebase/firebaseConfig';
+import { httpsCallable } from 'firebase/functions';
 import {
   startOrGetRtdbChat,
   sendRtdbChatMessage,
@@ -1915,64 +1916,14 @@ const finalProfile: UserProfile = {
     [firebaseUser, likedBooks, postLikes, ensureBookInFirestore, sanitizeId, addToast]
   );
 
-  const incrementBookView = useCallback(
-    async (book: Book) => {
-      if (!book || !book.id) return;
-      const safeBookId = sanitizeId(book.id, 'book');
-      const uid = firebaseUser?.uid;
-
-      // Record view in Firestore bookViews collection (single source of truth)
-      // For logged-in users, this prevents double-counting. For guests, we still
-      // increment the counter but rely on Firestore as the authoritative source.
-      try {
-        await ensureBookInFirestore(book);
-
-        const viewDocId = uid ? `${uid}_${safeBookId}` : `guest_${Date.now()}`;
-        const viewDocRef = doc(db, 'bookViews', viewDocId);
-
-        const viewSnap = await getDoc(viewDocRef);
-        if (!viewSnap.exists()) {
-          // First view from this user/session - record it and increment counter
-          const nextViews = Math.max(0, Math.round(Number(book.views) || 0)) + 1;
-
-          const updatePayload: Record<string, any> = {
-            views: increment(1),
-            updatedAt: serverTimestamp(),
-          };
-
-          if (uid) {
-            updatePayload.viewers = arrayUnion(uid);
-          }
-
-          // Atomically update the book view counter
-          await updateDoc(doc(db, 'books', safeBookId), updatePayload);
-
-          // Record the view document to prevent double-counting
-          if (uid) {
-            await setDoc(viewDocRef, {
-              id: viewDocId,
-              userId: uid,
-              bookId: safeBookId,
-              bookTitle: book.title || '',
-              authorId: book.authorId || '',
-              createdAt: serverTimestamp(),
-            }, { merge: true });
-          }
-        } else {
-          // View already recorded - do not increment again, but ensure viewers array has the user
-          if (uid) {
-            await updateDoc(doc(db, 'books', safeBookId), {
-              viewers: arrayUnion(uid),
-              updatedAt: serverTimestamp(),
-            }).catch(() => {});
-          }
-        }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `bookViews/${safeBookId}`);
-      }
-    },
-    [firebaseUser, ensureBookInFirestore, sanitizeId, handleFirestoreError]
-  );
+  const incrementBookView = useCallback(async (book: Book) => {
+    if (!book?.id || !firebaseUser) return;
+    try {
+      await httpsCallable(functions, "recordQualifiedBookView")({ bookId: book.id });
+    } catch (error) {
+      console.warn("Could not record book view:", error);
+    }
+  }, [firebaseUser]);
 
   const incrementPostView = useCallback(
     async (postId: string) => {

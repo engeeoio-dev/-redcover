@@ -37,6 +37,23 @@ async function aggregateCount(query) {
   return Number(result.data().count || 0);
 }
 
+exports.recordQualifiedBookView = onCall({ region: 'us-central1' }, async (request) => {
+  const uid = request.auth?.uid;
+  const bookId = safeId(request.data?.bookId);
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in to record a view.');
+  if (!bookId) throw new HttpsError('invalid-argument', 'Invalid book ID.');
+  const bookRef = db.collection('books').doc(bookId);
+  const viewRef = db.collection('bookViews').doc(`${uid}_${bookId}`);
+  return db.runTransaction(async (tx) => {
+    const [book, view] = await Promise.all([tx.get(bookRef), tx.get(viewRef)]);
+    if (!book.exists || book.get('status') !== 'published') throw new HttpsError('not-found', 'Published book not found.');
+    if (view.exists) return { counted: false };
+    tx.create(viewRef, { id: viewRef.id, userId: uid, bookId, authorId: book.get('authorId'), createdAt: FieldValue.serverTimestamp() });
+    tx.update(bookRef, { views: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+    return { counted: true };
+  });
+});
+
 async function refreshProfileSocialCounts(uid) {
   const safeUid = safeId(uid);
   if (!safeUid) return null;
@@ -76,7 +93,13 @@ exports.getPublicProfileConnectionCounts = onCall({ region: 'us-central1' }, asy
   if (!uid || uid.length > 128) fail('invalid-argument', 'A valid reader ID is required.');
   const profile = await db.collection('users').doc(uid).get();
   if (!profile.exists) fail('not-found', 'Reader profile not found.');
-  return await refreshProfileSocialCounts(uid);
+  const [followersCount, followingCount, requested, received] = await Promise.all([
+    aggregateCount(db.collection('follows').where('followingId', '==', uid)),
+    aggregateCount(db.collection('follows').where('followerId', '==', uid)),
+    aggregateCount(db.collection('friendships').where('requesterId', '==', uid).where('status', '==', 'accepted')),
+    aggregateCount(db.collection('friendships').where('receiverId', '==', uid).where('status', '==', 'accepted')),
+  ]);
+  return { followersCount, followingCount, friendsCount: requested + received };
 });
 
 function fail(code, message) {

@@ -580,11 +580,6 @@ export const BookDetailsPage: React.FC = () => {
   const [selectedDiscussionChapter, setSelectedDiscussionChapter] = useState<number>(1);
   const discussionSectionRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    if (book) {
-      incrementBookView(book);
-    }
-  }, [book?.id]);
 
   // Categorize all comments belonging to this book (Book-wide, Chapter-level, and Wattpad Paragraph-level)
   const {
@@ -1560,12 +1555,17 @@ export const ReaderPage: React.FC = () => {
     [book?.availableModes, book?.fileURL, book?.format]
   );
 
-  // Exactly 1 view per user tracked (deduplicated across Details page & Reader)
+  // Count only after the reader reaches page three.
   useEffect(() => {
-    if (book) {
+    const reachedThirdPage = readingMode === 'pdf'
+      ? maxPdfPageReached >= Math.min(3, totalPdfPages) && totalPdfPages > 1
+      : readingMode === 'text' && (prefs.layoutFlow === 'paginated'
+        ? paginatedSectionIdx >= 2
+        : currentParagraphIdx >= BLOCKS_PER_SECTION * 2);
+    if (book && reachedThirdPage) {
       incrementBookView(book);
     }
-  }, [book?.id, incrementBookView]);
+  }, [book?.id, incrementBookView, readingMode, maxPdfPageReached, totalPdfPages, prefs.layoutFlow, paginatedSectionIdx, currentParagraphIdx]);
 
   // Determine initial mode from query params (`?mode=text|pdf|audio` or legacy `?audio=1`)
   const initialModeParam = searchParams.get('mode') as ReadingMode | null;

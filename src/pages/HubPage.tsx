@@ -413,6 +413,8 @@ const AuthenticatedHubPage: React.FC<{
     searchParams.get('chatId')
   );
   const chatPanelRef = useRef<HTMLDivElement | null>(null);
+  const chatClosingRef = useRef(false);
+  const chatAnimationRef = useRef<Animation | null>(null);
   const chatOpenOriginRef = useRef<DOMRect | null>(null);
   const chatPendingOriginRef = useRef<DOMRect | null>(null);
   const [mobileChatView, setMobileChatView] = useState<'list' | 'chat'>(
@@ -1003,6 +1005,8 @@ const AuthenticatedHubPage: React.FC<{
   }, [users, currentUser.uid, newChatSearchQuery, friendUidSet]);
 
   const handleSelectConversation = (chatId: string, origin?: DOMRect) => {
+    chatClosingRef.current = false;
+    chatAnimationRef.current?.cancel();
     if (origin) {
       chatOpenOriginRef.current = origin;
       chatPendingOriginRef.current = origin;
@@ -1031,10 +1035,15 @@ const AuthenticatedHubPage: React.FC<{
       ],
       { duration: 390, easing: 'cubic-bezier(.18,.78,.22,1)' }
     );
+    chatAnimationRef.current = animation;
     void animation.finished.then(() => { panel.style.transformOrigin = ''; }).catch(() => { panel.style.transformOrigin = ''; });
   }, [mobileChatView, selectedChatId]);
 
   const handleCloseConversation = async () => {
+    if (chatClosingRef.current) return;
+    chatClosingRef.current = true;
+    chatAnimationRef.current?.cancel();
+    chatPendingOriginRef.current = null;
     const panel = chatPanelRef.current;
     const origin = chatOpenOriginRef.current;
     if (panel && origin) {
@@ -1042,18 +1051,22 @@ const AuthenticatedHubPage: React.FC<{
       const toTransform = `translate(${origin.left - panelRect.left}px, ${origin.top - panelRect.top}px) scale(${Math.max(0.02, origin.width / panelRect.width)}, ${Math.max(0.02, origin.height / panelRect.height)})`;
       panel.style.transformOrigin = 'top left';
       try {
-        await panel.animate(
+        const closingAnimation = panel.animate(
           [
             { transform: 'translate(0, 0) scale(1, 1)', borderRadius: '0px', opacity: 1 },
             { transform: toTransform, borderRadius: '18px', opacity: 0.72 },
           ],
-          { duration: 320, easing: 'cubic-bezier(.55,.05,.8,.35)' }
-        ).finished;
+          { duration: 320, easing: 'cubic-bezier(.55,.05,.8,.35)', fill: 'forwards' }
+        );
+        chatAnimationRef.current = closingAnimation;
+        await closingAnimation.finished;
       } catch { /* The panel may be removed by navigation while animating. */ }
       panel.style.transformOrigin = '';
     }
     setMobileChatView('list');
     setSearchParams({}, { replace: true });
+    chatOpenOriginRef.current = null;
+    chatClosingRef.current = false;
   };
 
   const handleStartConversationWithUser = async (targetUser: UserProfile) => {
@@ -1525,8 +1538,8 @@ const AuthenticatedHubPage: React.FC<{
             ref={chatPanelRef}
             className={`min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
               mobileChatView === 'list'
-                ? 'hidden md:flex md:flex-1 md:flex-col'
-                : 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:relative md:inset-auto md:z-auto md:w-auto md:flex-1'
+                ? 'hidden'
+                : 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]'
             }`}
           >
             {activeChat && activePartner ? (
