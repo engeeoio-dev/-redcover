@@ -40,7 +40,9 @@ export function subscribeVisibleChatNotes(
   const notesQuery = query(
     collection(db, 'chatNotes'),
     where('audienceUids', 'array-contains', userId),
-    where('expiresAt', '>', Timestamp.now())
+    // Rules compare expiry with the server's request.time. A client timestamp
+    // taken immediately before the request can already be in the past.
+    where('expiresAt', '>', Timestamp.fromMillis(Date.now() + 60_000))
   );
 
   return onSnapshot(

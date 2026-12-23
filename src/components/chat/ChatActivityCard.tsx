@@ -12,6 +12,63 @@ interface Props {
   onUnmute: () => void; onNickname: () => void; onDelete: () => void;
 }
 
+const CardIdentityText: React.FC<{ name: string; username: string }> = ({ name, username }) => {
+  const nameBox = useRef<HTMLDivElement>(null);
+  const userBox = useRef<HTMLDivElement>(null);
+  const nameText = useRef<HTMLSpanElement>(null);
+  const userText = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    let animations: Animation[] = [];
+    let frame = 0;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        animations.forEach((animation) => animation.cancel());
+        animations = [];
+        if (reducedMotion.matches || !nameBox.current || !userBox.current || !nameText.current || !userText.current) return;
+        const distance = (box: HTMLDivElement, text: HTMLSpanElement) => Math.max(0, text.scrollWidth - box.clientWidth);
+        const nameDistance = distance(nameBox.current, nameText.current);
+        const userDistance = distance(userBox.current, userText.current);
+        if (!nameDistance && !userDistance) return;
+        const travel = (pixels: number) => pixels ? Math.max(900, pixels / 28 * 1000) : 0;
+        const slot = (pixels: number) => pixels ? 2000 + travel(pixels) * 2 + 1200 : 0;
+        const nameSlot = slot(nameDistance);
+        const userSlot = slot(userDistance);
+        const duration = nameSlot + userSlot;
+        const animate = (element: HTMLSpanElement, pixels: number, start: number) => {
+          if (!pixels) return;
+          const move = travel(pixels);
+          const points = [
+            [0, 0], [start + 2000, 0], [start + 2000 + move, -pixels],
+            [start + 3200 + move, -pixels], [start + 3200 + move * 2, 0], [duration, 0],
+          ];
+          animations.push(element.animate(points.map(([time, x]) => ({ offset: time / duration, transform: `translateX(${x}px)` })), { duration, iterations: Infinity, easing: 'linear' }));
+        };
+        animate(nameText.current, nameDistance, 0);
+        animate(userText.current, userDistance, nameSlot);
+      });
+    };
+    const observer = new ResizeObserver(update);
+    if (nameBox.current) observer.observe(nameBox.current);
+    if (userBox.current) observer.observe(userBox.current);
+    reducedMotion.addEventListener('change', update);
+    update();
+    return () => {
+      observer.disconnect();
+      reducedMotion.removeEventListener('change', update);
+      cancelAnimationFrame(frame);
+      animations.forEach((animation) => animation.cancel());
+    };
+  }, [name, username]);
+
+  return <div className="min-w-0 flex-1 pt-0.5">
+    <div ref={nameBox} className="overflow-hidden"><span ref={nameText} title={name} className="inline-block whitespace-nowrap text-[12px] font-extrabold leading-[1.15] sm:text-sm">{name}</span></div>
+    <div ref={userBox} className="mt-1 overflow-hidden"><span ref={userText} title={`@${username}`} className="inline-block whitespace-nowrap text-[10px] font-medium text-white/80">@{username}</span></div>
+  </div>;
+};
+
 export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, unread, preview, time, pinned, muted, onOpen, onPin, onMute, onUnmute, onNickname, onDelete }) => {
   const [menu, setMenu] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -77,7 +134,7 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
             <UserAvatar user={user} name={name} size="sm" />
             {presenceStatus.isOnline && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#1D1D25]" />}
           </div>
-          <div className="min-w-0 pt-0.5"><p className="line-clamp-2 text-[12px] font-extrabold leading-[1.15] sm:text-sm">{name}</p><p className="mt-1 truncate text-[10px] font-medium text-white/80">@{username}</p></div>
+          <CardIdentityText name={name} username={username} />
         </div>
       </div>
       {muted && <BellOff aria-label="Muted" title="Muted" className="absolute bottom-2 left-2 z-10 h-3.5 w-3.5 text-[#777782] dark:text-[#B8B8C2]" />}
