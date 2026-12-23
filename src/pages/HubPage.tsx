@@ -63,7 +63,7 @@ import { ChatActivityCard } from '../components/chat/ChatActivityCard';
 import { ChatCardCustomizerModal } from '../components/chat/ChatCardCustomizerModal';
 import { parseChatCardStyle } from '../components/chat/chatCardStyles';
 import { readChatPins, readMuteTimes, saveMuteTime, toggleChatPin } from '../components/chat/chatCardPreferences';
-import { ChatNotes } from '../components/chat/ChatNotes';
+
 import { ConversationList } from '../components/chat/ConversationList';
 import { SocialHubTab } from '../components/social/SocialHubTab';
 import { GroupChatView } from '../components/groups/GroupChatView';
@@ -1444,12 +1444,7 @@ const AuthenticatedHubPage: React.FC<{
               mobileChatView === 'chat' ? 'hidden md:flex' : 'flex'
             }`}
           >
-            <ChatNotes
-              currentUser={currentUser}
-              users={users}
-              follows={follows}
-              friendships={friendships}
-            />
+
             {/* Fixed Left Controls */}
             <div className="flex min-w-0 items-center gap-1 border-b border-[#DDDDE3] px-3 py-2 dark:border-[#2C2C35] shrink-0">
               <div className="flex min-w-0 items-center gap-1">

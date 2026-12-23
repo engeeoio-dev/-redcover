@@ -1978,7 +1978,6 @@ service cloud.firestore {
           || existing().audienceUids.hasAny([request.auth.uid])
         );
       allow list: if isVerified()
-        && existing().expiresAt > request.time
         && existing().audienceUids is list
         && existing().audienceUids.hasAny([request.auth.uid]);
       allow create: if isVerified()
