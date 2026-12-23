@@ -57,6 +57,18 @@ service firebase.storage {
         ];
     }
 
+    match /moments/{userId}/{objectName} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && objectName.matches('^[A-Za-z0-9_-]{1,64}_[0-9]{1,2}_[0-9]{13}$')
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
     // No client access to other Storage paths, including Headquarters assets.
     match /{allPaths=**} {
       allow read, write: if false;

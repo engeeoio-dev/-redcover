@@ -2036,6 +2036,82 @@ service cloud.firestore {
       }
     }
 
+    // 11.5 Moments (24-hour stories)
+    match /moments/{momentId} {
+      function isValidMoment(data) {
+        return data.keys().hasAll([
+            'id', 'authorId', 'authorName', 'authorAvatar', 'text', 'photos',
+            'createdAt', 'expiresAt', 'audienceUids', 'savedBy'
+          ])
+          && data.keys().hasOnly([
+            'id', 'authorId', 'authorName', 'authorAvatar', 'text', 'photos',
+            'createdAt', 'expiresAt', 'audienceUids', 'savedBy'
+          ])
+          && isValidId(momentId)
+          && data.id == momentId
+          && isValidId(data.authorId)
+          && data.authorName is string && data.authorName.size() <= 100
+          && data.authorAvatar is string && data.authorAvatar.size() <= 5000
+          && data.text is string && data.text.size() <= 1000
+          && data.photos is list && data.photos.size() <= 3
+          && data.audienceUids is list && data.audienceUids.size() <= 1000
+          && data.audienceUids.hasAny([data.authorId])
+          && data.savedBy is list && data.savedBy.size() <= 1000
+          && data.createdAt is timestamp
+          && data.expiresAt is timestamp
+          && data.expiresAt > data.createdAt
+          && data.expiresAt <= data.createdAt + duration.value(25, 'h');
+      }
+
+      allow get: if isVerified()
+        && isValidId(momentId)
+        && (
+          existing().authorId == request.auth.uid
+          || existing().audienceUids.hasAny([request.auth.uid])
+          || existing().savedBy.hasAny([request.auth.uid])
+        );
+      allow list: if isVerified()
+        && (
+          existing().audienceUids.hasAny([request.auth.uid])
+          || existing().savedBy.hasAny([request.auth.uid])
+        );
+      allow create: if isVerified()
+        && isValidMoment(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().savedBy.size() == 0
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if isVerified()
+        && isValidId(momentId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['savedBy'])
+        && (
+          // Adding or removing yourself to/from savedBy only
+          (
+            incoming().savedBy.hasAll(existing().savedBy)
+            && incoming().savedBy.hasAny([request.auth.uid])
+            && !existing().savedBy.hasAny([request.auth.uid])
+            && incoming().savedBy.size() == existing().savedBy.size() + 1
+          )
+          || (
+            existing().savedBy.hasAny([request.auth.uid])
+            && !incoming().savedBy.hasAny([request.auth.uid])
+            && existing().savedBy.hasAll(incoming().savedBy)
+            && existing().savedBy.size() == incoming().savedBy.size() + 1
+          )
+          || incoming().savedBy == existing().savedBy
+        );
+      allow delete: if isVerified()
+        && isValidId(momentId)
+        && (
+          existing().authorId == request.auth.uid
+          || (
+            existing().expiresAt <= request.time
+            && existing().savedBy.size() == 0
+            && existing().audienceUids.hasAny([request.auth.uid])
+          )
+        );
+    }
+
     // 12. Direct Chats
     match /chats/{chatId} {
       allow get: if isSignedIn() && isValidId(chatId) && (

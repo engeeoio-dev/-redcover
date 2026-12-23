@@ -37,7 +37,8 @@
 @media (prefers-reduced-motion: reduce) {
   .chat-bubble-held { animation: none; }
 }
-.chat-note-float {
+.chat-note-float,
+.moment-wave {
   animation: chat-note-float 3.2s ease-in-out infinite;
   transform-origin: center;
 }
@@ -46,7 +47,8 @@
   50% { transform: translateY(-5px) rotate(1deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-note-float { animation: none; }
+  .chat-note-float,
+  .moment-wave { animation: none; }
 }
 
 .chat-message-meta {

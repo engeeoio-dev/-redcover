@@ -99,21 +99,23 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
         </div>
 
         {/* Photos / Content Area */}
-        <div className="relative w-full aspect-[4/5] bg-black flex items-center justify-center">
+        <div className="relative w-full aspect-[4/5] bg-black flex items-center justify-center p-3 pt-16">
           {moment.photos.length > 0 ? (
             <>
-              <img
-                src={moment.photos[photoIndex]}
-                alt="Moment photo"
-                className="w-full h-full object-contain"
-              />
+              <div className="relative w-full h-full rounded-2xl overflow-hidden bg-[#0A0A0D] shadow-2xl ring-1 ring-white/10">
+                <img
+                  src={moment.photos[photoIndex]}
+                  alt="Moment photo"
+                  className="w-full h-full object-cover"
+                />
+              </div>
 
               {moment.photos.length > 1 && (
                 <>
                   {photoIndex > 0 && (
                     <button
                       onClick={() => setPhotoIndex(photoIndex - 1)}
-                      className="absolute left-3 p-2 rounded-full bg-black/50 text-white hover:bg-black/80 transition-colors cursor-pointer"
+                      className="absolute left-5 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/50 text-white hover:bg-black/80 transition-colors cursor-pointer"
                     >
                       <ChevronLeft className="w-5 h-5" />
                     </button>
@@ -121,13 +123,13 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
                   {photoIndex < moment.photos.length - 1 && (
                     <button
                       onClick={() => setPhotoIndex(photoIndex + 1)}
-                      className="absolute right-3 p-2 rounded-full bg-black/50 text-white hover:bg-black/80 transition-colors cursor-pointer"
+                      className="absolute right-5 top-1/2 -translate-y-1/2 p-2 rounded-full bg-black/50 text-white hover:bg-black/80 transition-colors cursor-pointer"
                     >
                       <ChevronRight className="w-5 h-5" />
                     </button>
                   )}
 
-                  <div className="absolute top-16 inset-x-0 flex justify-center gap-1.5 px-4">
+                  <div className="absolute top-16 inset-x-4 flex justify-center gap-1.5">
                     {moment.photos.map((_, i) => (
                       <div
                         key={i}
@@ -141,7 +143,7 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
               )}
             </>
           ) : (
-            <div className="p-8 text-center text-white/90 text-sm font-medium">
+            <div className="p-8 text-center text-white/90 text-base font-medium leading-relaxed whitespace-pre-wrap">
               {moment.text}
             </div>
           )}
@@ -150,7 +152,7 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
         {/* Text Caption Footer (if photos present) */}
         {moment.photos.length > 0 && moment.text && (
           <div className="p-4 bg-[#16161A] border-t border-[#2C2C35]">
-            <p className="text-xs text-[#F4F4F6] whitespace-pre-wrap">{moment.text}</p>
+            <p className="text-sm leading-relaxed text-[#F4F4F6] whitespace-pre-wrap">{moment.text}</p>
           </div>
         )}
       </div>
