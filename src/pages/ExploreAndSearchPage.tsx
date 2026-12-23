@@ -198,6 +198,8 @@ const CategoryCarouselSection: React.FC<{
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [visibleRatio, setVisibleRatio] = useState(1);
 
   // Maximum 10 books in each initial category preview
   const previewBooks = useMemo(() => books.slice(0, 10), [books]);
@@ -207,8 +209,11 @@ const CategoryCarouselSection: React.FC<{
     const el = scrollContainerRef.current;
     if (!el) return;
     const { scrollLeft, scrollWidth, clientWidth } = el;
+    const maxScroll = scrollWidth - clientWidth;
     setCanScrollLeft(scrollLeft > 8);
     setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 8);
+    setVisibleRatio(scrollWidth > 0 ? Math.min(1, clientWidth / scrollWidth) : 1);
+    setScrollProgress(maxScroll > 8 ? Math.min(1, Math.max(0, scrollLeft / maxScroll)) : 0);
   }, []);
 
   useEffect(() => {
@@ -236,20 +241,20 @@ const CategoryCarouselSection: React.FC<{
   return (
     <section
       aria-label={`${category.name} Books`}
-      className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-4 sm:p-6 space-y-4 transition-colors"
+      className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#E7E7EC] dark:border-[#2C2C35] p-4 sm:p-5 space-y-3.5 transition-all duration-200 hover:border-[#E43136]/25 hover:shadow-[0_10px_30px_-14px_rgba(16,24,40,0.18)]"
     >
       {/* 7. SECTION HEADER */}
-      <div className="flex items-start sm:items-end justify-between gap-3 border-b border-[#F1F1F4] dark:border-[#2C2C35] pb-3.5">
+      <div className="flex items-start sm:items-center justify-between gap-3 border-b border-[#F1F1F4] dark:border-[#2C2C35] pb-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <h2 className="font-display text-lg sm:text-2xl font-bold text-[#202020] dark:text-[#F4F4F6] tracking-tight">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 className="font-display text-base sm:text-lg font-bold text-[#202020] dark:text-[#F4F4F6] tracking-tight">
               {category.name}
             </h2>
-            <span className="text-xs font-medium text-[#777780] dark:text-[#9E9EA9] tabular-nums">
-              · {totalAvailable} {totalAvailable === 1 ? 'book' : 'books'}
+            <span className="inline-flex items-center rounded-full bg-[#FFF3F4] dark:bg-[#2D1619] px-2 py-0.5 text-[10px] font-semibold text-[#E43136] tabular-nums">
+              {totalAvailable} {totalAvailable === 1 ? 'book' : 'books'}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-[#777780] dark:text-[#9E9EA9] mt-0.5 line-clamp-1">
+          <p className="text-[11px] sm:text-xs text-[#777780] dark:text-[#9E9EA9] mt-0.5 line-clamp-1">
             {category.description}
           </p>
         </div>
@@ -262,10 +267,10 @@ const CategoryCarouselSection: React.FC<{
               e.preventDefault();
               onSelectCategory(category.name);
             }}
-            className="py-1.5 px-3 rounded-lg text-xs sm:text-sm font-semibold text-[#E43136] hover:bg-[#FFF3F4] dark:hover:bg-[#2D1619] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+            className="group/all py-1.5 px-3 rounded-full text-[11px] sm:text-xs font-semibold text-[#E43136] bg-[#FFF3F4] dark:bg-[#2D1619] hover:bg-[#E43136] hover:text-white inline-flex items-center gap-1 transition-colors whitespace-nowrap"
           >
             <span>View All</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/all:translate-x-0.5" />
           </Link>
 
           {previewBooks.length > 0 && (
@@ -275,7 +280,7 @@ const CategoryCarouselSection: React.FC<{
                 onClick={() => handleScrollBy('left')}
                 disabled={!canScrollLeft}
                 aria-label={`Scroll ${category.name} left`}
-                className="w-8 h-8 rounded-lg border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-full border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -284,7 +289,7 @@ const CategoryCarouselSection: React.FC<{
                 onClick={() => handleScrollBy('right')}
                 disabled={!canScrollRight}
                 aria-label={`Scroll ${category.name} right`}
-                className="w-8 h-8 rounded-lg border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-full border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -320,18 +325,28 @@ const CategoryCarouselSection: React.FC<{
             </button>
           )}
 
+          {/* Soft edge fades hinting more content */}
+          {canScrollLeft && (
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-white to-transparent dark:from-[#16161A]" />
+          )}
+          {canScrollRight && (
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-white to-transparent dark:from-[#16161A]" />
+          )}
+
           <div
             ref={scrollContainerRef}
             className="flex items-stretch gap-3 sm:gap-4 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory py-1"
           >
             {/* Up to 10 Real Books in this Category */}
-            {previewBooks.map((book) => (
+            {previewBooks.map((book, idx) => (
               <div
                 key={book.id}
-                className="w-[43vw] min-w-[146px] max-w-[172px] sm:w-[184px] sm:max-w-none md:w-[194px] lg:w-[200px] xl:w-[206px] shrink-0 snap-start"
+                className="explore-card-in w-[88px] min-w-[82px] max-w-[108px] sm:w-[100px] sm:max-w-none md:w-[108px] lg:w-[112px] xl:w-[116px] shrink-0 snap-start"
+                style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
               >
                 <BookCard
                   book={book}
+                  compact
                   isSaved={savedSet.has(book.id)}
                   isLiked={likedSet.has(book.id)}
                   onToggleSave={onToggleSave}
@@ -341,42 +356,51 @@ const CategoryCarouselSection: React.FC<{
             ))}
 
             {/* 6. MANDATORY FINAL "SHOW MORE →" CARD AT THE END OF THE CAROUSEL */}
-            <div className="w-[43vw] min-w-[146px] max-w-[172px] sm:w-[184px] sm:max-w-none md:w-[194px] lg:w-[200px] xl:w-[206px] shrink-0 snap-start flex">
+            <div
+              className="explore-card-in w-[88px] min-w-[82px] max-w-[108px] sm:w-[100px] sm:max-w-none md:w-[108px] lg:w-[112px] xl:w-[116px] shrink-0 snap-start flex"
+              style={{ animationDelay: `${Math.min(previewBooks.length, 8) * 35}ms` }}
+            >
               <Link
                 to={`/explore?category=${encodeURIComponent(category.name)}`}
                 onClick={(e) => {
                   e.preventDefault();
                   onSelectCategory(category.name);
                 }}
-                className="w-full rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#FFF3F4] via-[#FBE5E8]/70 to-white dark:from-[#2D1619] dark:via-[#1F1214] dark:to-[#16161A] border border-[#E43136]/30 hover:border-[#E43136] p-4 sm:p-5 flex flex-col justify-between text-left group/more transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm"
+                className="w-full rounded-xl bg-gradient-to-br from-[#FFF3F4] via-[#FBE5E8]/70 to-white dark:from-[#2D1619] dark:via-[#1F1214] dark:to-[#16161A] border border-[#E43136]/25 hover:border-[#E43136] p-2 flex flex-col justify-between text-left group/more transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_12px_26px_-10px_rgba(228,49,54,0.35)]"
               >
-                <div className="space-y-2.5">
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-[#E43136] text-white flex items-center justify-center shadow-xs group-hover/more:scale-105 transition-transform">
-                    <ArrowRight className="w-5 h-5 sm:w-6 sm:h-6" />
+                <div className="space-y-1.5">
+                  <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#E43136] to-[#B9272D] text-white flex items-center justify-center shadow-sm shadow-[#E43136]/25 group-hover/more:scale-105 transition-transform">
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </div>
 
-                  <div className="pt-1">
-                    <span className="text-[11px] font-semibold text-[#E43136] tracking-wide">
+                  <div>
+                    <span className="text-[9px] font-semibold text-[#E43136] tracking-wide">
                       {category.name}
                     </span>
-                    <h3 className="font-display text-sm sm:text-lg font-bold text-[#202020] dark:text-[#F4F4F6] mt-0.5 leading-snug">
-                      Explore All {category.name} Books
+                    <h3 className="font-display text-[10px] font-bold text-[#202020] dark:text-[#F4F4F6] mt-0.5 leading-snug">
+                      Show All
                     </h3>
-                    <p className="text-[11px] sm:text-xs text-[#777780] dark:text-[#9E9EA9] mt-1.5 leading-relaxed line-clamp-3">
-                      {totalAvailable > 10
-                        ? `Browse all ${totalAvailable} published titles in ${category.name}.`
-                        : `View the dedicated ${category.name} catalog (${totalAvailable} ${
-                            totalAvailable === 1 ? 'book' : 'books'
-                          }).`}
-                    </p>
                   </div>
                 </div>
 
-                <div className="pt-4 mt-4 border-t border-[#E43136]/20 flex items-center justify-between text-xs sm:text-sm font-bold text-[#E43136]">
-                  <span>Show More</span>
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover/more:translate-x-1" />
+                <div className="pt-1.5 mt-1.5 border-t border-[#E43136]/15 flex items-center justify-between text-[9px] font-bold text-[#E43136]">
+                  <span>{totalAvailable}</span>
+                  <ArrowRight className="w-2.5 h-2.5 transition-transform group-hover/more:translate-x-1" />
                 </div>
               </Link>
+            </div>
+          </div>
+
+          {/* Mobile swipe progress indicator */}
+          <div className="sm:hidden flex items-center justify-center pt-2">
+            <div className="relative h-1 w-24 rounded-full bg-[#F1F1F4] dark:bg-[#2C2C35] overflow-hidden">
+              <div
+                className="absolute top-0 bottom-0 rounded-full bg-gradient-to-r from-[#E43136] to-[#FB7185] transition-[left] duration-150 ease-out"
+                style={{
+                  width: `${Math.max(16, visibleRatio * 100)}%`,
+                  left: `${scrollProgress * (100 - Math.max(16, visibleRatio * 100))}%`,
+                }}
+              />
             </div>
           </div>
         </div>
@@ -640,15 +664,22 @@ export const ExplorePage: React.FC = () => {
       {/* ================================================================= */}
       {/* 1. TOP EXPLORE HEADER, SEARCH, FORMAT, SORT & GENRE FILTERS       */}
       {/* ================================================================= */}
-      <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-4 space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-[#202020] dark:text-[#F4F4F6]">
-              Explore
-            </h1>
-            <p className="text-xs text-[#777780] dark:text-[#9E9EA9]">
-              Find your next read.
-            </p>
+      <div className="relative overflow-hidden bg-white dark:bg-[#16161A] rounded-2xl border border-[#E7E7EC] dark:border-[#2C2C35] p-4 sm:p-5 space-y-4 shadow-[0_1px_3px_rgba(16,24,40,0.05)]">
+        <div className="pointer-events-none absolute -top-24 -right-16 h-48 w-48 rounded-full bg-gradient-to-br from-[#E43136]/15 via-[#FB7185]/10 to-transparent blur-2xl" />
+
+        <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#E43136] to-[#B9272D] text-white flex items-center justify-center shadow-md shadow-[#E43136]/25 shrink-0">
+              <Compass className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#202020] dark:text-[#F4F4F6] tracking-tight">
+                Explore
+              </h1>
+              <p className="text-xs text-[#777780] dark:text-[#9E9EA9]">
+                Find your next read.
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -659,9 +690,9 @@ export const ExplorePage: React.FC = () => {
                   key={fmt}
                   type="button"
                   onClick={() => setSelectedFormat(fmt)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     selectedFormat === fmt
-                      ? 'bg-white dark:bg-[#16161A] text-[#202020] dark:text-[#F4F4F6] shadow-2xs'
+                      ? 'bg-white dark:bg-[#16161A] text-[#E43136] shadow-xs'
                       : 'text-[#777780] hover:text-[#202020] dark:hover:text-white'
                   }`}
                 >
@@ -671,7 +702,7 @@ export const ExplorePage: React.FC = () => {
             </div>
 
             {/* Sorting dropdown */}
-            <div className="flex items-center gap-2 bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] rounded-xl px-3 py-2">
+            <div className="flex items-center gap-2 bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] rounded-xl px-3 py-2 hover:border-[#E43136]/50 transition-colors">
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#777780] shrink-0" />
               <select
                 aria-label="Sort books by"
@@ -697,7 +728,7 @@ export const ExplorePage: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by book title, author name, genre, or topic..."
-            className="w-full pl-11 pr-10 py-2.5 sm:py-3 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] text-xs sm:text-sm text-[#202020] dark:text-[#F4F4F6] focus:bg-white dark:focus:bg-[#16161A] focus:outline-none focus:border-[#E43136] transition-colors"
+            className="w-full pl-11 pr-10 py-2.5 sm:py-3 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] text-xs sm:text-sm text-[#202020] dark:text-[#F4F4F6] focus:bg-white dark:focus:bg-[#16161A] focus:outline-none focus:border-[#E43136] focus:ring-4 focus:ring-[#E43136]/10 transition-all"
           />
           {searchQuery && (
             <button
@@ -712,7 +743,7 @@ export const ExplorePage: React.FC = () => {
         </div>
 
         {/* Genre Filters */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5">
+        <div className="relative flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5 pb-0.5">
           {REDCOVER_CATEGORIES.map((cat) => {
             const count =
               cat === 'All'
@@ -725,10 +756,10 @@ export const ExplorePage: React.FC = () => {
                 key={cat}
                 type="button"
                 onClick={() => handleSelectCategory(cat)}
-                className={`py-1.5 px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                className={`py-1.5 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
                   isSelected
-                    ? 'bg-[#E43136] text-white'
-                    : 'bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136]'
+                    ? 'bg-[#E43136] text-white border border-[#E43136] shadow-sm shadow-[#E43136]/25'
+                    : 'bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] hover:text-[#E43136]'
                 }`}
               >
                 <span>{cat}</span>
@@ -738,7 +769,7 @@ export const ExplorePage: React.FC = () => {
                       isSelected ? 'text-white/90' : 'text-[#777780] dark:text-[#9E9EA9]'
                     }`}
                   >
-                    ({count})
+                    {count}
                   </span>
                 )}
               </button>
@@ -762,7 +793,7 @@ export const ExplorePage: React.FC = () => {
                 {Array.from({ length: 5 }).map((__, cardIdx) => (
                   <div
                     key={cardIdx}
-                    className="w-44 shrink-0 aspect-[3/4] rounded-xl bg-[#EAEAEF] dark:bg-[#22222A]"
+                    className="w-28 shrink-0 aspect-[3/4] rounded-lg bg-[#EAEAEF] dark:bg-[#22222A]"
                   />
                 ))}
               </div>
@@ -774,34 +805,35 @@ export const ExplorePage: React.FC = () => {
         /* 3. DEDICATED CATEGORY RESULTS PAGE (/explore?category=Romance)    */
         /* ================================================================= */
         <div className="space-y-6">
-          <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
+          <div className="relative overflow-hidden bg-white dark:bg-[#16161A] rounded-2xl border border-[#E7E7EC] dark:border-[#2C2C35] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_1px_3px_rgba(16,24,40,0.05)]">
+            <div className="pointer-events-none absolute -top-20 -right-14 h-40 w-40 rounded-full bg-gradient-to-br from-[#E43136]/12 via-[#FB7185]/8 to-transparent blur-2xl" />
+            <div className="relative space-y-1">
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery('');
                   handleSelectCategory('All');
                 }}
-                className="text-xs font-semibold text-[#E43136] hover:underline inline-flex items-center gap-1 cursor-pointer mb-1"
+                className="text-[11px] sm:text-xs font-semibold text-[#E43136] hover:underline inline-flex items-center gap-1 cursor-pointer mb-1"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back to All Category Carousels</span>
               </button>
 
-              <div className="flex flex-wrap items-baseline gap-2.5">
-                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#202020] dark:text-[#F4F4F6]">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-lg sm:text-xl font-bold text-[#202020] dark:text-[#F4F4F6] tracking-tight">
                   {selectedCategory !== 'All'
                     ? `${selectedCategory} Books`
                     : `Search Results for “${searchQuery}”`}
                 </h2>
-                <span className="text-xs font-medium text-[#777780] dark:text-[#9E9EA9] tabular-nums">
-                  · {activeCategoryBooks.length}{' '}
-                  {activeCategoryBooks.length === 1 ? 'book' : 'books'} available
+                <span className="inline-flex items-center rounded-full bg-[#FFF3F4] dark:bg-[#2D1619] px-2 py-0.5 text-[10px] font-semibold text-[#E43136] tabular-nums">
+                  {activeCategoryBooks.length}{' '}
+                  {activeCategoryBooks.length === 1 ? 'book' : 'books'}
                 </span>
               </div>
 
               {activeCategoryMeta && (
-                <p className="text-xs sm:text-sm text-[#777780] dark:text-[#9E9EA9]">
+                <p className="text-[11px] sm:text-xs text-[#777780] dark:text-[#9E9EA9]">
                   {activeCategoryMeta.description}
                 </p>
               )}
@@ -813,7 +845,7 @@ export const ExplorePage: React.FC = () => {
                 setSearchQuery('');
                 handleSelectCategory('All');
               }}
-              className="py-2 px-4 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] self-start sm:self-center whitespace-nowrap cursor-pointer"
+              className="relative py-2 px-4 rounded-full border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] hover:bg-[#FFF3F4] dark:hover:bg-[#2D1619] transition-colors self-start sm:self-center whitespace-nowrap cursor-pointer"
             >
               View All Categories
             </button>
@@ -821,16 +853,22 @@ export const ExplorePage: React.FC = () => {
 
           {activeCategoryBooks.length > 0 ? (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-5">
-                {activeCategoryBooks.slice(0, categoryPageLimit).map((book) => (
-                  <BookCard
+              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12 gap-2 sm:gap-3">
+                {activeCategoryBooks.slice(0, categoryPageLimit).map((book, idx) => (
+                  <div
                     key={book.id}
-                    book={book}
-                    isSaved={savedSet.has(book.id)}
-                    isLiked={likedSet.has(book.id)}
-                    onToggleSave={toggleSaveBook}
-                    onToggleLike={toggleLikeBook}
-                  />
+                    className="explore-card-in"
+                    style={{ animationDelay: `${Math.min(idx % 18, 12) * 25}ms` }}
+                  >
+                    <BookCard
+                      book={book}
+                      compact
+                      isSaved={savedSet.has(book.id)}
+                      isLiked={likedSet.has(book.id)}
+                      onToggleSave={toggleSaveBook}
+                      onToggleLike={toggleLikeBook}
+                    />
+                  </div>
                 ))}
               </div>
 
@@ -868,19 +906,24 @@ export const ExplorePage: React.FC = () => {
         /* 4. HORIZONTAL CATEGORY BOOK CAROUSELS (DEFAULT EXPLORE VIEW)      */
         /* ================================================================= */
         <div className="space-y-6 sm:space-y-8">
-          {orderedCategorySections.map((categorySection) => {
+          {orderedCategorySections.map((categorySection, sectionIdx) => {
             const sectionBooks = categoryBuckets.get(categorySection.name) || [];
             return (
-              <CategoryCarouselSection
+              <div
                 key={categorySection.name}
-                category={categorySection}
-                books={sectionBooks}
-                savedSet={savedSet}
-                likedSet={likedSet}
-                onToggleSave={toggleSaveBook}
-                onToggleLike={toggleLikeBook}
-                onSelectCategory={handleSelectCategory}
-              />
+                className="explore-rise"
+                style={{ animationDelay: `${Math.min(sectionIdx, 8) * 45}ms` }}
+              >
+                <CategoryCarouselSection
+                  category={categorySection}
+                  books={sectionBooks}
+                  savedSet={savedSet}
+                  likedSet={likedSet}
+                  onToggleSave={toggleSaveBook}
+                  onToggleLike={toggleLikeBook}
+                  onSelectCategory={handleSelectCategory}
+                />
+              </div>
             );
           })}
         </div>

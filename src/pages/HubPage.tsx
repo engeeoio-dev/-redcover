@@ -1479,10 +1479,11 @@ const AuthenticatedHubPage: React.FC<{
       {/* 1. DIRECT CHATS (Two-Panel Instagram Web DM Layout) */}
       {activeHubSection === 'for-you' && <section className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6">
         <div className="mx-auto max-w-4xl">
-          <div className="mb-5 rounded-3xl bg-gradient-to-br from-violet-100 via-pink-50 to-sky-100 p-4 sm:p-7 dark:from-[#30213D] dark:via-[#232039] dark:to-[#183247]">
-            <Sparkles className="mb-2 h-6 w-6 text-violet-500" />
-            <h1 className="text-2xl font-bold sm:text-3xl">For You</h1>
-            <p className="mt-1 text-sm text-[#626273] dark:text-[#C4C4D4]">Discover readers and explore your community.</p>
+          <div className="mb-4 flex items-center justify-between px-1">
+            <div>
+              <h1 className="font-display text-base sm:text-lg font-bold text-[#202020] dark:text-[#F4F4F6]">For You</h1>
+              <p className="text-xs text-[#777780] dark:text-[#9E9EA9]">Discover readers and community moments.</p>
+            </div>
           </div>
           <div className="mb-4">
             <button

@@ -798,3 +798,21 @@ body {
     will-change: transform;
   }
 }
+
+.explore-rise {
+  animation: explore-rise 420ms cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes explore-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.explore-card-in {
+  animation: explore-card-in 360ms cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes explore-card-in {
+  from { opacity: 0; transform: translateY(8px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .explore-rise, .explore-card-in { animation: none; }
+}

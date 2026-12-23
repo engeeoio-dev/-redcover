@@ -191,9 +191,64 @@ export const BookCard: React.FC<{
   book: Book;
   isSaved?: boolean;
   isLiked?: boolean;
+  compact?: boolean;
   onToggleSave?: (book: Book) => void;
   onToggleLike?: (book: Book) => void;
-}> = ({ book, isSaved = false, isLiked = false, onToggleSave, onToggleLike }) => {
+}> = ({ book, isSaved = false, isLiked = false, compact = false, onToggleSave, onToggleLike }) => {
+  const displayTitle =
+    book.contentType === 'graphic_novel' && book.seriesTitle ? book.seriesTitle : book.title;
+
+  if (compact) {
+    return (
+      <div className="group flex flex-col h-full">
+        <div className="relative aspect-[3/4] rounded-lg overflow-hidden border border-[#E8E8ED] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] shadow-[0_1px_2px_rgba(16,24,40,0.06)] transition-all duration-300 group-hover:-translate-y-1 group-hover:border-[#E43136]/50 group-hover:shadow-[0_12px_26px_-10px_rgba(228,49,54,0.4)]">
+          <Link to={getGraphicNovelSeriesPath(book)} className="block w-full h-full">
+            <BookCover
+              book={book}
+              size="sm"
+              className="w-full h-full transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+            />
+          </Link>
+
+          <span
+            className="pointer-events-none absolute bottom-0.5 left-0.5 inline-flex items-center gap-0.5 rounded bg-black/55 px-1 py-0.5 text-[8px] font-semibold text-white backdrop-blur-sm tabular-nums"
+            title="Total reads"
+          >
+            <Eye className="w-2 h-2" />
+            {book.views.toLocaleString()}
+          </span>
+
+          {onToggleSave && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onToggleSave(book);
+              }}
+              aria-label={isSaved ? 'Remove from library' : 'Save book to library'}
+              className={`absolute top-0.5 right-0.5 p-1 rounded-md backdrop-blur-md border transition-all cursor-pointer ${
+                isSaved
+                  ? 'bg-[#E43136] border-[#E43136] text-white shadow-sm'
+                  : 'bg-white/90 dark:bg-[#16161A]/90 border-black/10 dark:border-white/15 text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136] hover:bg-white sm:opacity-0 sm:group-hover:opacity-100'
+              }`}
+            >
+              <Bookmark className={`w-2.5 h-2.5 ${isSaved ? 'fill-white' : ''}`} />
+            </button>
+          )}
+        </div>
+
+        <Link
+          to={getGraphicNovelSeriesPath(book)}
+          title={displayTitle}
+          className="mt-1 block font-display text-[10px] sm:text-[11px] font-semibold text-[#202020] dark:text-[#F4F4F6] group-hover:text-[#E43136] transition-colors truncate leading-tight"
+        >
+          {displayTitle}
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="group bg-white dark:bg-[#16161A] rounded-xl sm:rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-2.5 sm:p-4 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-[#E43136]/40 hover:shadow-sm h-full">
       <div>
