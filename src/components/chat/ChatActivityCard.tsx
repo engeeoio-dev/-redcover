@@ -129,7 +129,7 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
         {!cardStyle?.backgroundUrl && cardPreset && <div aria-hidden="true" className="absolute inset-0" style={{ background: cardPreset.background }} />}
         {cardStyle?.emoji && <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-3 z-[1] text-3xl drop-shadow-lg">{cardStyle.emoji}</span>}
         {pinned && <Pin aria-label="Pinned" className="absolute right-2 top-2 z-[2] h-3.5 w-3.5 fill-white text-white drop-shadow" />}
-        <div className="relative z-[1] flex min-w-0 items-start gap-1.5 rounded-2xl border border-white/25 bg-black/35 p-2 pr-7 text-white shadow-lg backdrop-blur-md sm:gap-2 sm:p-2.5 sm:pr-7">
+        <div className="relative z-[1] flex min-w-0 items-start gap-1.5 rounded-2xl border border-white/20 bg-black/15 p-2 pr-7 text-white shadow-sm backdrop-blur-[2px] [text-shadow:0_1px_3px_rgba(0,0,0,0.8)] sm:gap-2 sm:p-2.5 sm:pr-7">
           <div className="chat-activity-avatar relative shrink-0 rounded-full p-[2px]">
             <UserAvatar user={user} name={name} size="sm" />
             {presenceStatus.isOnline && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#1D1D25]" />}
