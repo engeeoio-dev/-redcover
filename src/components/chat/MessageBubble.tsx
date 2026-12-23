@@ -79,17 +79,18 @@ const QUICK_REACTION_EMOJIS = ['❤️', '👍', '😂', '😮', '😢', '🙏']
  * Parses attachment tokens like [attachment:image:LABEL|URL] or [attachment:file:...] or [attachment:voice:...]
  */
 interface ParsedAttachment {
-  type: 'image' | 'file' | 'voice' | 'book' | null;
+  type: 'image' | 'file' | 'voice' | 'book' | 'moment' | null;
   url: string;
   label: string;
   extra?: string;
   cleanText: string;
+  momentText?: string;
 }
 
 function parseMessageAttachment(rawText: string): ParsedAttachment {
   if (!rawText) return { type: null, url: '', label: '', cleanText: '' };
 
-  const match = rawText.match(/^\[attachment:(image|file|voice|book):([^\]]+)\](.*)$/s);
+  const match = rawText.match(/^\[attachment:(image|file|voice|book|moment):([^\]]+)\](.*)$/s);
   if (!match) {
     return { type: null, url: '', label: '', cleanText: rawText };
   }
@@ -99,6 +100,7 @@ function parseMessageAttachment(rawText: string): ParsedAttachment {
   let url = '';
   let label = '';
   let extra = '';
+  let momentText = '';
 
   if (type === 'image') {
     if (parts.length >= 2) {
@@ -122,6 +124,11 @@ function parseMessageAttachment(rawText: string): ParsedAttachment {
     url = parts[0];
     label = parts[1] || '';
     extra = parts[2] || '';
+  } else if (type === 'moment') {
+    url = parts[0] || '';
+    label = parts[2] || 'Moment';
+    extra = parts[3] || '';
+    momentText = parts.slice(4).join('|');
   }
 
   return {
@@ -130,6 +137,7 @@ function parseMessageAttachment(rawText: string): ParsedAttachment {
     label,
     extra,
     cleanText: (remainder || '').trim(),
+    momentText,
   };
 }
 
@@ -845,6 +853,36 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               </div>
             ) : (
               <>
+                {/* 0. Attached Moment Card (reply to a moment) */}
+                {attachment.type === 'moment' && (
+                  <div
+                    className={`mb-2 rounded-xl overflow-hidden border ${
+                      isOwn
+                        ? 'bg-white/10 border-white/20 text-white'
+                        : 'bg-[#F4F4F6] dark:bg-[#20202A] border-[#E5E5EB] dark:border-[#2E2E3E] text-[#202020] dark:text-white'
+                    }`}
+                  >
+                    {attachment.extra && (
+                      <img
+                        src={attachment.extra}
+                        alt={`${attachment.label}'s moment`}
+                        onClick={() => setLightboxOpen(true)}
+                        className="w-full max-h-44 object-cover cursor-pointer"
+                      />
+                    )}
+                    <div className="p-2.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
+                        ✨ Moment · {attachment.label}
+                      </div>
+                      {attachment.momentText && (
+                        <p className="mt-1 text-xs leading-snug opacity-90 whitespace-pre-wrap break-words">
+                          {attachment.momentText}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* 1. Photo Attachment Preview */}
                 {attachment.type === 'image' && attachment.url && (
                   <div className="mb-2 rounded-xl overflow-hidden shadow-xs border border-black/10">

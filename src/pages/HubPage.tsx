@@ -75,11 +75,12 @@ import { TogetherServersView } from '../components/together/TogetherServersView'
 import { TOGETHER_SERVERS_ENABLED } from '../config/featureFlags';
 
 interface ParsedAttachment {
-  type: 'image' | 'file' | 'book';
+  type: 'image' | 'file' | 'book' | 'moment';
   label: string;
   url: string;
   extra?: string;
   caption: string;
+  momentText?: string;
 }
 
 function parseMessageContent(rawText: string): {
@@ -87,11 +88,11 @@ function parseMessageContent(rawText: string): {
   cleanText: string;
 } {
   const trimmed = (rawText || '').trim();
-  const match = trimmed.match(/^\[attachment:(image|file|book):([^\]]+)\]\s*([\s\S]*)$/i);
+  const match = trimmed.match(/^\[attachment:(image|file|book|moment):([^\]]+)\]\s*([\s\S]*)$/i);
   if (!match) {
     return { attachment: null, cleanText: rawText };
   }
-  const type = match[1].toLowerCase() as 'image' | 'file' | 'book';
+  const type = match[1].toLowerCase() as 'image' | 'file' | 'book' | 'moment';
   const payload = match[2];
   const caption = (match[3] || '').trim();
 
@@ -104,6 +105,21 @@ function parseMessageContent(rawText: string): {
         url: bookId,
         extra: bookCover,
         caption,
+      },
+      cleanText: caption,
+    };
+  }
+
+  if (type === 'moment') {
+    const [momentId = '', , authorName = 'Moment', cover = '', ...textParts] = payload.split('|');
+    return {
+      attachment: {
+        type: 'moment',
+        label: authorName,
+        url: momentId,
+        extra: cover,
+        caption,
+        momentText: textParts.join('|'),
       },
       cleanText: caption,
     };
@@ -130,6 +146,7 @@ function formatConversationPreview(lastMessage: string): string {
     if (attachment.type === 'image') return cleanText ? `📷 ${cleanText}` : '📷 Photo';
     if (attachment.type === 'file') return cleanText ? `📎 ${cleanText}` : `📎 ${attachment.label}`;
     if (attachment.type === 'book') return `📚 ${attachment.label}`;
+    if (attachment.type === 'moment') return cleanText ? `✨ ${cleanText}` : '✨ Replied to a moment';
   }
   return lastMessage;
 }

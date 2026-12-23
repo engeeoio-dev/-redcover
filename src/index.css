@@ -37,8 +37,7 @@
 @media (prefers-reduced-motion: reduce) {
   .chat-bubble-held { animation: none; }
 }
-.chat-note-float,
-.moment-wave {
+.chat-note-float {
   animation: chat-note-float 3.2s ease-in-out infinite;
   transform-origin: center;
 }
@@ -46,9 +45,46 @@
   0%, 100% { transform: translateY(0) rotate(-1deg); }
   50% { transform: translateY(-5px) rotate(1deg); }
 }
+.moment-wave {
+  animation: moment-wave 2.4s ease-in-out infinite;
+  transform-origin: center;
+  will-change: transform;
+}
+@keyframes moment-wave {
+  0%, 100% { transform: translateY(2px) rotate(-5deg) scale(1); }
+  25% { transform: translateY(-6px) rotate(2deg) scale(1.04); }
+  50% { transform: translateY(-10px) rotate(5deg) scale(1.06); }
+  75% { transform: translateY(-5px) rotate(-2deg) scale(1.03); }
+}
+.moment-popup-enter {
+  animation: moment-popup-in 280ms cubic-bezier(.2,.8,.2,1) both;
+  transform-origin: center;
+}
+@keyframes moment-popup-in {
+  0% { opacity: 0; transform: scale(0.72) translateY(26px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+.moment-zoom-enter {
+  animation: moment-zoom-in 220ms cubic-bezier(.2,.8,.2,1) both;
+  transform-origin: center;
+}
+@keyframes moment-zoom-in {
+  0% { opacity: 0; transform: scale(0.78); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.moment-card {
+  transition: transform 300ms cubic-bezier(.2,.8,.2,1), opacity 260ms ease;
+  will-change: transform;
+}
+.moment-card-dragging {
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .chat-note-float,
-  .moment-wave { animation: none; }
+  .moment-wave,
+  .moment-popup-enter,
+  .moment-zoom-enter { animation: none; }
+  .moment-card { transition: none; }
 }
 
 .chat-message-meta {

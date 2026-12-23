@@ -84,7 +84,7 @@ export const MomentsBar: React.FC<MomentsBarProps> = ({
         <span className="text-[11px] text-[#8E8E98]">Tap to view</span>
       </div>
 
-      <div className="flex items-start gap-3 overflow-x-auto no-scrollbar pb-1">
+      <div className="flex items-start gap-3 overflow-x-auto no-scrollbar pt-3 pb-2 px-1 -mx-1">
         {/* Own moment / Add moment */}
         <button
           type="button"
@@ -94,7 +94,10 @@ export const MomentsBar: React.FC<MomentsBarProps> = ({
           }}
           className="flex w-14 shrink-0 flex-col items-center gap-1 cursor-pointer group"
         >
-          <div className="relative w-12 h-12 rounded-full p-0.5 bg-gradient-to-tr from-[#E43136] to-[#FF8A00] transition-transform group-hover:scale-105">
+          <div
+            className="relative w-12 h-12 rounded-full p-0.5 bg-gradient-to-tr from-[#E43136] to-[#FF8A00] moment-wave transition-transform group-hover:scale-105"
+            style={{ animationDelay: '0s', animationDuration: '2.6s' }}
+          >
             <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-[#121217] p-0.5">
               {myMoment?.photos[0] ? (
                 <img src={myMoment.photos[0]} alt="Your moment" className="w-full h-full rounded-full object-cover" />
@@ -130,9 +133,13 @@ export const MomentsBar: React.FC<MomentsBarProps> = ({
                 className={`relative w-12 h-12 shrink-0 rounded-full p-0.5 transition-transform group-hover:scale-105 ${
                   seen
                     ? 'bg-[#C9C9D2] dark:bg-[#3A3A46]'
-                    : `bg-gradient-to-tr from-[#E43136] to-[#FF8A00] ${hasPhoto ? 'moment-wave' : ''}`
+                    : 'bg-gradient-to-tr from-[#E43136] to-[#FF8A00] moment-wave'
                 }`}
-                style={!seen && hasPhoto ? { animationDelay: `${(index % 5) * 0.25}s` } : undefined}
+                style={
+                  !seen
+                    ? { animationDelay: `${(index % 5) * 0.22}s`, animationDuration: `${2.3 + (index % 3) * 0.25}s` }
+                    : undefined
+                }
               >
                 <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-[#121217] p-0.5">
                   {hasPhoto ? (

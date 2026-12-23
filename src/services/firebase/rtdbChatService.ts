@@ -111,6 +111,8 @@ export async function sendRtdbChatMessage(
   let previewText = cleanText;
   if (options?.bookAttachment) {
     previewText = `📚 ${options.bookAttachment.title || 'Shared a book'}`;
+  } else if (cleanText.startsWith('[attachment:moment:')) {
+    previewText = '✨ Replied to a moment';
   } else if (cleanText.startsWith('[attachment:image:')) {
     previewText = '📷 Sent a photo';
   } else if (cleanText.startsWith('[attachment:file:')) {
