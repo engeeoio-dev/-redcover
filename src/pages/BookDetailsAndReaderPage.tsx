@@ -1555,18 +1555,6 @@ export const ReaderPage: React.FC = () => {
     [book?.availableModes, book?.fileURL, book?.format]
   );
 
-  // Count only after the reader reaches page three.
-  useEffect(() => {
-    const reachedThirdPage = readingMode === 'pdf'
-      ? maxPdfPageReached >= Math.min(3, totalPdfPages) && totalPdfPages > 1
-      : readingMode === 'text' && (prefs.layoutFlow === 'paginated'
-        ? paginatedSectionIdx >= 2
-        : currentParagraphIdx >= BLOCKS_PER_SECTION * 2);
-    if (book && reachedThirdPage) {
-      incrementBookView(book);
-    }
-  }, [book?.id, incrementBookView, readingMode, maxPdfPageReached, totalPdfPages, prefs.layoutFlow, paginatedSectionIdx, currentParagraphIdx]);
-
   // Determine initial mode from query params (`?mode=text|pdf|audio` or legacy `?audio=1`)
   const initialModeParam = searchParams.get('mode') as ReadingMode | null;
   const legacyAudioParam = searchParams.get('audio') === '1';
@@ -1680,6 +1668,20 @@ export const ReaderPage: React.FC = () => {
   const mainReadingScrollRef = useRef<HTMLElement | null>(null);
   const audioUtteranceCacheRef = useRef<Map<string, string>>(new Map());
   const hydratedProgressRef = useRef<boolean>(false);
+  const contentLoadKeyRef = useRef<string>('');
+  const touchSwipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
+
+  // Count only after the reader reaches page three.
+  useEffect(() => {
+    const reachedThirdPage = readingMode === 'pdf'
+      ? maxPdfPageReached >= Math.min(3, totalPdfPages) && totalPdfPages > 1
+      : readingMode === 'text' && (prefs.layoutFlow === 'paginated'
+        ? paginatedSectionIdx >= 2
+        : currentParagraphIdx >= 14);
+    if (book && reachedThirdPage) {
+      incrementBookView(book);
+    }
+  }, [book?.id, incrementBookView, readingMode, maxPdfPageReached, totalPdfPages, prefs.layoutFlow, paginatedSectionIdx, currentParagraphIdx]);
 
   // Keep Screen Awake via WakeLock API when enabled
   useEffect(() => {
@@ -1813,9 +1815,13 @@ export const ReaderPage: React.FC = () => {
   }, [bookId, getBookChapters, existingProgress, localAnnotationsKey, prefs.rememberPosition, searchParams]);
 
   useEffect(() => {
+    if (!bookId) return;
+    const loadKey = `${bookId}:${existingProgress ? 'saved' : 'initial'}`;
+    if (contentLoadKeyRef.current === loadKey) return;
+    contentLoadKeyRef.current = loadKey;
     hydratedProgressRef.current = false;
     loadBookContent();
-  }, [bookId, getBookChapters]);
+  }, [bookId, existingProgress, loadBookContent]);
 
   // Active Reading-Time Tracker (pauses automatically when document is hidden or window blurred)
   useEffect(() => {
@@ -2037,6 +2043,17 @@ export const ReaderPage: React.FC = () => {
     highlightsList.length,
     completedChapters.length,
   ]);
+
+  // Flush latest progress immediately when the tab/app goes to background
+  useEffect(() => {
+    const flushOnHide = () => {
+      if (document.visibilityState === 'hidden' && hydratedProgressRef.current && book) {
+        void persistReaderStateNow();
+      }
+    };
+    document.addEventListener('visibilitychange', flushOnHide);
+    return () => document.removeEventListener('visibilitychange', flushOnHide);
+  }, [persistReaderStateNow, book]);
 
   // Global Reading Analytics across all user readingProgress records
   const readingAnalytics = useMemo(() => {
@@ -2286,6 +2303,86 @@ export const ReaderPage: React.FC = () => {
       completedChapters: nextCompleted,
     });
   };
+
+  // Unified next/previous navigation for swipe gestures and keyboard arrows
+  const goToAdjacentReadingStep = useCallback(
+    (direction: 1 | -1) => {
+      if (readingMode === 'pdf') {
+        setCurrentPdfPage((p) => Math.max(1, Math.min(totalPdfPages, p + direction)));
+        return;
+      }
+      if (readingMode !== 'text') return;
+      if (prefs.layoutFlow === 'paginated' && totalPaginatedSections > 1) {
+        setPaginatedSectionIdx((s) =>
+          Math.max(0, Math.min(totalPaginatedSections - 1, s + direction))
+        );
+        mainReadingScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const target = currentChapterIndex + direction;
+      if (target >= 0 && target < totalChapters) {
+        handleChapterChange(target, 0);
+      }
+    },
+    [
+      readingMode,
+      prefs.layoutFlow,
+      totalPaginatedSections,
+      currentChapterIndex,
+      totalChapters,
+      totalPdfPages,
+      handleChapterChange,
+    ]
+  );
+
+  const handleReaderTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) {
+      touchSwipeRef.current = null;
+      return;
+    }
+    const t = e.touches[0];
+    touchSwipeRef.current = { x: t.clientX, y: t.clientY, t: Date.now() };
+  };
+
+  const handleReaderTouchEnd = (e: React.TouchEvent) => {
+    const start = touchSwipeRef.current;
+    touchSwipeRef.current = null;
+    if (!start || readingMode === 'audio') return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Date.now() - start.t > 700) return;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > 60) return;
+    if (window.getSelection()?.toString().trim()) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('input, textarea, select, button, a, [data-no-swipe="true"]')) return;
+    goToAdjacentReadingStep(dx < 0 ? 1 : -1);
+  };
+
+  // Keyboard page/chapter navigation
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (selectionPopover) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goToAdjacentReadingStep(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goToAdjacentReadingStep(1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [goToAdjacentReadingStep, selectionPopover]);
 
   // Add or Toggle Bookmark for current position (Text Chapter/Paragraph or PDF Page)
   const handleToggleBookmarkCurrentPosition = async () => {
@@ -4626,6 +4723,8 @@ export const ReaderPage: React.FC = () => {
            ================================================================== */
         <main
           ref={mainReadingScrollRef}
+          onTouchStart={handleReaderTouchStart}
+          onTouchEnd={handleReaderTouchEnd}
           onClick={(e) => {
             const targetEl = e.target as HTMLElement;
             const tag = targetEl.tagName;

@@ -170,6 +170,35 @@ const LazyPdfPageCanvas: React.FC<SingleCanvasPageProps> = ({
   );
 };
 
+function describePdfLoadError(err: any): string {
+  const raw = String(err?.message || err || '');
+  const lower = raw.toLowerCase();
+  const name = String(err?.name || '');
+  if (lower.includes('sign in')) return raw;
+  if (name === 'PasswordException' || lower.includes('password')) {
+    return 'This Original Read is password protected and cannot be opened here.';
+  }
+  if (
+    name === 'InvalidPDFException' ||
+    lower.includes('invalid pdf') ||
+    lower.includes('missing pdf') ||
+    lower.includes('corrupt') ||
+    lower.includes('unexpected server response')
+  ) {
+    return 'This Original Read file looks corrupted or incomplete. Try retrying or select the file from your device.';
+  }
+  if (
+    lower.includes('failed to fetch') ||
+    lower.includes('networkerror') ||
+    lower.includes('load failed') ||
+    lower.includes('cors') ||
+    lower.includes('permission')
+  ) {
+    return 'Could not reach the Original Read file (network or access issue). Check your connection and retry.';
+  }
+  return raw || 'Unable to load the Original Read from secure storage.';
+}
+
 export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   bookId,
   bookTitle,
@@ -187,6 +216,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
 }) => {
   const viewportContainerRef = useRef<HTMLDivElement | null>(null);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
 
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [loadingPdf, setLoadingPdf] = useState<boolean>(true);
@@ -336,9 +366,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
         // synthetic pdf-text-edition URL; real PDF failures must be visible.
         setPdfDoc(null);
         setUsingPrintSheetFallback(false);
-        setErrorMessage(
-          err?.message || 'Unable to load the original PDF from secure storage.'
-        );
+        setErrorMessage(describePdfLoadError(err));
       } finally {
         if (!cancelled) {
           setLoadingPdf(false);
@@ -637,6 +665,28 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
       {/* Main Scrollable PDF Viewport */}
       <div
         ref={viewportContainerRef}
+        onTouchStart={(e) => {
+          if (scrollMode !== 'single' || e.touches.length !== 1) {
+            swipeStartRef.current = null;
+            return;
+          }
+          const t = e.touches[0];
+          swipeStartRef.current = { x: t.clientX, y: t.clientY, t: Date.now() };
+        }}
+        onTouchEnd={(e) => {
+          const start = swipeStartRef.current;
+          swipeStartRef.current = null;
+          if (!start || scrollMode !== 'single') return;
+          const t = e.changedTouches[0];
+          if (!t) return;
+          const dx = t.clientX - start.x;
+          const dy = t.clientY - start.y;
+          if (Date.now() - start.t > 700) return;
+          if (Math.abs(dx) < 60 || Math.abs(dy) > 50) return;
+          const target = e.target as HTMLElement;
+          if (target.closest('input, textarea, select, button, a')) return;
+          goToPage(dx < 0 ? currentPage + 1 : currentPage - 1);
+        }}
         onClick={(e) => {
           if ((e.target as HTMLElement).tagName === 'BUTTON' || (e.target as HTMLElement).tagName === 'INPUT') {
             return;
