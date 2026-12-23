@@ -1525,6 +1525,9 @@ const finalProfile: UserProfile = {
         const canonical = canonicalCounts.get(user.uid);
         return canonical ? {
           ...user,
+          // Chat designs belong to the named Redcover database. Legacy
+          // profiles and cached state must never replace its saved value.
+          chatCardStyle: canonical.chatCardStyle,
           followersCount: canonical.followersCount,
           followingCount: canonical.followingCount,
           friendsCount: canonical.friendsCount || 0,
@@ -2586,6 +2589,10 @@ const finalProfile: UserProfile = {
         updatedAt: new Date().toISOString(),
       };
 
+      const previousProfile = currentUser;
+      let previousCache: string | null = null;
+      try { previousCache = localStorage.getItem(`rc_cached_user_${targetUid}`); } catch {}
+
       setCurrentUser(updatedProfile);
       setFirestoreUsers((prev) =>
         prev.some((u) => u.uid === targetUid)
@@ -2597,9 +2604,8 @@ const finalProfile: UserProfile = {
         localStorage.setItem(`rc_cached_user_${targetUid}`, JSON.stringify(updatedProfile));
       } catch {}
 
-      addToast('Profile updated successfully!', 'success');
-
-      // 2. Safe Background Sync with Firestore
+      // 2. Persist the canonical profile before reporting success. A swallowed
+      // permission error here made chat-card designs look saved until refresh.
       if (firebaseUser) {
         try {
           await ensureUserProfile(firebaseUser);
@@ -2619,12 +2625,27 @@ const finalProfile: UserProfile = {
           if (updates.nameColor !== undefined) payload.nameColor = updates.nameColor;
           if (updates.chatCardStyle !== undefined) payload.chatCardStyle = updates.chatCardStyle.slice(0, 6000);
 
-          await updateDoc(doc(db, 'users', firebaseUser.uid), payload).catch(() => {});
-          await setDoc(doc(defaultDb, 'users', firebaseUser.uid), payload, { merge: true }).catch(() => {});
+          await updateDoc(doc(db, 'users', firebaseUser.uid), payload);
+          // Card designs are stored only in the named Redcover database.
+          // Older profile fields can still be mirrored for legacy readers.
+          if (updates.chatCardStyle === undefined) {
+            void setDoc(doc(defaultDb, 'users', firebaseUser.uid), payload, { merge: true }).catch(() => {});
+          }
         } catch (error) {
-          console.warn('Profile firestore background notice:', error);
+          setCurrentUser(previousProfile);
+          setFirestoreUsers((prev) => previousProfile
+            ? prev.map((user) => user.uid === targetUid ? previousProfile : user)
+            : prev.filter((user) => user.uid !== targetUid));
+          try {
+            if (previousCache === null) localStorage.removeItem(`rc_cached_user_${targetUid}`);
+            else localStorage.setItem(`rc_cached_user_${targetUid}`, previousCache);
+          } catch {}
+          const message = error instanceof Error ? error.message : 'Firestore rejected the profile update.';
+          addToast(`Could not save profile: ${message}`, 'error');
+          throw error;
         }
       }
+      addToast('Profile updated successfully!', 'success');
     },
     [firebaseUser, currentUser, ensureUserProfile, addToast]
   );

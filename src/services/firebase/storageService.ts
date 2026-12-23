@@ -995,6 +995,8 @@ export async function uploadFileToRedcoverStorage(
           `users/${uid}/${stamp}_${safeName}`,
           `book_pdfs/${entityId}_${stamp}_${safeName}`,
         ]
+      : folder === 'profile_media'
+      ? [`${folder}/${uid}_${stamp}_${safeName}`]
       : [
           `${folder}/${entityId}_${stamp}_${safeName}`,
           `users/${uid}/${stamp}_${safeName}`,

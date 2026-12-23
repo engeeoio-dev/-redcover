@@ -39,7 +39,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
       const isA = chat.participantA === currentUserId;
       const otherUid = isA ? chat.participantB : chat.participantA;
       const otherUser = userMap.get(otherUid);
-      const otherName = (isA ? chat.participantBName : chat.participantAName) || otherUser?.displayName || 'Reader';
+      const otherName = otherUser?.displayName || (isA ? chat.participantBName : chat.participantAName) || 'Reader';
 
       // Text search
       if (search.trim()) {
@@ -151,8 +151,8 @@ export const ConversationList: React.FC<ConversationListProps> = ({
             const isA = chat.participantA === currentUserId;
             const otherUid = isA ? chat.participantB : chat.participantA;
             const otherUser = userMap.get(otherUid);
-            const otherName = (isA ? chat.participantBName : chat.participantAName) || otherUser?.displayName || 'Reader';
-            const otherAvatar = (isA ? chat.participantAAvatar : chat.participantBAvatar) || otherUser?.photoURL || '';
+            const otherName = otherUser?.displayName || (isA ? chat.participantBName : chat.participantAName) || 'Reader';
+            const otherAvatar = otherUser?.photoURL || (isA ? chat.participantBAvatar : chat.participantAAvatar) || '';
             const unread = isA ? chat.unreadCountA : chat.unreadCountB;
             const isSelected = chat.id === selectedChatId;
 

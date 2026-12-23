@@ -125,16 +125,7 @@ export const ProfilePage: React.FC = () => {
       if (active) setVerifiedConnectionCounts({ uid: targetUid, ...data });
     }).catch((error) => console.warn('Could not refresh public reader connection counts:', error));
     return () => { active = false; };
-  }, [targetUid, currentUser?.uid]);
-
-  useEffect(() => {
-    if (profileUser) setVerifiedConnectionCounts({
-      uid: profileUser.uid,
-      followersCount: profileUser.followersCount || 0,
-      followingCount: profileUser.followingCount || 0,
-      friendsCount: profileUser.friendsCount || 0,
-    });
-  }, [profileUser?.uid, profileUser?.followersCount, profileUser?.followingCount, profileUser?.friendsCount]);
+  }, [targetUid, currentUser?.uid, profileUser?.updatedAt]);
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'books' | 'reviews' | 'activity' | 'about' | 'followers' | 'following' | 'friends'

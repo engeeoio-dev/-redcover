@@ -343,7 +343,7 @@ service cloud.firestore {
         'uid', 'username', 'displayName', 'photoURL', 'coverURL', 'bio',
         'followersCount', 'followingCount', 'friendsCount', 'booksCount', 'streakDays', 'points',
         'membershipPlan', 'isOnline', 'showOnlineStatus', 'publicActivity',
-        'role', 'createdAt', 'updatedAt', 'chatCardStyle'
+        'role', 'createdAt', 'updatedAt', 'chatCardStyle', 'nameColor'
       ])
       && isValidId(data.uid)
       && data.username is string && data.username.size() >= 2 && data.username.size() <= 60
@@ -363,6 +363,7 @@ service cloud.firestore {
       && data.publicActivity is bool
       && data.role is string && data.role in ['user', 'author', 'admin']
       && (!data.keys().hasAny(['chatCardStyle']) || (data.chatCardStyle is string && data.chatCardStyle.size() <= 6000))
+      && (!data.keys().hasAny(['nameColor']) || (data.nameColor is string && data.nameColor.size() <= 32))
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
     }
@@ -961,7 +962,11 @@ service cloud.firestore {
     // 1. Public User Profiles (PII Isolated)
     match /users/{userId} {
       allow get: if isValidId(userId) && (resource == null || existing().role in ['user', 'author', 'admin'] || existing().uid is string || isTokenAdmin());
-      allow list: if resource.data.uid == request.auth.uid || isAdmin();
+      allow list: if isSignedIn() && (
+        resource.data.uid == request.auth.uid ||
+        resource.data.role in ['user', 'author', 'admin'] ||
+        isAdmin()
+      );
       allow create: if isVerified()
         && isValidId(userId)
         && isValidUserProfile(incoming())
@@ -984,16 +989,9 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'username', 'displayName', 'photoURL', 'coverURL', 'bio',
               'isOnline', 'showOnlineStatus', 'publicActivity', 'streakDays',
-              'points', 'booksCount', 'followersCount', 'followingCount',
-              'friendsCount', 'membershipPlan', 'chatCardStyle', 'updatedAt'
+              'points', 'booksCount', 'membershipPlan', 'chatCardStyle',
+              'nameColor', 'updatedAt'
             ])
-          ) ||
-          (
-            incoming().uid == existing().uid
-            && incoming().role == existing().role
-            && incoming().createdAt == existing().createdAt
-            && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt'])
           )
         )
       );
