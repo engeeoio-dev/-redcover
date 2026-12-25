@@ -22,7 +22,7 @@ import { normalizeBookDoc } from '../services/firebase/storageService';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { Book, REDCOVER_CATEGORIES } from '../models/types';
 import { BookCard, EmptyState, UserCard } from '../components/common/UIPrimitives';
-import { collapseGraphicNovelSeries } from '../utils/graphicNovelSeries';
+import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
 type SortOption = 'popular' | 'views' | 'likes' | 'recent' | 'alpha';
 
@@ -201,8 +201,8 @@ const CategoryCarouselSection: React.FC<{
   const [scrollProgress, setScrollProgress] = useState(0);
   const [visibleRatio, setVisibleRatio] = useState(1);
 
-  // Maximum 10 books in each initial category preview
-  const previewBooks = useMemo(() => books.slice(0, 10), [books]);
+  // Maximum 30 books in each initial category preview
+  const previewBooks = useMemo(() => books.slice(0, 30), [books]);
   const totalAvailable = books.length;
 
   const updateScrollButtons = useCallback(() => {
@@ -241,22 +241,20 @@ const CategoryCarouselSection: React.FC<{
   return (
     <section
       aria-label={`${category.name} Books`}
-      className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#E7E7EC] dark:border-[#2C2C35] p-4 sm:p-5 space-y-3.5 transition-all duration-200 hover:border-[#E43136]/25 hover:shadow-[0_10px_30px_-14px_rgba(16,24,40,0.18)]"
+      className="py-3 border-b border-[#F1F1F4] dark:border-[#2C2C35] last:border-b-0 space-y-2"
     >
-      {/* 7. SECTION HEADER */}
-      <div className="flex items-start sm:items-center justify-between gap-3 border-b border-[#F1F1F4] dark:border-[#2C2C35] pb-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 className="font-display text-base sm:text-lg font-bold text-[#202020] dark:text-[#F4F4F6] tracking-tight">
-              {category.name}
-            </h2>
-            <span className="inline-flex items-center rounded-full bg-[#FFF3F4] dark:bg-[#2D1619] px-2 py-0.5 text-[10px] font-semibold text-[#E43136] tabular-nums">
-              {totalAvailable} {totalAvailable === 1 ? 'book' : 'books'}
-            </span>
-          </div>
-          <p className="text-[11px] sm:text-xs text-[#777780] dark:text-[#9E9EA9] mt-0.5 line-clamp-1">
+      {/* 7. COMPACT SECTION HEADER */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="font-display text-sm font-bold text-[#202020] dark:text-[#F4F4F6] tracking-tight shrink-0">
+            {category.name}
+          </h2>
+          <span className="text-[11px] text-[#777780] dark:text-[#9E9EA9] truncate hidden sm:inline">
             {category.description}
-          </p>
+          </span>
+          <span className="inline-flex items-center rounded-full bg-[#FFF3F4] dark:bg-[#2D1619] px-2 py-0.5 text-[10px] font-semibold text-[#E43136] tabular-nums shrink-0">
+            {totalAvailable}
+          </span>
         </div>
 
         {/* Right Controls: View All Link + Desktop Carousel Navigation Arrows */}
@@ -267,31 +265,31 @@ const CategoryCarouselSection: React.FC<{
               e.preventDefault();
               onSelectCategory(category.name);
             }}
-            className="group/all py-1.5 px-3 rounded-full text-[11px] sm:text-xs font-semibold text-[#E43136] bg-[#FFF3F4] dark:bg-[#2D1619] hover:bg-[#E43136] hover:text-white inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+            className="text-[11px] font-semibold text-[#E43136] hover:underline inline-flex items-center gap-0.5 whitespace-nowrap"
           >
-            <span>View All</span>
-            <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/all:translate-x-0.5" />
+            <span>View all</span>
+            <ArrowRight className="w-3 h-3" />
           </Link>
 
           {previewBooks.length > 0 && (
-            <div className="hidden sm:flex items-center gap-1.5">
+            <div className="hidden sm:flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => handleScrollBy('left')}
                 disabled={!canScrollLeft}
                 aria-label={`Scroll ${category.name} left`}
-                className="w-7 h-7 rounded-full border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+                className="w-6 h-6 rounded-full border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer text-xs"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => handleScrollBy('right')}
                 disabled={!canScrollRight}
                 aria-label={`Scroll ${category.name} right`}
-                className="w-7 h-7 rounded-full border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+                className="w-6 h-6 rounded-full border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer text-xs"
               >
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
@@ -447,6 +445,190 @@ const CategoryCarouselSection: React.FC<{
   );
 };
 
+const GraphicNovelSeriesCarouselSection: React.FC<{
+  books: Book[];
+}> = ({ books }) => {
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
+
+  const seriesGroups = useMemo(() => {
+    const pub = books.filter((b) => b.status === 'published' && b.contentType === 'graphic_novel');
+    const map = new Map<string, Book[]>();
+    for (const b of pub) {
+      const key = getGraphicNovelSeriesKey(b);
+      const list = map.get(key) || [];
+      list.push(b);
+      map.set(key, list);
+    }
+    return Array.from(map.values()).map((parts) => {
+      const sorted = [...parts].sort((a, b) => (a.episodeNumber || 0) - (b.episodeNumber || 0));
+      const rep = sorted[0];
+      const poster = sorted.find((p) => p.seriesCoverURL)?.seriesCoverURL || rep.seriesCoverURL || rep.coverURL;
+      return {
+        seriesId: getGraphicNovelSeriesKey(rep),
+        seriesTitle: rep.seriesTitle?.trim() || rep.title,
+        authorName: rep.authorName,
+        authorId: rep.authorId,
+        poster,
+        parts: sorted,
+      };
+    });
+  }, [books]);
+
+  const updateScrollButtons = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const { scrollLeft, scrollWidth, clientWidth } = el;
+    setCanScrollLeft(scrollLeft > 8);
+    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 8);
+  }, []);
+
+  useEffect(() => {
+    updateScrollButtons();
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.addEventListener('scroll', updateScrollButtons, { passive: true });
+    window.addEventListener('resize', updateScrollButtons);
+    return () => {
+      el.removeEventListener('scroll', updateScrollButtons);
+      window.removeEventListener('resize', updateScrollButtons);
+    };
+  }, [updateScrollButtons, seriesGroups.length]);
+
+  const handleScrollBy = (direction: 'left' | 'right') => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const scrollAmount = Math.max(280, Math.floor(el.clientWidth * 0.78));
+    el.scrollBy({
+      left: direction === 'left' ? -scrollAmount : scrollAmount,
+      behavior: 'smooth',
+    });
+  };
+
+  if (seriesGroups.length === 0) return null;
+
+  return (
+    <section
+      aria-label="Graphic Novels & Comics"
+      className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#E7E7EC] dark:border-[#2C2C35] p-4 sm:p-5 space-y-3.5 transition-all duration-200 hover:border-[#E43136]/25 hover:shadow-[0_10px_30px_-14px_rgba(16,24,40,0.18)]"
+    >
+      <div className="flex items-center justify-between border-b border-[#F1F1F4] dark:border-[#2C2C35] pb-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h2 className="font-display text-base sm:text-lg font-bold text-[#202020] dark:text-[#F4F4F6] tracking-tight">
+              Graphic Novels & Comics
+            </h2>
+            <span className="inline-flex items-center rounded-full bg-[#FFF3F4] dark:bg-[#2D1619] px-2 py-0.5 text-[10px] font-semibold text-[#E43136] tabular-nums">
+              {seriesGroups.length} series
+            </span>
+          </div>
+          <p className="text-[11px] sm:text-xs text-[#777780] dark:text-[#9E9EA9] mt-0.5">
+            Immersive illustrated series with episode parts.
+          </p>
+        </div>
+
+        {seriesGroups.length > 0 && (
+          <div className="hidden sm:flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleScrollBy('left')}
+              disabled={!canScrollLeft}
+              aria-label="Scroll left"
+              className="w-7 h-7 rounded-full border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleScrollBy('right')}
+              disabled={!canScrollRight}
+              aria-label="Scroll right"
+              className="w-7 h-7 rounded-full border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="relative group/carousel">
+        {canScrollLeft && (
+          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-white to-transparent dark:from-[#16161A]" />
+        )}
+        {canScrollRight && (
+          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-white to-transparent dark:from-[#16161A]" />
+        )}
+
+        <div
+          ref={scrollContainerRef}
+          className="flex items-stretch gap-3 sm:gap-4 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory py-1"
+        >
+          {seriesGroups.map((series) => (
+            <div
+              key={series.seriesId}
+              className="explore-card-in w-[200px] sm:w-[220px] shrink-0 snap-start bg-[#FAFAFB] dark:bg-[#111116] rounded-xl border border-[#E8E8ED] dark:border-[#2C2C35] p-2.5 flex flex-col justify-between group/card shadow-sm hover:border-[#E43136]/40 transition-all"
+            >
+              <div>
+                <Link
+                  to={`/graphic-novel-series/${series.parts[0].id}`}
+                  className="block relative aspect-[3/4] rounded-lg overflow-hidden border border-black/10 dark:border-white/10 bg-black/5 mb-2 group-hover/card:-translate-y-1 transition-transform"
+                >
+                  <BookCover
+                    book={{ ...series.parts[0], title: series.seriesTitle, coverURL: series.poster }}
+                    size="md"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/60 backdrop-blur-sm text-white text-[9px] font-bold tabular-nums">
+                    {series.parts.length} {series.parts.length === 1 ? 'part' : 'parts'}
+                  </div>
+                </Link>
+
+                <Link
+                  to={`/graphic-novel-series/${series.parts[0].id}`}
+                  className="block font-display text-xs font-bold text-[#202020] dark:text-white hover:text-[#E43136] truncate leading-tight"
+                >
+                  {series.seriesTitle}
+                </Link>
+                <p className="text-[10px] text-[#777780] dark:text-[#9E9EA9] truncate mt-0.5">
+                  by {series.authorName}
+                </p>
+
+                <div className="mt-2 pt-2 border-t border-[#EAEAEF] dark:border-[#282832]">
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#777780] dark:text-[#9E9EA9] mb-1">
+                    Episodes ({series.parts.length})
+                  </p>
+                  <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto no-scrollbar">
+                    {series.parts.map((part, pIdx) => (
+                      <Link
+                        key={part.id}
+                        to={`/graphic-novel/${part.id}`}
+                        title={part.title}
+                        className="px-2 py-0.5 rounded border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#16161A] text-[10px] font-semibold text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] hover:text-[#E43136] transition-colors truncate max-w-[85px]"
+                      >
+                        P{part.episodeNumber || pIdx + 1}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 mt-2 border-t border-[#EAEAEF] dark:border-[#282832] flex items-center justify-between">
+                <Link
+                  to={`/graphic-novel/${series.parts[0].id}`}
+                  className="w-full py-1.5 rounded-lg bg-[#E43136] hover:bg-[#B9272D] text-white text-[11px] font-semibold text-center transition-colors"
+                >
+                  Read Series
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
 export const ExplorePage: React.FC = () => {
   const { books, booksLoading, savedBooks, likedBooks, toggleSaveBook, toggleLikeBook } =
     useRedcover();
@@ -502,7 +684,7 @@ export const ExplorePage: React.FC = () => {
               collection(db, 'books'),
               where('status', '==', 'published'),
               where('category', '==', cat.name),
-              limit(10)
+              limit(30)
             );
             const snap = await getDocs(qApplet);
             snap.docs.forEach((d) => {
@@ -516,7 +698,7 @@ export const ExplorePage: React.FC = () => {
             const qDefault = query(
               collection(defaultDb, 'books'),
               where('category', '==', cat.name),
-              limit(10)
+              limit(30)
             );
             const snapDef = await getDocs(qDefault);
             snapDef.docs.forEach((d) => {
@@ -903,16 +1085,16 @@ export const ExplorePage: React.FC = () => {
         </div>
       ) : (
         /* ================================================================= */
-        /* 4. HORIZONTAL CATEGORY BOOK CAROUSELS (DEFAULT EXPLORE VIEW)      */
+        /* 4. SINGLE BACKGROUND CONTAINER WITH COMPACT CATEGORY SECTIONS     */
         /* ================================================================= */
-        <div className="space-y-6 sm:space-y-8">
+        <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#E7E7EC] dark:border-[#2C2C35] p-4 sm:p-5 space-y-4 shadow-[0_1px_3px_rgba(16,24,40,0.05)]">
           {orderedCategorySections.map((categorySection, sectionIdx) => {
             const sectionBooks = categoryBuckets.get(categorySection.name) || [];
             return (
               <div
                 key={categorySection.name}
                 className="explore-rise"
-                style={{ animationDelay: `${Math.min(sectionIdx, 8) * 45}ms` }}
+                style={{ animationDelay: `${Math.min(sectionIdx, 8) * 35}ms` }}
               >
                 <CategoryCarouselSection
                   category={categorySection}

@@ -1590,10 +1590,10 @@ const AuthenticatedHubPage: React.FC<{
         )}
       </section>}
       {activeHubSection === 'chats' && chatActivityMode === 'direct' && (
-        <div className="flex-1 min-h-0 flex overflow-hidden">
-          {/* LEFT PANEL: Responsive conversation list (Compact tablet, full-screen mobile, fixed desktop) */}
+        <div className="flex-1 min-h-0 flex overflow-hidden relative">
+          {/* LEFT PANEL: Expanded to full width on desktop, list view on mobile */}
           <div
-            className={`w-full md:w-[62%] md:max-w-[960px] border-r border-[#DDDDE3] dark:border-[#2C2C35] flex-col min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
+            className={`w-full border-r border-[#DDDDE3] dark:border-[#2C2C35] flex-col min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
               mobileChatView === 'chat' ? 'hidden md:flex' : 'flex'
             }`}
           >
@@ -1821,20 +1821,22 @@ const AuthenticatedHubPage: React.FC<{
             </div>
           </div>
 
-          {/* RIGHT PANEL: Dedicated full-screen chat on mobile (fixed inset-0 like WhatsApp/Instagram), fluid compact right column on tablet & desktop */}
+          {/* RIGHT PANEL: Overlay/Modal-style chat on desktop, full-screen on mobile */}
           <div
             ref={chatPanelRef}
-            className={`min-h-0 bg-white dark:bg-[#16161A] md:static md:inset-auto md:z-auto md:flex md:flex-1 md:items-center md:justify-center md:bg-[#F4F4F6] md:p-3 md:dark:bg-[#0F0F12] ${
+            className={`min-h-0 bg-white dark:bg-[#16161A] md:fixed md:inset-0 md:z-[100] md:flex md:items-center md:justify-center md:bg-black/40 md:backdrop-blur-sm ${
               mobileChatView === 'list'
                 ? 'hidden'
                 : 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]'
             }`}
+            onClick={(e) => {
+              if (e.target === chatPanelRef.current) handleCloseConversation();
+            }}
           >
             {activeChat && activePartner ? (
-              <div className="desktop-chat-square-container">
-                <div className="desktop-chat-square-frame md:rounded-3xl md:border md:border-[#E4E4EC] md:shadow-xl md:dark:border-[#2E2E39]">
-              <ChatView
-                key={activeChat.id}
+              <div className="flex h-full w-full flex-col md:h-[85vh] md:max-h-[800px] md:w-[90vw] md:max-w-[1000px] md:rounded-3xl md:bg-white md:shadow-2xl md:dark:bg-[#16161A] overflow-hidden">
+                <ChatView
+                  key={activeChat.id}
                 chat={activeChat}
                 messages={messages}
                 currentUserId={currentUser.uid}
@@ -1987,8 +1989,7 @@ const AuthenticatedHubPage: React.FC<{
                     addToast(err?.message || 'Could not send reading invitation.', 'error');
                   }
                 }}
-              />
-                </div>
+                />
               </div>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
@@ -2276,10 +2277,10 @@ const AuthenticatedHubPage: React.FC<{
           4. GROUPS (Two-panel layout: Groups List + GroupChatView)
       ===================================================================== */}
       {activeHubSection === 'chats' && chatActivityMode === 'groups' && (
-        <div className="flex-1 min-h-0 flex overflow-hidden">
-          {/* LEFT PANEL: Group list + Invitations */}
+        <div className="flex-1 min-h-0 flex overflow-hidden relative">
+          {/* LEFT PANEL: Expanded to full width on desktop */}
           <div
-            className={`w-full lg:w-[31%] lg:min-w-[290px] lg:max-w-[380px] border-r border-[#DDDDE3] dark:border-[#2C2C35] flex flex-col min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
+            className={`w-full border-r border-[#DDDDE3] dark:border-[#2C2C35] flex flex-col min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
               selectedGroupId ? 'hidden lg:flex' : 'flex'
             }`}
           >
@@ -2435,14 +2436,17 @@ const AuthenticatedHubPage: React.FC<{
             </div>
           </div>
 
-          {/* RIGHT PANEL: Active Group Chat or Empty State */}
+          {/* RIGHT PANEL: Overlay/Modal-style group chat on desktop, full-screen on mobile */}
           <div
-            className={`flex-1 flex flex-col min-h-0 overflow-hidden bg-white dark:bg-[#16161A] ${
-              !selectedGroupId && myGroups.length > 0 ? 'hidden lg:flex' : 'flex'
+            className={`min-h-0 bg-white dark:bg-[#16161A] md:fixed md:inset-0 md:z-[100] md:flex md:items-center md:justify-center md:bg-black/40 md:backdrop-blur-sm ${
+              selectedGroupId
+                ? 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full'
+                : 'hidden'
             }`}
           >
             {activeGroup ? (
-              <GroupChatView
+              <div className="flex h-full w-full flex-col md:h-[85vh] md:max-h-[800px] md:w-[90vw] md:max-w-[1000px] md:rounded-3xl md:bg-white md:shadow-2xl md:dark:bg-[#16161A] overflow-hidden">
+                <GroupChatView
                 group={activeGroup}
                 messages={groupMessages}
                 currentUserId={currentUser.uid}
@@ -2482,27 +2486,9 @@ const AuthenticatedHubPage: React.FC<{
                   await submitReport('user', targetId, 'Group Message', `${reason}: ${details}`);
                   addToast('Report submitted for review', 'info');
                 }}
-              />
-            ) : (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
-                <div className="w-14 h-14 rounded-full bg-[#FFF3F4] dark:bg-[#E43136]/15 flex items-center justify-center text-[#E43136]">
-                  <Users className="w-7 h-7" />
-                </div>
-                <h3 className="text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">
-                  Select a Group
-                </h3>
-                <p className="text-xs text-[#6E6E77] max-w-sm">
-                  Choose a reading group from the list or create a new group to read together and discuss books.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateGroupModal(true)}
-                  className="px-4 py-2 rounded-xl bg-[#E43136] text-white text-xs font-semibold cursor-pointer shadow-sm hover:bg-[#C8282D]"
-                >
-                  Create New Group
-                </button>
+                />
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       )}
