@@ -1100,6 +1100,12 @@ const AuthenticatedHubPage: React.FC<{
     void animation.finished.then(() => { panel.style.transformOrigin = ''; }).catch(() => { panel.style.transformOrigin = ''; });
   }, [mobileChatView, selectedChatId]);
 
+  // Prevent auto-opening chat
+  useEffect(() => {
+    setMobileChatView('list');
+    setSelectedChatId(null);
+  }, [activeHubSection]);
+
   const handleCloseConversation = async () => {
     if (chatClosingRef.current) return;
     chatClosingRef.current = true;
@@ -1125,10 +1131,12 @@ const AuthenticatedHubPage: React.FC<{
       panel.style.transformOrigin = '';
     }
     setMobileChatView('list');
+    setSelectedChatId(null);
     setSearchParams({}, { replace: true });
     chatOpenOriginRef.current = null;
     chatClosingRef.current = false;
   };
+
 
   const handleStartConversationWithUser = async (targetUser: UserProfile) => {
     const rel = getUserRelationship(targetUser.uid);
