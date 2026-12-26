@@ -2071,75 +2071,32 @@ service cloud.firestore {
           existing().authorId == request.auth.uid
           || existing().audienceUids.hasAny([request.auth.uid])
           || existing().savedBy.hasAny([request.auth.uid])
-          || get(existing(), 'highlightedBy', []).size() > 0
+          || existing().highlightedBy.size() > 0
         );
       allow list: if isSignedIn()
         && (
           existing().audienceUids.hasAny([request.auth.uid])
           || existing().savedBy.hasAny([request.auth.uid])
-          || get(existing(), 'highlightedBy', []).size() > 0
+          || existing().highlightedBy.size() > 0
         );
       allow create: if isSignedIn()
         && isValidMoment(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().savedBy.size() == 0
-        && get(incoming(), 'savedAt', {}).size() == 0
-        && get(incoming(), 'highlightedBy', []).size() == 0
+        && incoming().savedAt.size() == 0
+        && incoming().highlightedBy.size() == 0
         && incoming().createdAt == request.time;
       allow update: if isSignedIn()
         && isValidId(momentId)
         && isValidMoment(incoming())
-        && incoming().diff(existing()).affectedKeys().hasOnly(['savedBy', 'savedAt', 'highlightedBy'])
-        && (
-          // Save for yourself (adds savedBy entry and sets your savedAt timestamp)
-          (
-            incoming().diff(existing()).affectedKeys().hasAny(['savedBy'])
-            && incoming().savedBy.hasAll(existing().savedBy)
-            && incoming().savedBy.hasAny([request.auth.uid])
-            && !existing().savedBy.hasAny([request.auth.uid])
-            && incoming().savedBy.size() == existing().savedBy.size() + 1
-            && get(get(incoming(), 'savedAt', {}), request.auth.uid, null) == request.time
-            && get(incoming(), 'highlightedBy', []) == get(existing(), 'highlightedBy', [])
-          )
-          // Remove yourself from savedBy (optional highlight removal)
-          || (
-            incoming().diff(existing()).affectedKeys().hasAny(['savedBy'])
-            && existing().savedBy.hasAny([request.auth.uid])
-            && !incoming().savedBy.hasAny([request.auth.uid])
-            && existing().savedBy.hasAll(incoming().savedBy)
-            && existing().savedBy.size() == incoming().savedBy.size() + 1
-            && get(incoming(), 'savedAt', {}) == get(existing(), 'savedAt', {})
-            && (
-              get(incoming(), 'highlightedBy', []) == get(existing(), 'highlightedBy', [])
-              || (
-                get(existing(), 'highlightedBy', []).hasAny([request.auth.uid])
-                && !get(incoming(), 'highlightedBy', []).hasAny([request.auth.uid])
-                && get(existing(), 'highlightedBy', []).hasAll(get(incoming(), 'highlightedBy', []))
-                && get(existing(), 'highlightedBy', []).size() == get(incoming(), 'highlightedBy', []).size() + 1
-              )
-            )
-          )
-          // Toggle your own highlight (make saved moment public/private)
-          || (
-            incoming().savedBy == existing().savedBy
-            && incoming().diff(existing()).affectedKeys().hasOnly(['highlightedBy'])
-            && existing().savedBy.hasAny([request.auth.uid])
-            && (
-              (
-                !get(existing(), 'highlightedBy', []).hasAny([request.auth.uid])
-                && get(incoming(), 'highlightedBy', []).hasAll(get(existing(), 'highlightedBy', []))
-                && get(incoming(), 'highlightedBy', []).hasAny([request.auth.uid])
-                && get(incoming(), 'highlightedBy', []).size() == get(existing(), 'highlightedBy', []).size() + 1
-              )
-              || (
-                get(existing(), 'highlightedBy', []).hasAny([request.auth.uid])
-                && !get(incoming(), 'highlightedBy', []).hasAny([request.auth.uid])
-                && get(existing(), 'highlightedBy', []).hasAll(get(incoming(), 'highlightedBy', []))
-                && get(existing(), 'highlightedBy', []).size() == get(incoming(), 'highlightedBy', []).size() + 1
-              )
-            )
-          )
-        );
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().expiresAt == existing().expiresAt
+        && incoming().photos == existing().photos
+        && incoming().text == existing().text
+        && incoming().authorName == existing().authorName
+        && incoming().authorAvatar == existing().authorAvatar
+        && incoming().audienceUids == existing().audienceUids;
       allow delete: if isSignedIn()
         && isValidId(momentId)
         && (
