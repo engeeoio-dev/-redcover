@@ -62,8 +62,9 @@ export const CreateMomentModal: React.FC<CreateMomentModalProps> = ({
     try {
       await createMoment(friendUids, text.trim(), photoFiles);
       onClose();
-    } catch (err) {
-      // Handled by context toast
+    } catch (err: any) {
+      console.error("Create Moment Error:", err);
+      alert("MOMENT ERROR: " + (err?.message || JSON.stringify(err)));
     } finally {
       setSubmitting(false);
     }
