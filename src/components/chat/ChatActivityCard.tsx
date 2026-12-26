@@ -40,11 +40,26 @@ const CardIdentityText: React.FC<{ name: string; username: string }> = ({ name, 
         const animate = (element: HTMLSpanElement, pixels: number, start: number) => {
           if (!pixels) return;
           const move = travel(pixels);
-          const points = [
-            [0, 0], [start + 2000, 0], [start + 2000 + move, -pixels],
-            [start + 3200 + move, -pixels], [start + 3200 + move * 2, 0], [duration, 0],
+          const rawPoints = [
+            0,
+            start + 2000,
+            start + 2000 + move,
+            start + 3200 + move,
+            start + 3200 + move * 2,
+            duration,
           ];
-          animations.push(element.animate(points.map(([time, x]) => ({ offset: time / duration, transform: `translateX(${x}px)` })), { duration, iterations: Infinity, easing: 'linear' }));
+          const points: [number, number][] = [
+            [rawPoints[0], 0],
+            [rawPoints[1], 0],
+            [rawPoints[2], -pixels],
+            [rawPoints[3], -pixels],
+            [rawPoints[4], 0],
+            [rawPoints[5], 0],
+          ].map(([t, x]) => [Math.min(duration, Math.max(0, t)), x]);
+
+          points.sort((a, b) => a[0] - b[0]);
+
+          animations.push(element.animate(points.map(([t, x]) => ({ offset: duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0, transform: `translateX(${x}px)` })), { duration: Math.max(1000, duration), iterations: Infinity, easing: 'linear' }));
         };
         animate(nameText.current, nameDistance, 0);
         animate(userText.current, userDistance, nameSlot);
@@ -137,7 +152,7 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
           <CardIdentityText name={name} username={username} />
         </div>
       </div>
-      {muted && <BellOff aria-label="Muted" title="Muted" className="absolute bottom-2 left-2 z-10 h-3.5 w-3.5 text-[#777782] dark:text-[#B8B8C2]" />}
+      {muted && <span title="Muted" aria-label="Muted" className="absolute bottom-2 left-2 z-10 inline-flex"><BellOff className="h-3.5 w-3.5 text-[#777782] dark:text-[#B8B8C2]" /></span>}
       <div className={`chat-activity-card-bottom flex min-h-0 flex-1 flex-col justify-center border-t border-black/5 px-2 py-1.5 dark:border-white/10 sm:px-3 ${muted ? 'pl-7' : ''}`}>
         <div className="flex min-w-0 items-center gap-1.5">
           <p className={`min-w-0 flex-1 truncate text-[11px] ${unread ? 'font-bold text-amber-500 dark:text-yellow-400' : 'text-[#555560] dark:text-[#C1C1CA]'}`}>{preview || 'No messages yet'}</p>

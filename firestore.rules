@@ -2065,7 +2065,7 @@ service cloud.firestore {
           && data.expiresAt <= data.createdAt + duration.value(25, 'h');
       }
 
-      allow get: if isVerified()
+      allow get: if isSignedIn()
         && isValidId(momentId)
         && (
           existing().authorId == request.auth.uid
@@ -2073,7 +2073,7 @@ service cloud.firestore {
           || existing().savedBy.hasAny([request.auth.uid])
           || get(existing(), 'highlightedBy', []).size() > 0
         );
-      allow list: if isVerified()
+      allow list: if isSignedIn()
         && (
           existing().audienceUids.hasAny([request.auth.uid])
           || existing().savedBy.hasAny([request.auth.uid])
@@ -2085,9 +2085,8 @@ service cloud.firestore {
         && incoming().savedBy.size() == 0
         && get(incoming(), 'savedAt', {}).size() == 0
         && get(incoming(), 'highlightedBy', []).size() == 0
-        && incoming().createdAt == request.time
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
-      allow update: if isVerified()
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
         && isValidId(momentId)
         && isValidMoment(incoming())
         && incoming().diff(existing()).affectedKeys().hasOnly(['savedBy', 'savedAt', 'highlightedBy'])
@@ -2141,7 +2140,7 @@ service cloud.firestore {
             )
           )
         );
-      allow delete: if isVerified()
+      allow delete: if isSignedIn()
         && isValidId(momentId)
         && (
           existing().authorId == request.auth.uid
