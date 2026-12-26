@@ -2057,7 +2057,7 @@ service cloud.firestore {
           && data.audienceUids is list && data.audienceUids.size() <= 1000
           && data.audienceUids.hasAny([data.authorId])
           && data.savedBy is list && data.savedBy.size() <= 1000
-          && (!data.keys().hasAny(['savedAt']) || (data.savedAt is map && data.savedAt.size() <= 1000))
+          && (!data.keys().hasAny(['savedAt']) || data.savedAt is map)
           && (!data.keys().hasAny(['highlightedBy']) || (data.highlightedBy is list && data.highlightedBy.size() <= 1000))
           && data.createdAt is timestamp
           && data.expiresAt is timestamp
@@ -2082,9 +2082,9 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && isValidMoment(incoming())
         && incoming().authorId == request.auth.uid
-        && incoming().savedBy.size() == 0
-        && incoming().savedAt.size() == 0
-        && incoming().highlightedBy.size() == 0
+        && incoming().savedBy is list && incoming().savedBy.size() == 0
+        && incoming().savedAt is map
+        && incoming().highlightedBy is list && incoming().highlightedBy.size() == 0
         && incoming().createdAt == request.time;
       allow update: if isSignedIn()
         && isValidId(momentId)
