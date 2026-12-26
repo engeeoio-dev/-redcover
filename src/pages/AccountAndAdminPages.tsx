@@ -1394,7 +1394,8 @@ export const AdminPage: React.FC = () => {
 };
 
 export const AuthPage: React.FC = () => {
-  const { firebaseUser, authInitialized, loginWithGoogle } = useRedcover();
+  const { firebaseUser, authInitialized, loginWithGoogle, theme } = useRedcover();
+  const isLight = theme === 'light' || theme === 'aurora-light';
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -1425,31 +1426,31 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="relative -mx-3 -my-4 flex min-h-[calc(100dvh-3.5rem)] items-start justify-center overflow-hidden bg-[#07070B] text-white sm:-mx-6 sm:-my-6 sm:items-center lg:-mx-8">
+    <div className={`relative -mx-3 -my-4 flex min-h-[calc(100dvh-3.5rem)] items-start justify-center overflow-hidden ${isLight ? 'bg-white text-[#1A1A1F]' : 'bg-[#07070B] text-white'} sm:-mx-6 sm:-my-6 sm:items-center lg:-mx-8`}>
       {/* Immersive background artwork & glowing ambient gradients */}
       <img src="/assets/redcover-signin-worlds.png" alt="Readers exploring stories and sharing books on Redcover" className="absolute inset-0 h-full w-full object-cover object-center opacity-40 scale-105 transition-transform duration-1000" fetchPriority="high" />
-      <div className="absolute inset-0 bg-gradient-to-tr from-[#07070B] via-[#07070B]/80 to-transparent" />
-      <div className="absolute -top-32 -left-32 h-72 w-72 sm:h-96 sm:w-96 rounded-full bg-rose-600/20 blur-[120px] pointer-events-none" />
-      <div className="absolute -bottom-32 -right-32 h-72 w-72 sm:h-96 sm:w-96 rounded-full bg-amber-500/15 blur-[120px] pointer-events-none" />
+      <div className={`absolute inset-0 bg-gradient-to-tr ${isLight ? 'from-white via-white/70 to-transparent' : 'from-[#07070B] via-[#07070B]/80 to-transparent'}`} />
+      <div className={`absolute -top-32 -left-32 h-72 w-72 sm:h-96 sm:w-96 rounded-full ${isLight ? 'bg-rose-600/10' : 'bg-rose-600/20'} blur-[120px] pointer-events-none`} />
+      <div className={`absolute -bottom-32 -right-32 h-72 w-72 sm:h-96 sm:w-96 rounded-full ${isLight ? 'bg-amber-500/10' : 'bg-amber-500/15'} blur-[120px] pointer-events-none`} />
 
       <main className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-8 px-4 py-6 sm:gap-10 sm:px-8 sm:py-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:px-14 lg:py-12">
         {/* Left Feature Showcase (moves below the auth card on mobile) */}
         <section className="order-2 max-w-2xl space-y-5 sm:space-y-8 lg:order-1">
-          <div className="inline-flex items-center gap-2.5 sm:gap-3 rounded-full border border-white/20 bg-white/10 px-3 sm:px-4 py-1.5 sm:py-2 backdrop-blur-2xl shadow-lg">
+          <div className={`inline-flex items-center gap-2.5 sm:gap-3 rounded-full ${isLight ? 'border-[#DDDDE3] bg-[#F1F1F4]' : 'border-white/20 bg-white/10'} px-3 sm:px-4 py-1.5 sm:py-2 backdrop-blur-2xl shadow-lg`}>
             <img src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg" alt="" className="h-7 w-7 sm:h-8 sm:w-8 rounded-xl object-cover shadow-inner" />
-            <span className="font-display text-base sm:text-lg font-bold tracking-wide text-white">Redcover</span>
-            <span className="rounded-full bg-[#E43136]/30 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-rose-300 uppercase">Beta</span>
+            <span className={`font-display text-base sm:text-lg font-bold tracking-wide ${isLight ? 'text-[#1A1A1F]' : 'text-white'}`}>Redcover</span>
+            <span className={`rounded-full bg-[#E43136]/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wider ${isLight ? 'text-[#E43136]' : 'text-rose-300'} uppercase`}>Beta</span>
           </div>
 
           <div className="space-y-3 sm:space-y-5">
-            <div className="inline-flex items-center gap-2 text-[10px] sm:text-xs font-bold tracking-[0.25em] sm:tracking-[0.3em] text-[#FF777B] uppercase">
+            <div className={`inline-flex items-center gap-2 text-[10px] sm:text-xs font-bold tracking-[0.25em] sm:tracking-[0.3em] ${isLight ? 'text-[#E43136]' : 'text-[#FF777B]'} uppercase`}>
               <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               <span>Read · Write · Connect · Chats</span>
             </div>
-            <h1 className="font-display text-3xl sm:text-5xl lg:text-7xl font-extrabold tracking-tight leading-[1.08] text-white">
+            <h1 className={`font-display text-3xl sm:text-5xl lg:text-7xl font-extrabold tracking-tight leading-[1.08] ${isLight ? 'text-[#1A1A1F]' : 'text-white'}`}>
               Where stories come alive.
             </h1>
-            <p className="max-w-xl text-sm sm:text-lg text-white/70 leading-relaxed font-normal">
+            <p className={`max-w-xl text-sm sm:text-lg ${isLight ? 'text-[#6E6E77]' : 'text-white/70'} leading-relaxed font-normal`}>
               Immerse yourself in book discovery, independent publishing, direct reader chats, and vibrant reader communities.
             </p>
           </div>
@@ -1462,29 +1463,29 @@ export const AuthPage: React.FC = () => {
               { title: 'Indie Publishing', desc: 'Publish original books effortlessly' },
               { title: 'Reader Groups', desc: 'Join communities & discussions' },
             ].map((feature, i) => (
-              <div key={i} className="rounded-xl sm:rounded-2xl border border-white/10 bg-white/[0.04] p-3 sm:p-4 backdrop-blur-xl transition hover:border-white/25 hover:bg-white/[0.08]">
-                <h3 className="font-display text-xs sm:text-sm font-bold text-white mb-1">{feature.title}</h3>
-                <p className="text-[11px] sm:text-xs text-white/60 leading-snug">{feature.desc}</p>
+              <div key={i} className={`rounded-xl sm:rounded-2xl ${isLight ? 'border-[#DDDDE3] bg-[#F8FAFC]' : 'border-white/10 bg-white/[0.04]'} p-3 sm:p-4 backdrop-blur-xl transition ${isLight ? 'hover:border-[#E43136]/40 hover:bg-[#F1F1F4]' : 'hover:border-white/25 hover:bg-white/[0.08]'}`}>
+                <h3 className={`font-display text-xs sm:text-sm font-bold mb-1 ${isLight ? 'text-[#1A1A1F]' : 'text-white'}`}>{feature.title}</h3>
+                <p className={`text-[11px] sm:text-xs leading-snug ${isLight ? 'text-[#6E6E77]' : 'text-white/60'}`}>{feature.desc}</p>
               </div>
             ))}
           </div>
         </section>
 
         {/* Right Authentication Card (shown first on mobile) */}
-        <section className="order-1 mx-auto w-full max-w-md rounded-3xl sm:rounded-[2.5rem] border border-white/20 bg-[#121217]/85 p-5 sm:p-8 lg:order-2 lg:p-9 shadow-[0_30px_120px_rgba(0,0,0,0.7)] backdrop-blur-3xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 h-24 w-24 sm:h-32 sm:w-32 bg-gradient-to-bl from-rose-500/20 to-transparent rounded-bl-full pointer-events-none" />
+        <section className={`order-1 mx-auto w-full max-w-md rounded-3xl sm:rounded-[2.5rem] ${isLight ? 'border-[#DDDDE3] bg-white shadow-[0_20px_60px_rgba(0,0,0,0.08)]' : 'border-white/20 bg-[#121217]/85 shadow-[0_30px_120px_rgba(0,0,0,0.7)] backdrop-blur-3xl'} p-5 sm:p-8 lg:order-2 lg:p-9 relative overflow-hidden`}>
+          <div className={`absolute top-0 right-0 h-24 w-24 sm:h-32 sm:w-32 ${isLight ? 'bg-gradient-to-bl from-rose-500/10 to-transparent' : 'bg-gradient-to-bl from-rose-500/20 to-transparent'} rounded-bl-full pointer-events-none`} />
 
-          <div className="mb-4 sm:mb-6 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500/20 to-amber-500/20 border border-white/15 text-[#FF5B60] shadow-inner">
+          <div className="mb-4 sm:mb-6 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500/15 to-amber-500/15 border border-[#DDDDE3]/40 text-[#E43136] shadow-inner">
             <User className="h-6 w-6 sm:h-7 sm:w-7" />
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-[#FF777B]">Welcome back</p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">Sign in to Redcover</h2>
-            <p className="text-xs sm:text-sm leading-relaxed text-white/65 pt-1">Open your personal library, explore books, and chat with friends instantly.</p>
+            <p className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] ${isLight ? 'text-[#E43136]' : 'text-[#FF777B]'}`}>Welcome back</p>
+            <h2 className={`font-display text-2xl sm:text-3xl font-bold tracking-tight ${isLight ? 'text-[#1A1A1F]' : 'text-white'}`}>Sign in to Redcover</h2>
+            <p className={`text-xs sm:text-sm leading-relaxed pt-1 ${isLight ? 'text-[#6E6E77]' : 'text-white/65'}`}>Open your personal library, explore books, and chat with friends instantly.</p>
           </div>
 
-          {formError && <div role="alert" className="mt-4 sm:mt-6 rounded-2xl border border-red-500/30 bg-red-500/10 px-3 sm:px-4 py-2.5 sm:py-3 text-xs text-red-200 leading-relaxed">{formError}</div>}
+          {formError && <div role="alert" className={`mt-4 sm:mt-6 rounded-2xl border border-red-500/30 bg-red-500/10 px-3 sm:px-4 py-2.5 sm:py-3 text-xs leading-relaxed ${isLight ? 'text-red-700' : 'text-red-200'}`}>{formError}</div>}
 
           <button
             type="button"
@@ -1505,15 +1506,15 @@ export const AuthPage: React.FC = () => {
             <span className="tracking-tight">{submitting ? 'Connecting with Google…' : 'Continue with Google'}</span>
           </button>
 
-          <p className="mt-3.5 sm:mt-5 text-center text-[11px] leading-relaxed text-white/50">
+          <p className={`mt-3.5 sm:mt-5 text-center text-[11px] leading-relaxed ${isLight ? 'text-[#6E6E77]/70' : 'text-white/50'}`}>
             New to Redcover? Your Google sign-in creates your account instantly and securely.
           </p>
 
-          <div className="mt-4 sm:mt-7 border-t border-white/10 pt-3.5 sm:pt-5 text-center text-[11px] leading-relaxed text-white/45">
+          <div className={`mt-4 sm:mt-7 border-t ${isLight ? 'border-[#DDDDE3]' : 'border-white/10'} pt-3.5 sm:pt-5 text-center text-[11px] leading-relaxed ${isLight ? 'text-[#6E6E77]/60' : 'text-white/45'}`}>
             By continuing, you agree to Redcover’s{' '}
-            <Link to="/terms" className="text-white/80 font-medium underline underline-offset-4 hover:text-white transition-colors">Terms of Service</Link>{' '}
+            <Link to="/terms" className={`font-medium underline underline-offset-4 transition-colors ${isLight ? 'text-[#E43136] hover:text-[#E43136]' : 'text-white/80 hover:text-white'}`}>Terms of Service</Link>{' '}
             and{' '}
-            <Link to="/privacy" className="text-white/80 font-medium underline underline-offset-4 hover:text-white transition-colors">Privacy Policy</Link>.
+            <Link to="/privacy" className={`font-medium underline underline-offset-4 transition-colors ${isLight ? 'text-[#E43136] hover:text-[#E43136]' : 'text-white/80 hover:text-white'}`}>Privacy Policy</Link>.
           </div>
         </section>
       </main>
