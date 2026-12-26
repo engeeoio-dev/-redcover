@@ -2079,7 +2079,7 @@ service cloud.firestore {
           || existing().savedBy.hasAny([request.auth.uid])
           || get(existing(), 'highlightedBy', []).size() > 0
         );
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidMoment(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().savedBy.size() == 0
@@ -2167,7 +2167,7 @@ service cloud.firestore {
         resource.data.participantB == request.auth.uid ||
         isAdmin()
       );
-      allow create: if isVerified()
+      allow create: if isSignedIn()
         && isValidId(chatId)
         && (ownerClaim() || !hasAccountRestriction('chat'))
         && isValidChat(incoming())
@@ -2258,7 +2258,7 @@ service cloud.firestore {
           resource.data.receiverId == request.auth.uid ||
           isAdmin()
         );
-        allow create: if isVerified()
+        allow create: if isSignedIn()
           && (ownerClaim() || !hasAccountRestriction('chat'))
           && isValidId(chatId)
           && isValidId(messageId)

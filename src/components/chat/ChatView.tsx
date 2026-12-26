@@ -753,8 +753,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
           />
         )}
         {profilePreviewOpen && otherUser && (
-          <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55 p-0 backdrop-blur-sm animate-in fade-in duration-150 sm:items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) { setProfilePreviewOpen(false); setProfileSearchOpen(false); setProfileActionError(''); } }}>
-            <section role="dialog" aria-modal="true" aria-label={`${otherName}'s chat profile`} className="relative max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#E5E5EB] bg-white px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 text-[#202020] shadow-2xl animate-in slide-in-from-bottom-4 duration-200 dark:border-[#30303A] dark:bg-[#16161D] dark:text-white sm:rounded-3xl sm:px-6 sm:pb-6 sm:pt-5">
+          <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55 p-0 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) { setProfilePreviewOpen(false); setProfileSearchOpen(false); setProfileActionError(''); } }}>
+            <section role="dialog" aria-modal="true" aria-label={`${otherName}'s chat profile`} className="relative max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#E5E5EB] bg-white px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 text-[#202020] shadow-2xl dark:border-[#30303A] dark:bg-[#16161D] dark:text-white sm:rounded-3xl sm:px-6 sm:pb-6 sm:pt-5">
               <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#D5D5DC] dark:bg-[#44444D] sm:hidden" />
               <button type="button" onClick={() => { setProfilePreviewOpen(false); setProfileSearchOpen(false); setProfileActionError(''); }} aria-label="Close chat profile" className="absolute right-3 top-3 rounded-full p-2 text-[#777780] hover:bg-black/5 dark:hover:bg-white/10"><X className="h-4 w-4" /></button>
 
