@@ -2038,7 +2038,7 @@ service cloud.firestore {
 
     // 11.5 Moments (24-hour stories)
     match /moments/{momentId} {
-      function isValidMoment(data) {
+      function isValidMoment(id, data) {
         return data.keys().hasAll([
             'id', 'authorId', 'authorName', 'authorAvatar', 'text', 'photos',
             'createdAt', 'expiresAt', 'audienceUids', 'savedBy'
@@ -2047,8 +2047,8 @@ service cloud.firestore {
             'id', 'authorId', 'authorName', 'authorAvatar', 'text', 'photos',
             'createdAt', 'expiresAt', 'audienceUids', 'savedBy', 'savedAt', 'highlightedBy'
           ])
-          && isValidId(momentId)
-          && data.id == momentId
+          && isValidId(id)
+          && data.id == id
           && isValidId(data.authorId)
           && data.authorName is string && data.authorName.size() <= 100
           && data.authorAvatar is string && data.authorAvatar.size() <= 5000
@@ -2080,7 +2080,7 @@ service cloud.firestore {
           || existing().highlightedBy.size() > 0
         );
       allow create: if isSignedIn()
-        && isValidMoment(incoming())
+        && isValidMoment(momentId, incoming())
         && incoming().authorId == request.auth.uid
         && incoming().savedBy is list && incoming().savedBy.size() == 0
         && incoming().savedAt is map
@@ -2088,7 +2088,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if isSignedIn()
         && isValidId(momentId)
-        && isValidMoment(incoming())
+        && isValidMoment(momentId, incoming())
         && incoming().authorId == existing().authorId
         && incoming().createdAt == existing().createdAt
         && incoming().expiresAt == existing().expiresAt
