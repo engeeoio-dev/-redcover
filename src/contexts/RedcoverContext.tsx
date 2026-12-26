@@ -85,14 +85,7 @@ import {
 } from '../models/types';
 import { initUserPresence } from '../services/firebase/presenceService';
 import { assignUniqueRedCodeToBook as assignUniqueRedCodeService } from '../services/firebase/redCodeService';
-import {
-  subscribeVisibleMoments,
-  createMoment as createMomentService,
-  saveMomentToForYou as saveMomentToForYouService,
-  removeSavedMoment as removeSavedMomentService,
-  toggleMomentHighlight as toggleMomentHighlightService,
-  fetchSavedMoments as fetchSavedMomentsService,
-} from '../services/firebase/momentsService';
+
 import {
   createGroup as createGroupService,
   inviteUserToGroup as inviteUserToGroupService,
@@ -351,8 +344,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [readingInvitations, setReadingInvitations] = useState<ReadingInvitation[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
-  const [moments, setMoments] = useState<Moment[]>([]);
-  const [savedMoments, setSavedMoments] = useState<Moment[]>([]);
 
   const [booksLoading, setBooksLoading] = useState<boolean>(true);
   const [realtimeSyncCount, setRealtimeSyncCount] = useState<number>(0);
@@ -1413,15 +1404,6 @@ const finalProfile: UserProfile = {
       (err) => handleFirestoreError(err, OperationType.LIST, 'readingInvitations')
     );
 
-    const unsubMoments = subscribeVisibleMoments(
-      uid,
-      (mList) => {
-        setMoments(mList);
-        bumpSync();
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'moments')
-    );
-    fetchSavedMomentsService(uid).then(setSavedMoments).catch(() => {});
 
     return () => {
       unsubMyBooks();
@@ -1442,7 +1424,7 @@ const finalProfile: UserProfile = {
       unsubReadingInvs();
       unsubNotifs();
       unsubReports();
-      unsubMoments();
+
     };
   }, [firebaseUser, currentUser?.role, bumpSync]);
 
@@ -4004,146 +3986,13 @@ const finalProfile: UserProfile = {
     [addToast]
   );
 
-  const createMoment = useCallback(
-    async (audienceUids: string[], text: string, photoFiles: File[]) => {
-      if (!currentUser || !firebaseUser) {
-        addToast('Please sign in to share a moment.', 'info');
-        return;
-      }
-      try {
-        await createMomentService(currentUser, audienceUids, text, photoFiles);
-        addToast('Moment shared successfully!', 'success');
-      } catch (err: any) {
-        addToast(err?.message || 'Failed to share moment.', 'error');
-        throw err;
-      }
-    },
-    [currentUser, firebaseUser, addToast]
-  );
-
-  const saveMomentToForYou = useCallback(
-    async (momentId: string) => {
-      if (!firebaseUser) return;
-      try {
-        await saveMomentToForYouService(momentId, firebaseUser.uid);
-        addToast('Saved to For You!', 'success');
-        const updated = await fetchSavedMomentsService(firebaseUser.uid);
-        setSavedMoments(updated);
-      } catch (err) {
-        addToast('Failed to save moment.', 'error');
-      }
-    },
-    [firebaseUser, addToast]
-  );
-
-  const removeSavedMoment = useCallback(
-    async (momentId: string) => {
-      if (!firebaseUser) return;
-      try {
-        await removeSavedMomentService(momentId, firebaseUser.uid);
-        addToast('Moment permanently removed.', 'info');
-        const updated = await fetchSavedMomentsService(firebaseUser.uid);
-        setSavedMoments(updated);
-      } catch (err) {
-        addToast('Failed to remove saved moment.', 'error');
-      }
-    },
-    [firebaseUser, addToast]
-  );
-
-  const toggleMomentHighlight = useCallback(
-    async (momentId: string, makePublic: boolean) => {
-      if (!firebaseUser) return;
-      try {
-        await toggleMomentHighlightService(momentId, firebaseUser.uid, makePublic);
-        addToast(makePublic ? 'Moment added to your profile highlights.' : 'Moment removed from your profile highlights.', 'success');
-        const updated = await fetchSavedMomentsService(firebaseUser.uid);
-        setSavedMoments(updated);
-      } catch (err) {
-        addToast('Failed to update moment visibility.', 'error');
-      }
-    },
-    [firebaseUser, addToast]
-  );
-
-  const replyToMoment = useCallback(
-    async (moment: Moment, text: string) => {
-      if (!firebaseUser || !currentUser) {
-        addToast('Please sign in to reply to moments.', 'info');
-        return;
-      }
-      const cleanReply = (text || '').trim().slice(0, 500);
-      if (!cleanReply) return;
-      if (moment.authorId === currentUser.uid) {
-        addToast("You can't reply to your own moment.", 'info');
-        return;
-      }
-      try {
-        const author =
-          users.find((u) => u.uid === moment.authorId) ||
-          ({
-            uid: moment.authorId,
-            username: (moment.authorName || 'reader').toLowerCase().replace(/[^a-z0-9_]/g, '') || 'reader',
-            displayName: moment.authorName || 'Reader',
-            photoURL: moment.authorAvatar || '',
-            coverURL: '',
-            bio: '',
-            followersCount: 0,
-            followingCount: 0,
-            booksCount: 0,
-            streakDays: 0,
-            points: 0,
-            membershipPlan: 'free',
-            isOnline: false,
-            showOnlineStatus: false,
-            publicActivity: true,
-            role: 'user',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          } as UserProfile);
-
-        const chatId = await startOrGetChat(author);
-        const [u1, u2] = [currentUser.uid, moment.authorId].sort();
-        const existingChat = chats.find(
-          (c) =>
-            c.id === chatId ||
-            (c.participantA === u1 && c.participantB === u2) ||
-            (c.participantA === u2 && c.participantB === u1)
-        );
-        const nowIso = new Date().toISOString();
-        const chat: Chat =
-          existingChat || {
-            id: chatId,
-            participantA: u1,
-            participantB: u2,
-            participantAName: (u1 === currentUser.uid ? currentUser.displayName : author.displayName).slice(0, 100),
-            participantBName: (u2 === currentUser.uid ? currentUser.displayName : author.displayName).slice(0, 100),
-            participantAAvatar: ((u1 === currentUser.uid ? currentUser.photoURL : author.photoURL) || '').slice(0, 1000),
-            participantBAvatar: ((u2 === currentUser.uid ? currentUser.photoURL : author.photoURL) || '').slice(0, 1000),
-            lastMessage: '',
-            lastSenderId: currentUser.uid,
-            unreadCountA: 0,
-            unreadCountB: 0,
-            createdAt: nowIso,
-            updatedAt: nowIso,
-          };
-
-        const sanitize = (value: string) =>
-          (value || '').replace(/\|/g, '/').replace(/\]/g, ')').replace(/\s+/g, ' ').trim();
-        const coverUrl = (moment.photos[0] || '').replace(/\]/g, '');
-        const snapshotText = sanitize(moment.text).slice(0, 240);
-        const attachmentPrefix = `[attachment:moment:${sanitize(moment.id)}|${sanitize(moment.authorId)}|${sanitize(moment.authorName).slice(0, 80)}|${coverUrl}|${snapshotText}]`;
-        const remaining = Math.max(0, 1990 - attachmentPrefix.length);
-        const payload = `${attachmentPrefix} ${cleanReply.slice(0, remaining)}`.trim();
-
-        await sendChatMessage(chat, payload);
-        addToast('Reply sent with attached moment.', 'success');
-      } catch (err: any) {
-        addToast(err?.message || 'Could not send reply to moment.', 'error');
-      }
-    },
-    [firebaseUser, currentUser, users, chats, startOrGetChat, sendChatMessage, addToast]
-  );
+  const moments: Moment[] = [];
+  const savedMoments: Moment[] = [];
+  const createMoment = useCallback(async () => {}, []);
+  const saveMomentToForYou = useCallback(async () => {}, []);
+  const removeSavedMoment = useCallback(async () => {}, []);
+  const toggleMomentHighlight = useCallback(async () => {}, []);
+  const replyToMoment = useCallback(async () => {}, []);
 
   const createSocialPost = useCallback(
     async (input: {

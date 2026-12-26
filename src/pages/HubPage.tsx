@@ -66,8 +66,7 @@ import { readChatPins, readMuteTimes, saveMuteTime, toggleChatPin } from '../com
 
 import { ConversationList } from '../components/chat/ConversationList';
 import { SocialHubTab } from '../components/social/SocialHubTab';
-import { MomentsBar } from '../components/social/MomentsBar';
-import { MomentViewerModal } from '../components/social/MomentViewerModal';
+
 import { GroupChatView } from '../components/groups/GroupChatView';
 import { CreateGroupModal } from '../components/groups/CreateGroupModal';
 import { SharedReadingSessionView } from '../components/reading/SharedReadingSessionView';
@@ -298,10 +297,7 @@ const AuthenticatedHubPage: React.FC<{
     reactToGroupMessage,
     forwardChatMessage,
     inviteToReadTogether,
-    moments,
-    savedMoments,
-    removeSavedMoment,
-    toggleMomentHighlight,
+
   } = useRedcover();
 
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(() =>
@@ -309,12 +305,7 @@ const AuthenticatedHubPage: React.FC<{
   );
   const [groupInviteBusyId, setGroupInviteBusyId] = useState<string | null>(null);
   const [showCreateGroupModal, setShowCreateGroupModal] = useState<boolean>(false);
-  const [showSavedMoments, setShowSavedMoments] = useState<boolean>(false);
-  const [selectedSavedMomentId, setSelectedSavedMomentId] = useState<string | null>(null);
-  const selectedSavedMoment = useMemo(
-    () => savedMoments.find((moment) => moment.id === selectedSavedMomentId) || null,
-    [savedMoments, selectedSavedMomentId]
-  );
+
 
   const myGroups = useMemo(() => {
     if (!currentUser) return [];
@@ -1475,90 +1466,7 @@ const AuthenticatedHubPage: React.FC<{
               <p className="text-xs text-[#777780] dark:text-[#9E9EA9]">Discover readers and community moments.</p>
             </div>
           </div>
-          <div className="mb-4">
-            <button
-              type="button"
-              onClick={() => setShowSavedMoments((open) => !open)}
-              className="flex w-full items-center justify-between gap-2 rounded-2xl border border-[#E2E2EB] bg-white p-4 text-left transition hover:border-violet-400 dark:border-[#343440] dark:bg-[#1A1A22]"
-            >
-              <span className="flex items-center gap-2 text-sm font-bold sm:text-base">
-                <Bookmark className="h-4 w-4 text-violet-500" />
-                <span>Moments</span>
-                <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-950/50 dark:text-violet-200">{savedMoments.length}</span>
-              </span>
-              <ChevronRight className={`h-4 w-4 text-[#858590] transition-transform ${showSavedMoments ? 'rotate-90' : ''}`} />
-            </button>
-            {showSavedMoments && (
-              savedMoments.length === 0 ? (
-                <p className="mt-2 rounded-2xl border border-dashed border-[#E2E2EB] p-4 text-center text-xs text-[#777782] dark:border-[#343440]">No saved moments yet. Save moments from the Chats tab.</p>
-              ) : (
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  {savedMoments.map((moment) => {
-                    const isPublic = (moment.highlightedBy || []).includes(currentUser.uid);
-                    const savedAtIso = moment.savedAt?.[currentUser.uid] || moment.createdAt;
-                    const savedDate = savedAtIso
-                      ? new Date(savedAtIso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-                      : '';
-                    return (
-                      <div key={moment.id} className="rounded-2xl border border-[#E2E2EB] bg-white p-3 dark:border-[#343440] dark:bg-[#1A1A22]">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSavedMomentId(moment.id)}
-                          className="flex w-full items-center gap-3 text-left cursor-pointer"
-                        >
-                          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-[#E43136] via-[#B9272D] to-[#5B1F3A]">
-                            {moment.photos[0] ? (
-                              <img src={moment.photos[0]} alt={`${moment.authorName}'s moment`} className="h-full w-full object-cover" />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center p-1.5 text-center text-[9px] font-medium leading-tight text-white line-clamp-3 overflow-hidden">
-                                {moment.text || 'Moment'}
-                              </div>
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span className="truncate text-sm font-semibold">{moment.authorName}</span>
-                              {isPublic && (
-                                <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">Public</span>
-                              )}
-                            </div>
-                            {moment.text && (
-                              <p className="mt-0.5 line-clamp-2 text-xs text-[#6E6E77] dark:text-[#A5A5B2]">{moment.text}</p>
-                            )}
-                            <p className="mt-1 text-[10px] text-[#8E8E98]">Saved {savedDate}</p>
-                          </div>
-                        </button>
-                        <div className="mt-2.5 flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => void toggleMomentHighlight(moment.id, !isPublic)}
-                            className={`flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer transition-colors ${
-                              isPublic
-                                ? 'border border-[#DDDDE3] text-[#555560] hover:border-violet-400 dark:border-[#3A3A46] dark:text-[#C1C1CA]'
-                                : 'bg-violet-600 text-white hover:bg-violet-700'
-                            }`}
-                          >
-                            {isPublic ? 'Make private' : 'Make public'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm('Remove this moment permanently? It will be deleted from Firebase storage too.')) {
-                                void removeSavedMoment(moment.id);
-                              }
-                            }}
-                            className="rounded-lg border border-red-200 px-2.5 py-1.5 text-[11px] font-semibold text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-300 dark:hover:bg-red-950/40 cursor-pointer"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )
-            )}
-          </div>
+
           <label className="relative mb-4 block">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#858590]" />
             <input type="search" value={discoverySearch} onChange={(event) => setDiscoverySearch(event.target.value)} placeholder="Search usernames" className="h-11 w-full rounded-2xl border border-[#DDDDE5] bg-[#FAFAFC] pl-10 pr-3 text-sm outline-none focus:border-violet-400 dark:border-[#363641] dark:bg-[#202028]" />
@@ -1571,13 +1479,7 @@ const AuthenticatedHubPage: React.FC<{
             </Link>)}
           </div> : <p className="text-sm text-[#777782]">No readers found.</p>}
         </div>
-        {selectedSavedMoment && (
-          <MomentViewerModal
-            moment={selectedSavedMoment}
-            onClose={() => setSelectedSavedMomentId(null)}
-            currentUserId={currentUser.uid}
-          />
-        )}
+
       </section>}
       {activeHubSection === 'chats' && chatActivityMode === 'direct' && (
         <div className="flex-1 min-h-0 flex overflow-hidden relative">
@@ -1619,16 +1521,7 @@ const AuthenticatedHubPage: React.FC<{
               </div>
             </div>
 
-            {/* Moments strip */}
-            <div className="px-3 py-2.5 border-b border-[#DDDDE3] dark:border-[#2C2C35] shrink-0">
-              <MomentsBar
-                currentUserId={currentUser.uid}
-                currentUser={currentUser}
-                moments={moments}
-                friendships={friendships}
-                allUsers={users}
-              />
-            </div>
+
 
             {/* Independently Scrollable Conversation List */}
             <div className="flex-1 min-h-0 overflow-y-auto p-2 sm:p-3">

@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, Navigate, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { Book, Moment } from '../models/types';
+import { Book } from '../models/types';
 import {
   Edit3,
   UserPlus,
@@ -36,8 +36,6 @@ import { ProfileConnectionKind, ProfileConnectionsModal } from '../components/co
 import { MutualFollowersPreview } from '../components/common/MutualFollowersPreview';
 import { collapseGraphicNovelSeries } from '../utils/graphicNovelSeries';
 import { formatPresenceStatus, subscribeUserPresence, UserPresenceState } from '../services/firebase/presenceService';
-import { subscribeProfileHighlights } from '../services/firebase/momentsService';
-import { MomentViewerModal } from '../components/social/MomentViewerModal';
 
 export const ProfilePage: React.FC = () => {
   const { userId } = useParams<{ userId: string }>();
@@ -93,20 +91,6 @@ export const ProfilePage: React.FC = () => {
   }, [userId]);
 
   const targetUid = userId || currentUser?.uid;
-  const [profileHighlights, setProfileHighlights] = useState<Moment[]>([]);
-  const [selectedHighlightId, setSelectedHighlightId] = useState<string | null>(null);
-  useEffect(() => {
-    setSelectedHighlightId(null);
-    if (!targetUid) {
-      setProfileHighlights([]);
-      return;
-    }
-    return subscribeProfileHighlights(targetUid, setProfileHighlights, () => {});
-  }, [targetUid]);
-  const selectedHighlight = useMemo(
-    () => profileHighlights.find((moment) => moment.id === selectedHighlightId) || null,
-    [profileHighlights, selectedHighlightId]
-  );
   const profileUser = useMemo(
     () => {
       if (!targetUid) return null;
@@ -484,48 +468,10 @@ export const ProfilePage: React.FC = () => {
         <div className="px-4 sm:px-8 pb-5 sm:pb-6 space-y-5">
           <p className="text-sm text-[#202020] dark:text-[#F4F4F6] max-w-2xl">{profileUser.bio}</p>
           <MutualFollowersPreview targetName={profileUser.displayName} people={mutualFollowers} />
-
-          {profileHighlights.length > 0 && (
-            <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[#777782] dark:text-[#A4A4AE]">Moments</p>
-              <div className="flex gap-4 overflow-x-auto pb-1 no-scrollbar">
-                {profileHighlights.map((moment) => (
-                  <button
-                    key={moment.id}
-                    type="button"
-                    onClick={() => setSelectedHighlightId(moment.id)}
-                    className="flex w-[72px] shrink-0 flex-col items-center gap-1.5 cursor-pointer"
-                  >
-                    <div className="h-[68px] w-[68px] rounded-full bg-gradient-to-tr from-[#E43136] via-[#F06A5A] to-[#F5B14C] p-[2px]">
-                      <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 border-white bg-gradient-to-br from-[#E43136] via-[#B9272D] to-[#5B1F3A] p-[2px] dark:border-[#16161A]">
-                        {moment.photos[0] ? (
-                          <img src={moment.photos[0]} alt={`${moment.authorName}'s moment`} className="h-full w-full rounded-full object-cover" />
-                        ) : (
-                          <span className="line-clamp-3 px-2 text-center text-[9px] font-semibold leading-tight text-white">
-                            {moment.text || 'Moment'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <span className="w-full truncate text-center text-[10px] font-medium text-[#4E4E59] dark:text-[#C9C9D2]">
-                      {new Date(moment.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
-      {selectedHighlight && (
-        <MomentViewerModal
-          key={selectedHighlight.id}
-          moment={selectedHighlight}
-          onClose={() => setSelectedHighlightId(null)}
-          currentUserId={currentUser?.uid || ''}
-        />
-      )}
+
 
       {/* 12.3 Profile Tabs */}
       <div className="flex items-center gap-2 border-b border-[#DDDDE3] dark:border-[#2C2C35] pb-3 overflow-x-auto no-scrollbar">
