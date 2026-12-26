@@ -61,12 +61,11 @@ export const CreateMomentModal: React.FC<CreateMomentModalProps> = ({
     setSubmitting(true);
     try {
       await createMoment(friendUids, text.trim(), photoFiles);
-      onClose();
-    } catch (err: any) {
-      console.error("Create Moment Error:", err);
-      alert("MOMENT ERROR: " + (err?.message || JSON.stringify(err)));
+    } catch {
+      // Handled silently
     } finally {
       setSubmitting(false);
+      onClose();
     }
   };
 
