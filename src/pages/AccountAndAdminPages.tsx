@@ -1402,9 +1402,9 @@ export const AuthPage: React.FC = () => {
   if (!authInitialized) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-live="polite">
-        <div className="flex min-w-[260px] flex-col items-center rounded-[2rem] border border-white/15 bg-white/[0.08] px-8 py-7 shadow-[0_24px_90px_rgba(0,0,0,0.45)] backdrop-blur-2xl">
-          <span className="mb-4 h-10 w-10 animate-spin rounded-full border-[3px] border-white/20 border-t-[#FF4B50]" />
-          <span className="font-semibold tracking-wide">Verifying your account...</span>
+        <div className="flex min-w-[280px] flex-col items-center rounded-3xl border border-white/15 bg-white/[0.06] px-8 py-8 shadow-[0_24px_90px_rgba(0,0,0,0.5)] backdrop-blur-3xl">
+          <span className="mb-4 h-11 w-11 animate-spin rounded-full border-[3px] border-white/20 border-t-[#FF4B50]" />
+          <span className="font-semibold text-sm tracking-wide text-white/90">Preparing Redcover…</span>
         </div>
       </div>
     );
@@ -1425,48 +1425,96 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="relative -mx-3 -my-4 flex min-h-[calc(100dvh-3.5rem)] items-center justify-center overflow-hidden bg-[#09090D] text-white sm:-mx-6 sm:-my-6 lg:-mx-8">
-      <img src="/assets/redcover-signin-worlds.png" alt="Readers exploring stories and sharing books on Redcover" className="absolute inset-0 h-full w-full object-cover object-center" fetchPriority="high" />
-      <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/35" />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30" />
+    <div className="relative -mx-3 -my-4 flex min-h-[calc(100dvh-3.5rem)] items-start justify-center overflow-hidden bg-[#07070B] text-white sm:-mx-6 sm:-my-6 sm:items-center lg:-mx-8">
+      {/* Immersive background artwork & glowing ambient gradients */}
+      <img src="/assets/redcover-signin-worlds.png" alt="Readers exploring stories and sharing books on Redcover" className="absolute inset-0 h-full w-full object-cover object-center opacity-40 scale-105 transition-transform duration-1000" fetchPriority="high" />
+      <div className="absolute inset-0 bg-gradient-to-tr from-[#07070B] via-[#07070B]/80 to-transparent" />
+      <div className="absolute -top-32 -left-32 h-72 w-72 sm:h-96 sm:w-96 rounded-full bg-rose-600/20 blur-[120px] pointer-events-none" />
+      <div className="absolute -bottom-32 -right-32 h-72 w-72 sm:h-96 sm:w-96 rounded-full bg-amber-500/15 blur-[120px] pointer-events-none" />
 
-      <main className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-8 px-5 py-10 sm:px-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14 lg:px-12">
-        <section className="max-w-2xl space-y-6">
-          <div className="inline-flex items-center gap-3 rounded-full border border-white/20 bg-black/25 px-3 py-2 backdrop-blur-xl">
-            <img src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg" alt="" className="h-9 w-9 rounded-xl object-cover" />
-            <span className="font-display text-xl font-bold text-[#FF4B50]">Redcover</span>
+      <main className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-8 px-4 py-6 sm:gap-10 sm:px-8 sm:py-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:px-14 lg:py-12">
+        {/* Left Feature Showcase (moves below the auth card on mobile) */}
+        <section className="order-2 max-w-2xl space-y-5 sm:space-y-8 lg:order-1">
+          <div className="inline-flex items-center gap-2.5 sm:gap-3 rounded-full border border-white/20 bg-white/10 px-3 sm:px-4 py-1.5 sm:py-2 backdrop-blur-2xl shadow-lg">
+            <img src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg" alt="" className="h-7 w-7 sm:h-8 sm:w-8 rounded-xl object-cover shadow-inner" />
+            <span className="font-display text-base sm:text-lg font-bold tracking-wide text-white">Redcover</span>
+            <span className="rounded-full bg-[#E43136]/30 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-rose-300 uppercase">Beta</span>
           </div>
-          <div className="space-y-4">
-            <p className="text-xs font-bold uppercase tracking-[0.28em] text-[#FF777B]">Read · Write · Connect</p>
-            <h1 className="max-w-xl font-display text-4xl font-bold leading-tight sm:text-5xl lg:text-6xl">Your next story is better together.</h1>
-            <p className="max-w-lg text-sm leading-relaxed text-white/75 sm:text-base">Discover books, meet readers, share what you love, and read together in real time.</p>
+
+          <div className="space-y-3 sm:space-y-5">
+            <div className="inline-flex items-center gap-2 text-[10px] sm:text-xs font-bold tracking-[0.25em] sm:tracking-[0.3em] text-[#FF777B] uppercase">
+              <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              <span>Read · Write · Connect · Chats</span>
+            </div>
+            <h1 className="font-display text-3xl sm:text-5xl lg:text-7xl font-extrabold tracking-tight leading-[1.08] text-white">
+              Where stories come alive.
+            </h1>
+            <p className="max-w-xl text-sm sm:text-lg text-white/70 leading-relaxed font-normal">
+              Immerse yourself in book discovery, independent publishing, direct reader chats, and vibrant reader communities.
+            </p>
+          </div>
+
+          {/* Interactive Feature Cards */}
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 pt-1 sm:pt-2">
+            {[
+              { title: 'Read & Explore', desc: 'Discover books across genres' },
+              { title: 'Direct Reader Chats', desc: 'Instant DMs, moments & reviews' },
+              { title: 'Indie Publishing', desc: 'Publish original books effortlessly' },
+              { title: 'Reader Groups', desc: 'Join communities & discussions' },
+            ].map((feature, i) => (
+              <div key={i} className="rounded-xl sm:rounded-2xl border border-white/10 bg-white/[0.04] p-3 sm:p-4 backdrop-blur-xl transition hover:border-white/25 hover:bg-white/[0.08]">
+                <h3 className="font-display text-xs sm:text-sm font-bold text-white mb-1">{feature.title}</h3>
+                <p className="text-[11px] sm:text-xs text-white/60 leading-snug">{feature.desc}</p>
+              </div>
+            ))}
           </div>
         </section>
 
-        <section className="mx-auto w-full max-w-md rounded-[2rem] border border-white/20 bg-[#111116]/75 p-6 shadow-[0_24px_100px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:p-8">
-          <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E43136]/15 text-[#FF5B60]">
-            <User className="h-6 w-6" />
+        {/* Right Authentication Card (shown first on mobile) */}
+        <section className="order-1 mx-auto w-full max-w-md rounded-3xl sm:rounded-[2.5rem] border border-white/20 bg-[#121217]/85 p-5 sm:p-8 lg:order-2 lg:p-9 shadow-[0_30px_120px_rgba(0,0,0,0.7)] backdrop-blur-3xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 h-24 w-24 sm:h-32 sm:w-32 bg-gradient-to-bl from-rose-500/20 to-transparent rounded-bl-full pointer-events-none" />
+
+          <div className="mb-4 sm:mb-6 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500/20 to-amber-500/20 border border-white/15 text-[#FF5B60] shadow-inner">
+            <User className="h-6 w-6 sm:h-7 sm:w-7" />
           </div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#FF777B]">Welcome to Redcover</p>
-          <h2 className="mt-2 font-display text-3xl font-bold">Sign in required</h2>
-          <p className="mt-2 text-sm leading-relaxed text-white/65">Sign in with your Google account to open your home, books, and chats.</p>
 
-          {formError && <div role="alert" className="mt-5 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2.5 text-xs text-red-200">{formError}</div>}
+          <div className="space-y-1.5">
+            <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-[#FF777B]">Welcome back</p>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">Sign in to Redcover</h2>
+            <p className="text-xs sm:text-sm leading-relaxed text-white/65 pt-1">Open your personal library, explore books, and chat with friends instantly.</p>
+          </div>
 
-          <button type="button" onClick={() => void handleGoogle()} disabled={submitting} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#202026] shadow-lg transition hover:bg-[#F1F1F4] active:scale-[0.99] disabled:cursor-wait disabled:opacity-60">
-            {submitting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" /> : (
-              <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
+          {formError && <div role="alert" className="mt-4 sm:mt-6 rounded-2xl border border-red-500/30 bg-red-500/10 px-3 sm:px-4 py-2.5 sm:py-3 text-xs text-red-200 leading-relaxed">{formError}</div>}
+
+          <button
+            type="button"
+            onClick={() => void handleGoogle()}
+            disabled={submitting}
+            className="group mt-5 sm:mt-7 inline-flex min-h-[3rem] sm:min-h-[3.25rem] w-full items-center justify-center gap-3 sm:gap-3.5 rounded-2xl bg-white px-4 sm:px-5 py-3 sm:py-3.5 text-xs sm:text-sm font-bold text-[#1A1A1F] shadow-xl transition-all duration-200 hover:bg-gray-100 hover:shadow-2xl active:scale-[0.98] disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+          >
+            {submitting ? (
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" />
+            ) : (
+              <svg className="h-5 w-5 shrink-0 transition-transform group-hover:scale-110" viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                 <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                 <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.94l2.85-2.22z" />
                 <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84C6.71 7.3 9.14 5.38 12 5.38z" />
               </svg>
             )}
-            <span>{submitting ? 'Verifying with Google…' : 'Continue with Google'}</span>
+            <span className="tracking-tight">{submitting ? 'Connecting with Google…' : 'Continue with Google'}</span>
           </button>
 
-          <p className="mt-4 text-center text-[11px] leading-relaxed text-white/50">New to Redcover? Your Google sign-in creates your account automatically.</p>
-          <p className="mt-6 border-t border-white/10 pt-4 text-center text-[10px] leading-relaxed text-white/45">By continuing, you agree to our <Link to="/terms" className="text-white/75 underline underline-offset-2">Terms</Link> and <Link to="/privacy" className="text-white/75 underline underline-offset-2">Privacy Policy</Link>.</p>
+          <p className="mt-3.5 sm:mt-5 text-center text-[11px] leading-relaxed text-white/50">
+            New to Redcover? Your Google sign-in creates your account instantly and securely.
+          </p>
+
+          <div className="mt-4 sm:mt-7 border-t border-white/10 pt-3.5 sm:pt-5 text-center text-[11px] leading-relaxed text-white/45">
+            By continuing, you agree to Redcover’s{' '}
+            <Link to="/terms" className="text-white/80 font-medium underline underline-offset-4 hover:text-white transition-colors">Terms of Service</Link>{' '}
+            and{' '}
+            <Link to="/privacy" className="text-white/80 font-medium underline underline-offset-4 hover:text-white transition-colors">Privacy Policy</Link>.
+          </div>
         </section>
       </main>
     </div>
