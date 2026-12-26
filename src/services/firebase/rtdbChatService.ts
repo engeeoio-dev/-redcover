@@ -394,49 +394,91 @@ export function subscribeRtdbUserChats(
     return () => {};
   }
 
-  const chatsRef = ref(rtdb, 'chats');
+  const userChatsRef = ref(rtdb, `user_chats/${userId}`);
+  const chatMap = new Map<string, Chat>();
+  const unsubscribers = new Map<string, () => void>();
 
-  const unsubscribe = onValue(
-    chatsRef,
+  const updateChatsList = () => {
+    const list = Array.from(chatMap.values());
+    list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    onUpdate(list);
+  };
+
+  const unsubUserChats = onValue(
+    userChatsRef,
     (snapshot) => {
       if (!snapshot.exists()) {
+        unsubscribers.forEach((unsub) => unsub());
+        unsubscribers.clear();
+        chatMap.clear();
         onUpdate([]);
         return;
       }
 
-      const list: Chat[] = [];
+      const activeChatIds = new Set<string>();
       snapshot.forEach((childSnap) => {
-        const c = childSnap.val();
-        if (c && (c.participantA === userId || c.participantB === userId)) {
-          list.push({
-            id: String(c.id || childSnap.key),
-            participantA: String(c.participantA || ''),
-            participantB: String(c.participantB || ''),
-            participantAName: String(c.participantAName || 'Reader'),
-            participantBName: String(c.participantBName || 'Reader'),
-            participantAAvatar: String(c.participantAAvatar || ''),
-            participantBAvatar: String(c.participantBAvatar || ''),
-            lastMessage: String(c.lastMessage || ''),
-            lastSenderId: String(c.lastSenderId || ''),
-            unreadCountA: Number(c.unreadCountA || 0),
-            unreadCountB: Number(c.unreadCountB || 0),
-            createdAt: toRtdbIsoString(c.createdAt),
-            updatedAt: toRtdbIsoString(c.updatedAt),
-          });
+        const chatId = childSnap.key;
+        if (chatId && childSnap.val()) {
+          activeChatIds.add(chatId);
         }
       });
 
-      // Sort by latest message
-      list.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-      onUpdate(list);
+      for (const [chatId, unsub] of unsubscribers.entries()) {
+        if (!activeChatIds.has(chatId)) {
+          unsub();
+          unsubscribers.delete(chatId);
+          chatMap.delete(chatId);
+        }
+      }
+
+      for (const chatId of activeChatIds) {
+        if (!unsubscribers.has(chatId)) {
+          const chatRef = ref(rtdb, `chats/${chatId}`);
+          const unsubChat = onValue(
+            chatRef,
+            (chatSnap) => {
+              if (!chatSnap.exists()) {
+                chatMap.delete(chatId);
+                updateChatsList();
+                return;
+              }
+              const c = chatSnap.val();
+              if (c && (c.participantA === userId || c.participantB === userId)) {
+                const mappedChat: Chat = {
+                  id: String(c.id || chatId),
+                  participantA: String(c.participantA || ''),
+                  participantB: String(c.participantB || ''),
+                  participantAName: String(c.participantAName || 'Reader'),
+                  participantBName: String(c.participantBName || 'Reader'),
+                  participantAAvatar: String(c.participantAAvatar || ''),
+                  participantBAvatar: String(c.participantBAvatar || ''),
+                  lastMessage: String(c.lastMessage || ''),
+                  lastSenderId: String(c.lastSenderId || ''),
+                  unreadCountA: Number(c.unreadCountA || 0),
+                  unreadCountB: Number(c.unreadCountB || 0),
+                  createdAt: toRtdbIsoString(c.createdAt),
+                  updatedAt: toRtdbIsoString(c.updatedAt),
+                };
+                chatMap.set(chatId, mappedChat);
+                updateChatsList();
+              }
+            },
+            () => {}
+          );
+          unsubscribers.set(chatId, unsubChat);
+        }
+      }
     },
     (err) => {
-      console.warn('RTDB chats subscription warning:', err);
+      console.warn('RTDB user_chats subscription warning:', err);
     }
   );
 
   return () => {
-    unsubscribe();
+    unsubUserChats();
+    unsubscribers.forEach((unsub) => unsub());
+    unsubscribers.clear();
+    chatMap.clear();
   };
 }
 

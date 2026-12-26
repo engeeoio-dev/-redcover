@@ -53,11 +53,6 @@ export const CreateMomentModal: React.FC<CreateMomentModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim() && photoFiles.length === 0) {
-      alert('Please add text or at least one photo.');
-      return;
-    }
-
     setSubmitting(true);
     try {
       await createMoment(friendUids, text.trim(), photoFiles);

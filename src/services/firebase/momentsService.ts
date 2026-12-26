@@ -120,9 +120,6 @@ export async function createMoment(
   photoFiles: File[]
 ): Promise<void> {
   const cleanText = text.trim();
-  if (!cleanText && photoFiles.length === 0) {
-    throw new Error('Please add text or at least one photo to your moment.');
-  }
   if (photoFiles.length > MAX_MOMENT_PHOTOS) {
     throw new Error(`You can upload up to ${MAX_MOMENT_PHOTOS} photos.`);
   }
