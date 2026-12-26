@@ -133,7 +133,7 @@ export const TermsPage: React.FC = () => {
           </p>
           <div className="p-4 rounded-xl bg-[#FAFAFB] dark:bg-[#1C1C24] border border-[#DDDDE3] dark:border-[#2A2A36] space-y-1 text-xs">
             <p className="font-bold text-[#202020] dark:text-[#F5F5F7]">Redcover Legal Inquiries</p>
-            <p>Founder & CEO: Muzammil Khan (AI & Data Science)</p>
+            <p>Founder & CEO: M. WAK (AI & Data Science)</p>
             <p>
               Email:{' '}
               <a href="mailto:engeeo.io@gmail.com" className="text-[#E43136] font-semibold underline">

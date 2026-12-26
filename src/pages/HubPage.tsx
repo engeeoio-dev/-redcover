@@ -534,12 +534,7 @@ const AuthenticatedHubPage: React.FC<{
     }
   }, [searchParams]);
 
-  // Set default chat for desktop/tablet dual-pane mode when conversations load
-  useEffect(() => {
-    if (!selectedChatId && chats.length > 0) {
-      setSelectedChatId(chats[0].id);
-    }
-  }, [chats, selectedChatId]);
+
 
   const activeChat = useMemo(() => {
     if (!selectedChatId) return null;
@@ -1100,41 +1095,28 @@ const AuthenticatedHubPage: React.FC<{
     void animation.finished.then(() => { panel.style.transformOrigin = ''; }).catch(() => { panel.style.transformOrigin = ''; });
   }, [mobileChatView, selectedChatId]);
 
-  // Prevent auto-opening chat
+  // Initialize without auto-opening a chat
   useEffect(() => {
-    setMobileChatView('list');
     setSelectedChatId(null);
-  }, [activeHubSection]);
+    setMobileChatView('list');
+  }, []);
 
   const handleCloseConversation = async () => {
     if (chatClosingRef.current) return;
     chatClosingRef.current = true;
     chatAnimationRef.current?.cancel();
     chatPendingOriginRef.current = null;
-    const panel = chatPanelRef.current;
-    const origin = chatOpenOriginRef.current;
-    if (panel && origin) {
-      const panelRect = panel.getBoundingClientRect();
-      const toTransform = `translate(${origin.left - panelRect.left}px, ${origin.top - panelRect.top}px) scale(${Math.max(0.02, origin.width / panelRect.width)}, ${Math.max(0.02, origin.height / panelRect.height)})`;
-      panel.style.transformOrigin = 'top left';
-      try {
-        const closingAnimation = panel.animate(
-          [
-            { transform: 'translate(0, 0) scale(1, 1)', borderRadius: '0px', opacity: 1 },
-            { transform: toTransform, borderRadius: '18px', opacity: 0.72 },
-          ],
-          { duration: 320, easing: 'cubic-bezier(.55,.05,.8,.35)', fill: 'forwards' }
-        );
-        chatAnimationRef.current = closingAnimation;
-        await closingAnimation.finished;
-      } catch { /* The panel may be removed by navigation while animating. */ }
-      panel.style.transformOrigin = '';
-    }
+    
+    // Animate closing with a smooth fade/scale vanish
     setMobileChatView('list');
-    setSelectedChatId(null);
-    setSearchParams({}, { replace: true });
-    chatOpenOriginRef.current = null;
-    chatClosingRef.current = false;
+    
+    // Wait for the animation to finish before clearing active chat
+    setTimeout(() => {
+      setSelectedChatId(null);
+      setSearchParams({}, { replace: true });
+      chatOpenOriginRef.current = null;
+      chatClosingRef.current = false;
+    }, 300);
   };
 
 
@@ -1832,192 +1814,176 @@ const AuthenticatedHubPage: React.FC<{
           {/* RIGHT PANEL: Overlay/Modal-style chat on desktop, full-screen on mobile */}
           <div
             ref={chatPanelRef}
-            className={`min-h-0 bg-white dark:bg-[#16161A] md:fixed md:inset-0 md:z-[100] md:flex md:items-center md:justify-center md:bg-black/40 md:backdrop-blur-sm ${
+            className={`min-h-0 bg-white dark:bg-[#16161A] md:fixed md:inset-0 md:z-[100] md:flex md:items-center md:justify-center md:bg-black/40 md:backdrop-blur-sm transition-all duration-300 ${
               mobileChatView === 'list'
-                ? 'hidden'
-                : 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]'
+                ? 'opacity-0 pointer-events-none'
+                : 'opacity-100 fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]'
             }`}
             onClick={(e) => {
               if (e.target === chatPanelRef.current) handleCloseConversation();
             }}
           >
-            {activeChat && activePartner ? (
-              <div className="flex h-full w-full flex-col md:h-[85vh] md:max-h-[800px] md:w-[90vw] md:max-w-[1000px] md:rounded-3xl md:bg-white md:shadow-2xl md:dark:bg-[#16161A] overflow-hidden">
+            {activeChat && activePartner && (
+              <div className={`flex h-full w-full flex-col md:h-[85vh] md:max-h-[800px] md:w-[90vw] md:max-w-[1000px] md:rounded-3xl md:bg-white md:shadow-2xl md:dark:bg-[#16161A] overflow-hidden transition-transform duration-300 ${mobileChatView === 'list' ? 'scale-95' : 'scale-100'}`}>
                 <ChatView
                   key={activeChat.id}
-                chat={activeChat}
-                messages={messages}
-                currentUserId={currentUser.uid}
-                otherUser={activePartner.userObj || undefined}
-                profileUser={
-                  activePartner.userObj
-                    ? { ...activePartner.userObj, displayName: activePartner.originalName }
-                    : undefined
-                }
-                otherNickname={activePartner.otherNickname}
-                allBooks={books}
-                allFriends={acceptedFriends}
-                allUsers={users}
-                follows={follows}
-                friendships={friendships}
-                isFriend={activePartnerRel?.isFriend ?? false}
-                friendship={activePartnerRel?.friendship}
-                onBack={() => { void handleCloseConversation(); }}
-                onSendMessage={async (text, options) => {
-                  if (!currentUser || !activePartner || !activeChat) return;
-                  const stableMsgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-                  const optMsg: ChatMessage = {
-                    id: stableMsgId,
-                    chatId: activeChat.id,
-                    senderId: currentUser.uid,
-                    receiverId: activePartner.uid,
-                    text: text.trim(),
-                    status: 'sending',
-                    reactions: {},
-                    replyTo: options?.replyTo,
-                    bookAttachment: options?.bookAttachment,
-                    redCode: options?.redCode,
-                    createdAt: new Date().toISOString(),
-                  };
-                  setMessages((prev) => {
-                    if (prev.some((m) => m.id === stableMsgId)) return prev;
-                    return [...prev, optMsg];
-                  });
-
-                  try {
-                    await sendChatMessage(activeChat, text, {
-                      ...options,
-                      messageId: stableMsgId,
-                    });
-                    setMessages((prev) =>
-                      prev.map((m) =>
-                        m.id === stableMsgId ? { ...m, status: 'sent' } : m
-                      )
-                    );
-                  } catch (err) {
-                    console.error('Chat send error:', err);
-                    const cacheKey = `rc_chat_msgs_${activeChat.id}`;
+                  chat={activeChat}
+                  messages={messages}
+                  currentUserId={currentUser.uid}
+                  otherUser={activePartner.userObj || undefined}
+                  profileUser={
+                    activePartner.userObj
+                      ? { ...activePartner.userObj, displayName: activePartner.originalName }
+                      : undefined
+                  }
+                  otherNickname={activePartner.otherNickname}
+                  allBooks={books}
+                  allFriends={acceptedFriends}
+                  allUsers={users}
+                  follows={follows}
+                  friendships={friendships}
+                  isFriend={activePartnerRel?.isFriend ?? false}
+                  friendship={activePartnerRel?.friendship}
+                  onBack={() => { void handleCloseConversation(); }}
+                  onSendMessage={async (text, options) => {
+                    if (!currentUser || !activePartner || !activeChat) return;
+                    const stableMsgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                    const optMsg: ChatMessage = {
+                      id: stableMsgId,
+                      chatId: activeChat.id,
+                      senderId: currentUser.uid,
+                      receiverId: activePartner.uid,
+                      text: text.trim(),
+                      status: 'sending',
+                      reactions: {},
+                      replyTo: options?.replyTo,
+                      bookAttachment: options?.bookAttachment,
+                      redCode: options?.redCode,
+                      createdAt: new Date().toISOString(),
+                    };
                     setMessages((prev) => {
-                      const rolledBack = prev.filter((message) => message.id !== stableMsgId);
-                      try { localStorage.setItem(cacheKey, JSON.stringify(rolledBack.slice(-100))); } catch {}
-                      return rolledBack;
+                      if (prev.some((m) => m.id === stableMsgId)) return prev;
+                      return [...prev, optMsg];
                     });
-                    throw err;
-                  }
-                }}
-                partnerNickname={activePartner.nickname}
-                onEditNickname={() => {
-                  setNicknameModal({
-                    chatId: activeChat.id,
-                    partnerUid: activePartner.uid,
-                    partnerName: activePartner.originalName,
-                    currentNickname: activePartner.nickname,
-                  });
-                  setNicknameInput(activePartner.nickname);
-                }}
-                onDeleteChat={() => {
-                  setDeleteConfirmChat({
-                    chatId: activeChat.id,
-                    partnerName: activePartner.displayName,
-                  });
-                }}
-                onSendFriendRequest={async (targetUser) => {
-                  await sendFriendRequest(targetUser);
-                }}
-                onAcceptFriendRequest={async (friendshipId) => {
-                  await updateFriendshipStatus(friendshipId, 'accepted');
-                }}
-                onReactToMessage={async (messageId, emoji) => {
-                  await reactToChatMessage(activeChat.id, messageId, emoji);
-                }}
-                onEditMessage={async (messageId, newText) => {
-                  await editChatMessage(activeChat.id, messageId, newText);
-                }}
-                onUnsendMessage={async (messageId) => {
-                  await unsendChatMessage(activeChat.id, messageId);
-                }}
-                onDeleteForMeMessage={async (messageId) => {
-                  await deleteMessageForMe(activeChat.id, messageId);
-                }}
-                onForwardMessage={async (text, recipientUids) => {
-                  await forwardChatMessage(text, recipientUids);
-                  addToast('Message forwarded', 'success');
-                }}
-                onSubmitReport={async (reason, details, targetId) => {
-                  await submitReport('user', targetId, 'Chat Message', `${reason}: ${details}`);
-                  addToast('Report submitted for review', 'info');
-                }}
-                onSubmitUserReport={async (reason, details, targetId) => {
-                  await submitReport(
-                    'user',
-                    targetId,
-                    activePartner.originalName,
-                    details ? `${reason}: ${details}` : reason
-                  );
-                  addToast('Report submitted for review', 'info');
-                }}
-                onBlockUser={async (targetUser) => {
-                  await blockUser(targetUser);
-                }}
-                onToggleMute={async () => {
-                  await setChatMuted(activeChat.id, !activeChat.mutedBy?.includes(currentUser.uid));
-                }}
-                onInviteToRead={async (book) => {
-                  if (!activePartner) return;
-                  if (!activePartner.isOnline) {
-                    addToast(`${activePartner.displayName} is currently offline. You can invite them to read together when they come online.`, 'info');
-                    return;
-                  }
-                  try {
-                    await inviteToReadTogether(
-                      book,
-                      (activePartner.userObj || {
-                        uid: activePartner.uid,
-                        displayName: activePartner.displayName,
-                        photoURL: activePartner.photoURL,
-                        username: activePartner.username,
-                        coverURL: '',
-                        bio: '',
-                        role: 'user',
-                        membershipPlan: 'free',
-                        followersCount: 0,
-                        followingCount: 0,
-                        booksCount: 0,
-                        streakDays: 0,
-                        points: 0,
-                        isOnline: false,
-                        showOnlineStatus: true,
-                        publicActivity: true,
-                        createdAt: '',
-                        updatedAt: '',
-                      }) as UserProfile,
-                      `Let's read "${book.title}" together!`
+
+                    try {
+                      await sendChatMessage(activeChat, text, {
+                        ...options,
+                        messageId: stableMsgId,
+                      });
+                      setMessages((prev) =>
+                        prev.map((m) =>
+                          m.id === stableMsgId ? { ...m, status: 'sent' } : m
+                        )
+                      );
+                    } catch (err) {
+                      console.error('Chat send error:', err);
+                      const cacheKey = `rc_chat_msgs_${activeChat.id}`;
+                      setMessages((prev) => {
+                        const rolledBack = prev.filter((message) => message.id !== stableMsgId);
+                        try { localStorage.setItem(cacheKey, JSON.stringify(rolledBack.slice(-100))); } catch {}
+                        return rolledBack;
+                      });
+                      throw err;
+                    }
+                  }}
+                  partnerNickname={activePartner.nickname}
+                  onEditNickname={() => {
+                    setNicknameModal({
+                      chatId: activeChat.id,
+                      partnerUid: activePartner.uid,
+                      partnerName: activePartner.originalName,
+                      currentNickname: activePartner.nickname,
+                    });
+                    setNicknameInput(activePartner.nickname);
+                  }}
+                  onDeleteChat={() => {
+                    setDeleteConfirmChat({
+                      chatId: activeChat.id,
+                      partnerName: activePartner.displayName,
+                    });
+                  }}
+                  onSendFriendRequest={async (targetUser) => {
+                    await sendFriendRequest(targetUser);
+                  }}
+                  onAcceptFriendRequest={async (friendshipId) => {
+                    await updateFriendshipStatus(friendshipId, 'accepted');
+                  }}
+                  onReactToMessage={async (messageId, emoji) => {
+                    await reactToChatMessage(activeChat.id, messageId, emoji);
+                  }}
+                  onEditMessage={async (messageId, newText) => {
+                    await editChatMessage(activeChat.id, messageId, newText);
+                  }}
+                  onUnsendMessage={async (messageId) => {
+                    await unsendChatMessage(activeChat.id, messageId);
+                  }}
+                  onDeleteForMeMessage={async (messageId) => {
+                    await deleteMessageForMe(activeChat.id, messageId);
+                  }}
+                  onForwardMessage={async (text, recipientUids) => {
+                    await forwardChatMessage(text, recipientUids);
+                    addToast('Message forwarded', 'success');
+                  }}
+                  onSubmitReport={async (reason, details, targetId) => {
+                    await submitReport('user', targetId, 'Chat Message', `${reason}: ${details}`);
+                    addToast('Report submitted for review', 'info');
+                  }}
+                  onSubmitUserReport={async (reason, details, targetId) => {
+                    await submitReport(
+                      'user',
+                      targetId,
+                      activePartner.originalName,
+                      details ? `${reason}: ${details}` : reason
                     );
-                  } catch (err: any) {
-                    addToast(err?.message || 'Could not send reading invitation.', 'error');
-                  }
-                }}
+                    addToast('Report submitted for review', 'info');
+                  }}
+                  onBlockUser={async (targetUser) => {
+                    await blockUser(targetUser);
+                  }}
+                  onToggleMute={async () => {
+                    await setChatMuted(activeChat.id, !activeChat.mutedBy?.includes(currentUser.uid));
+                  }}
+                  onInviteToRead={async (book) => {
+                    if (!activePartner) return;
+                    if (!activePartner.isOnline) {
+                      addToast(`${activePartner.displayName} is currently offline. You can invite them to read together when they come online.`, 'info');
+                      return;
+                    }
+                    try {
+                      await inviteToReadTogether(
+                        book,
+                        (activePartner.userObj || {
+                          uid: activePartner.uid,
+                          displayName: activePartner.displayName,
+                          photoURL: activePartner.photoURL,
+                          username: activePartner.username,
+                          coverURL: '',
+                          bio: '',
+                          role: 'user',
+                          membershipPlan: 'free',
+                          followersCount: 0,
+                          followingCount: 0,
+                          booksCount: 0,
+                          streakDays: 0,
+                          points: 0,
+                          isOnline: false,
+                          showOnlineStatus: true,
+                          publicActivity: true,
+                          createdAt: '',
+                          updatedAt: '',
+                        }) as UserProfile,
+                        `Let's read "${book.title}" together!`
+                      );
+                    } catch (err: any) {
+                      addToast(err?.message || 'Could not send reading invitation.', 'error');
+                    }
+                  }}
                 />
-              </div>
-            ) : (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-                <MessageSquare className="w-8 h-8 text-[#E43136] mb-2" />
-                <p className="text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">
-                  Your Messages
-                </p>
-                <p className="text-xs text-[#6E6E77] mt-0.5 mb-3">
-                  Select a conversation or start a new chat.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowNewChatModal(true)}
-                  className="px-3.5 py-2 rounded-xl bg-[#E43136] text-white text-xs font-semibold cursor-pointer"
-                >
-                  New Chat
-                </button>
               </div>
             )}
           </div>
+
         </div>
       )}
 
@@ -2445,59 +2411,60 @@ const AuthenticatedHubPage: React.FC<{
           </div>
 
           {/* RIGHT PANEL: Overlay/Modal-style group chat on desktop, full-screen on mobile */}
-          <div
-            className={`min-h-0 bg-white dark:bg-[#16161A] md:fixed md:inset-0 md:z-[100] md:flex md:items-center md:justify-center md:bg-black/40 md:backdrop-blur-sm ${
-              selectedGroupId
-                ? 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full'
-                : 'hidden'
-            }`}
-          >
-            {activeGroup ? (
+          {activeGroup && (
+            <div
+              className={`min-h-0 bg-white dark:bg-[#16161A] md:fixed md:inset-0 md:z-[100] md:flex md:items-center md:justify-center md:bg-black/40 md:backdrop-blur-sm ${
+                selectedGroupId
+                  ? 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full'
+                  : 'hidden'
+              }`}
+            >
               <div className="flex h-full w-full flex-col md:h-[85vh] md:max-h-[800px] md:w-[90vw] md:max-w-[1000px] md:rounded-3xl md:bg-white md:shadow-2xl md:dark:bg-[#16161A] overflow-hidden">
                 <GroupChatView
-                group={activeGroup}
-                messages={groupMessages}
-                currentUserId={currentUser.uid}
-                allUsers={users}
-                allBooks={books}
-                allFriends={acceptedFriends}
-                onBack={() => setSelectedGroupId(null)}
-                onSendMessage={async (text, options) => {
-                  await sendGroupMessage(activeGroup.id, text, options);
-                }}
-                onReactToMessage={async (groupId, messageId, emoji) => {
-                  await reactToGroupMessage(groupId, messageId, emoji);
-                }}
-                onInviteMember={async (targetUser) => {
-                  await inviteUserToGroup(
-                    activeGroup.id,
-                    activeGroup.name,
-                    activeGroup.avatarURL,
-                    targetUser
-                  );
-                  addToast(`Invited ${targetUser.displayName} to group`, 'success');
-                }}
-                onRemoveMember={async (memberId) => {
-                  await removeGroupMember(activeGroup.id, memberId);
-                  addToast('Member removed from group', 'info');
-                }}
-                onLeaveGroup={async () => {
-                  await leaveGroup(activeGroup.id);
-                  setSelectedGroupId(null);
-                  addToast('Left group', 'info');
-                }}
-                onForwardMessage={async (text, recipientUids) => {
-                  await forwardChatMessage(text, recipientUids);
-                  addToast('Message forwarded', 'success');
-                }}
-                onSubmitReport={async (reason, details, targetId) => {
-                  await submitReport('user', targetId, 'Group Message', `${reason}: ${details}`);
-                  addToast('Report submitted for review', 'info');
-                }}
+                  group={activeGroup}
+                  messages={groupMessages}
+                  currentUserId={currentUser.uid}
+                  allUsers={users}
+                  allBooks={books}
+                  allFriends={acceptedFriends}
+                  onBack={() => setSelectedGroupId(null)}
+                  onSendMessage={async (text, options) => {
+                    await sendGroupMessage(activeGroup.id, text, options);
+                  }}
+                  onReactToMessage={async (groupId, messageId, emoji) => {
+                    await reactToGroupMessage(groupId, messageId, emoji);
+                  }}
+                  onInviteMember={async (targetUser) => {
+                    await inviteUserToGroup(
+                      activeGroup.id,
+                      activeGroup.name,
+                      activeGroup.avatarURL,
+                      targetUser
+                    );
+                    addToast(`Invited ${targetUser.displayName} to group`, 'success');
+                  }}
+                  onRemoveMember={async (memberId) => {
+                    await removeGroupMember(activeGroup.id, memberId);
+                    addToast('Member removed from group', 'info');
+                  }}
+                  onLeaveGroup={async () => {
+                    await leaveGroup(activeGroup.id);
+                    setSelectedGroupId(null);
+                    addToast('Left group', 'info');
+                  }}
+                  onForwardMessage={async (text, recipientUids) => {
+                    await forwardChatMessage(text, recipientUids);
+                    addToast('Message forwarded', 'success');
+                  }}
+                  onSubmitReport={async (reason, details, targetId) => {
+                    await submitReport('user', targetId, 'Group Message', `${reason}: ${details}`);
+                    addToast('Report submitted for review', 'info');
+                  }}
                 />
               </div>
-            ) : null}
-          </div>
+            </div>
+          )}
+
         </div>
       )}
 
@@ -2904,7 +2871,7 @@ const AuthenticatedHubPage: React.FC<{
               type="text"
               value={nicknameInput}
               onChange={(e) => setNicknameInput(e.target.value)}
-              placeholder="e.g. Muzammil 👑 or Bestie"
+              placeholder="e.g. M. WAK 👑 or Bestie"
               maxLength={40}
               className="w-full px-3.5 py-2 text-xs rounded-xl border border-[#DDDDE3] dark:border-[#2A2A36] bg-[#FAFAFB] dark:bg-[#121217] text-[#202020] dark:text-white focus:outline-none focus:border-[#E43136] mb-4"
               autoFocus

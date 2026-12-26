@@ -1,0 +1,8 @@
+# Project: Redcover (Read • Write • Publish • Connect • Co-Read)
+- **Backend/DB:** Firebase (Auth, Firestore / Realtime Database, Hosting/Storage)
+- **Rules:**
+  1. Write clean, modular code. Do NOT rewrite entire files; show only targeted edits.
+  2. Always use Firebase Modular SDK (v9+ syntax: `getFirestore`, `doc`, `getDoc`, etc.), never legacy namespaced syntax.
+  3. Keep Firestore reads minimal (use `limit()`, `select()`, or local caching where possible) to stay within Firebase Spark (free) tier limits.
+  4. Never modify `firebase.json`, `.firebaserc`, or `firestore.rules` unless explicitly asked.
+  5. Keep explanations ultra-brief (1-2 lines max) to save output tokens.

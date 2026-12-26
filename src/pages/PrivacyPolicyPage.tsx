@@ -33,7 +33,7 @@ export const PrivacyPolicyPage: React.FC = () => {
             1. Introduction & Overview
           </h2>
           <p>
-            Welcome to Redcover (<a href="https://redcover.app" className="text-[#E43136] font-medium underline">https://redcover.app</a>). Redcover is a social reading and publishing platform created by Muzammil Khan, designed to bring together readers, authors, and book communities.
+            Welcome to Redcover (<a href="https://redcover.app" className="text-[#E43136] font-medium underline">https://redcover.app</a>). Redcover is a social reading and publishing platform created by M. WAK, designed to bring together readers, authors, and book communities.
           </p>
           <p>
             This Privacy Policy describes how Redcover collects, uses, stores, and protects your information when you access our website, applications, APIs, and associated digital services. We are committed to transparency and respecting your digital privacy.
@@ -200,7 +200,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           </p>
           <div className="p-4 rounded-xl bg-[#FAFAFB] dark:bg-[#1C1C24] border border-[#DDDDE3] dark:border-[#2A2A36] space-y-1 text-xs">
             <p className="font-bold text-[#202020] dark:text-[#F5F5F7]">Redcover Privacy Office</p>
-            <p>Founder & CEO: Muzammil Khan (AI & Data Science)</p>
+            <p>Founder & CEO: M. WAK (AI & Data Science)</p>
             <p>
               Email:{' '}
               <a href="mailto:engeeo.io@gmail.com" className="text-[#E43136] font-semibold underline">

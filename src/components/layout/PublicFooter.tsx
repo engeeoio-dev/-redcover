@@ -34,11 +34,11 @@ export const PublicFooter: React.FC = () => {
             {/* Founder Credit Pill */}
             <div className="inline-flex items-center gap-3 p-2.5 rounded-xl bg-[#FAFAFB] dark:bg-[#121217] border border-[#DDDDE3] dark:border-[#22222A]">
               <div className="w-9 h-9 rounded-full bg-[#E43136]/10 text-[#E43136] font-bold text-xs flex items-center justify-center shrink-0">
-                MK
+                MW
               </div>
               <div className="text-left">
                 <p className="text-xs font-bold text-[#202020] dark:text-[#F5F5F7] leading-tight">
-                  Muzammil Khan
+                  M. WAK
                 </p>
                 <p className="text-[11px] text-[#6E6E77] dark:text-[#9E9EA8]">
                   Founder & CEO • AI & Data Science

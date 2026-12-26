@@ -445,11 +445,11 @@ export const PublicLandingPage: React.FC = () => {
           {/* Founder Section */}
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-[#E43136] text-white font-bold flex items-center justify-center shrink-0 text-xs">
-              MK
+              MW
             </div>
             <div>
               <p className="text-[10px] text-gray-400 font-medium">Founder &amp; CEO</p>
-              <p className="font-bold text-white text-xs">Muzammil Khan</p>
+              <p className="font-bold text-white text-xs">M. WAK</p>
               <p className="text-[10px] text-gray-400">AI &amp; Data Science</p>
             </div>
           </div>

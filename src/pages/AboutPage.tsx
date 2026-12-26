@@ -119,17 +119,17 @@ export const AboutPage: React.FC = () => {
         </span>
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
           <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-[#E43136] to-[#99151B] text-white flex items-center justify-center text-2xl font-bold shrink-0 shadow-md">
-            MK
+            MW
           </div>
           <div className="space-y-2">
             <h3 className="font-display text-xl sm:text-2xl font-bold text-[#202020] dark:text-[#F5F5F7]">
-              Muzammil Khan
+              M. WAK
             </h3>
             <p className="text-xs sm:text-sm font-semibold text-[#E43136]">
               Founder & CEO • AI & Data Science
             </p>
             <p className="text-xs sm:text-sm text-[#6E6E77] dark:text-[#9E9EA8] leading-relaxed max-w-xl">
-              Passionate about technology, algorithms, and digital literature. Muzammil founded Redcover with the ambition to build modern, community-driven reading software that brings people together across India and the global reading landscape.
+              Passionate about technology, algorithms, and digital literature. M. WAK founded Redcover with the ambition to build modern, community-driven reading software that brings people together across India and the global reading landscape.
             </p>
           </div>
         </div>
