@@ -33,7 +33,16 @@ const CopyrightPolicyPage = React.lazy(() => import('./pages/CopyrightPolicyPage
 
 const InitialHomeRoute: React.FC = () => {
   const { authInitialized, firebaseUser } = useRedcover();
-  if (!authInitialized) return null;
+  if (!authInitialized) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center bg-white dark:bg-[#121216]">
+        <div className="flex items-center gap-2 text-sm font-medium text-[#777782]">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" />
+          <span>Loading Redcover...</span>
+        </div>
+      </div>
+    );
+  }
   return firebaseUser ? <HomePage /> : <Navigate to="/auth" replace state={{ signInRequired: true }} />;
 };
 
