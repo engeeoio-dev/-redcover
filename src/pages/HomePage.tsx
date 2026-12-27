@@ -16,6 +16,7 @@ import {
 } from '../models/types';
 import { BookCover, UserAvatar } from '../components/common/UIPrimitives';
 import { SocialFeedCard, UnifiedFeedItem } from '../components/social/SocialFeedCard';
+import { MomentsBar } from '../components/social/MomentsBar';
 
 import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
@@ -89,30 +90,18 @@ export const HomePage: React.FC = () => {
     return s;
   }, [friendships, firebaseUser]);
 
-  // Moments row (Instagram Notes style)
   const momentsRow = () => {
-    if (!moments.length) return null;
+    if (!firebaseUser) return null;
     return (
-      <section className="my-4">
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar">
-          {moments.map((moment) => (
-            <div
-              key={moment.id}
-              className="relative flex shrink-0 w-20 shrink-0 rounded-xl bg-white dark:bg-[#16161A] p-2 shadow-sm transition-colors duration-150 hover:shadow-lg hover:shadow-white/20 dark:hover:shadow-black/30"
-            >
-              <img
-                src={moment.authorAvatar || ''}
-                alt={moment.authorName}
-                className="w-8 h-8 rounded-full object-cover border-2 border-[#E43136] dark:border-white/10"
-              />
-              <div className="mt-1 text-xs text-[#202020] dark:text-white truncate" title={moment.text}>
-                {moment.text.slice(0, 30)}{moment.text.length > 30 ? '…' : ''}
-              </div>
-              <p className="text-[10px] text-[#777782] dark:text-[#9E9EA9] line-clamp-1">{moment.authorName}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <div className="bg-white dark:bg-[#16161A] rounded-xl sm:rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-3 sm:p-4">
+        <MomentsBar
+          currentUserId={currentUser?.uid || ''}
+          currentUser={currentUser}
+          moments={moments}
+          friendships={friendships}
+          allUsers={users}
+        />
+      </div>
     );
   };
 
@@ -526,12 +515,12 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
-      {momentsRow()}
       {/* ================================================================= */}
       {/* INSTAGRAM-STYLE MAIN BOOKS & SOCIAL FEED COLUMN                   */}
       {/* ================================================================= */}
       <div className="lg:col-span-8 space-y-3 sm:space-y-4 min-w-0">
-
+        {/* Moments Strip */}
+        {momentsRow()}
 
         {/* Feed Filter Tabs: For You | Following | Latest | Trending */}
         <div className="bg-white dark:bg-[#16161A] rounded-xl sm:rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-1 sm:p-1.5 flex items-center justify-between gap-2">
