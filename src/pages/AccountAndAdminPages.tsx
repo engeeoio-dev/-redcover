@@ -1372,7 +1372,7 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className={`relative -mx-3 -my-4 flex min-h-[calc(100dvh-3.5rem)] items-start justify-center overflow-hidden ${isLight ? 'bg-white text-[#1A1A1F]' : 'bg-[#07070B] text-white'} sm:-mx-6 sm:-my-6 sm:items-center lg:-mx-8`}>
+    <div className={`relative flex min-h-full w-full items-start justify-center overflow-y-auto ${isLight ? 'bg-white text-[#1A1A1F]' : 'bg-[#07070B] text-white'} sm:items-center`}>
       {/* Immersive background artwork & glowing ambient gradients */}
       <img src="/assets/redcover-signin-worlds.png" alt="Readers exploring stories and sharing books on Redcover" className="absolute inset-0 h-full w-full object-cover object-center opacity-40 scale-105 transition-transform duration-1000" fetchPriority="high" />
       <div className={`absolute inset-0 bg-gradient-to-tr ${isLight ? 'from-white via-white/70 to-transparent' : 'from-[#07070B] via-[#07070B]/80 to-transparent'}`} />

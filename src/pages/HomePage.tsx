@@ -5,6 +5,7 @@ import {
   BookOpen,
   Heart,
   BookMarked,
+  Users,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
 import {
@@ -55,6 +56,7 @@ export const HomePage: React.FC = () => {
     postLikes,
     postComments,
     follows,
+    friendships,
     firebaseUser,
     currentUser,
   } = useRedcover();

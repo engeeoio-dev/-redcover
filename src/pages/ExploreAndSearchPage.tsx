@@ -21,7 +21,7 @@ import { db, defaultDb } from '../services/firebase/firebaseConfig';
 import { normalizeBookDoc } from '../services/firebase/storageService';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { Book, REDCOVER_CATEGORIES } from '../models/types';
-import { BookCard, EmptyState, UserCard } from '../components/common/UIPrimitives';
+import { BookCard, EmptyState, UserCard, BookCover } from '../components/common/UIPrimitives';
 import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
 type SortOption = 'popular' | 'views' | 'likes' | 'recent' | 'alpha';

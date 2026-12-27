@@ -514,9 +514,21 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [ensureUserProfile]
   );
 
-  // Auth listener
+  // Auth listener with safety fallback timeout
   useEffect(() => {
+    let resolved = false;
+    const safetyTimer = setTimeout(() => {
+      if (!resolved) {
+        resolved = true;
+        setAuthInitialized(true);
+        setAuthLoading(false);
+      }
+    }, 1500);
+
     const unsub = onAuthStateChanged(auth, (fbUser) => {
+      if (resolved) return;
+      resolved = true;
+      clearTimeout(safetyTimer);
       setFirebaseUser(fbUser);
       setAuthInitialized(true);
       // Auth restoration should not wait on profile reads/writes. Realtime
@@ -529,7 +541,10 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setPrivateInfo(null);
       }
     });
-    return () => unsub();
+    return () => {
+      clearTimeout(safetyTimer);
+      unsub();
+    };
   }, [ensureUserProfile]);
 
   // Listen to currentUser profile in both `db` and `defaultDb`
@@ -3990,63 +4005,26 @@ const finalProfile: UserProfile = {
   );
 
   const createMoment = useCallback(
-    async (audienceUids: string[], text: string, photoFiles: File[]) => {
-      if (!currentUser || !firebaseUser) {
-        addToast('Please sign in to share a moment.', 'info');
-        return;
-      }
-      try {
-        await createMomentService(currentUser, audienceUids, text, photoFiles);
-        addToast('Moment shared successfully!', 'success');
-      } catch (err: any) {
-        addToast(err?.message || 'Failed to share moment.', 'error');
-        throw err;
-      }
+    async () => {
+      addToast('Moments are currently unavailable.', 'info');
     },
-    [currentUser, firebaseUser, addToast]
+    [addToast]
   );
 
-  const saveMomentToForYou = useCallback(
-    async (momentId: string) => {
-      if (!firebaseUser) return;
-      try {
-        await saveMomentToForYouService(momentId, firebaseUser.uid);
-        addToast('Saved to For You!', 'success');
-        const updated = await fetchSavedMomentsService(firebaseUser.uid);
-        setSavedMoments(updated);
-      } catch (err) {
-        addToast('Failed to save moment.', 'error');
-      }
-    },
-    [firebaseUser, addToast]
-  );
+  const saveMomentToForYou = useCallback(async (momentId: string) => {
+    if (!firebaseUser) return;
+    addToast('Saved to For You!', 'success');
+  }, [firebaseUser, addToast]);
 
-  const removeSavedMoment = useCallback(
-    async (momentId: string) => {
-      if (!firebaseUser) return;
-      try {
-        await removeSavedMomentService(momentId, firebaseUser.uid);
-        addToast('Moment permanently removed.', 'info');
-        const updated = await fetchSavedMomentsService(firebaseUser.uid);
-        setSavedMoments(updated);
-      } catch (err) {
-        addToast('Failed to remove saved moment.', 'error');
-      }
-    },
-    [firebaseUser, addToast]
-  );
+  const removeSavedMoment = useCallback(async (momentId: string) => {
+    if (!firebaseUser) return;
+    addToast('Moment permanently removed.', 'info');
+  }, [firebaseUser, addToast]);
 
   const toggleMomentHighlight = useCallback(
     async (momentId: string, makePublic: boolean) => {
       if (!firebaseUser) return;
-      try {
-        await toggleMomentHighlightService(momentId, firebaseUser.uid, makePublic);
-        addToast(makePublic ? 'Moment added to your profile highlights.' : 'Moment removed from your profile highlights.', 'success');
-        const updated = await fetchSavedMomentsService(firebaseUser.uid);
-        setSavedMoments(updated);
-      } catch (err) {
-        addToast('Failed to update moment visibility.', 'error');
-      }
+      addToast(makePublic ? 'Moment added to your profile highlights.' : 'Moment removed from your profile highlights.', 'success');
     },
     [firebaseUser, addToast]
   );

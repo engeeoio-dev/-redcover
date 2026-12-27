@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence, inMemoryPersistence } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getDatabase } from 'firebase/database';
@@ -11,6 +11,13 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const defaultDb = getFirestore(app);
 export const auth = getAuth(app);
+try {
+  void setPersistence(auth, browserLocalPersistence).catch(() => {
+    void setPersistence(auth, inMemoryPersistence);
+  });
+} catch {
+  // Ignore persistence errors in restricted environments
+}
 export const storage = getStorage(app);
 export const functions = getFunctions(app, 'us-central1');
 

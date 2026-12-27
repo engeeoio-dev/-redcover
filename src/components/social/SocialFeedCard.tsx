@@ -232,6 +232,7 @@ export const SocialFeedCard: React.FC<{
         likes: item.baseLikesCount || 0,
         chaptersCount: item.totalChapters || 1,
         format: 'story' as const,
+        contentType: 'standard' as const,
       }
     : null;
   const graphicNovelPartCount = bookDisplayData?.contentType === 'graphic_novel'

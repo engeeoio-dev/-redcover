@@ -433,6 +433,7 @@ export function subscribeRtdbUserChats(
 
       for (const chatId of activeChatIds) {
         if (!unsubscribers.has(chatId)) {
+          if (!rtdb) return;
           const chatRef = ref(rtdb, `chats/${chatId}`);
           const unsubChat = onValue(
             chatRef,
