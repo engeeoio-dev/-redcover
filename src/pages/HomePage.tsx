@@ -15,6 +15,7 @@ import {
 } from '../models/types';
 import { BookCover, UserAvatar } from '../components/common/UIPrimitives';
 import { SocialFeedCard, UnifiedFeedItem } from '../components/social/SocialFeedCard';
+import { MomentsBar } from '../components/social/MomentsBar';
 import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
 function formatRelativeTimeShort(iso: string): string {
@@ -55,6 +56,7 @@ export const HomePage: React.FC = () => {
     postComments,
     follows,
     friendships,
+    moments,
     firebaseUser,
     currentUser,
   } = useRedcover();
@@ -500,85 +502,17 @@ export const HomePage: React.FC = () => {
       {/* INSTAGRAM-STYLE MAIN BOOKS & SOCIAL FEED COLUMN                   */}
       {/* ================================================================= */}
       <div className="lg:col-span-8 space-y-3 sm:space-y-4 min-w-0">
-        {firebaseUser && myRecentReadBooks.length > 0 && (
-          <>
-            <section
-              aria-label="Recently read books"
-              className="rounded-xl border border-[#DDDDE3] bg-white p-2.5 dark:border-[#2C2C35] dark:bg-[#16161A] sm:rounded-2xl sm:p-3"
-            >
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <h2 className="text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">Recently Read</h2>
-                <Link to="/hub/history" className="shrink-0 text-xs font-semibold text-[#E43136] hover:underline">
-                  More
-                </Link>
-              </div>
-              {myRecentReadBooks.length > 0 ? (
-                <div className="flex snap-x gap-3 overflow-x-auto pb-1 no-scrollbar">
-                  {myRecentReadBooks.map(({ book, progress }) => (
-                    <div
-                      key={book.id}
-                      className="flex w-[210px] shrink-0 snap-start items-center gap-2.5 rounded-xl border border-[#EEEEF2] p-2 dark:border-[#262630] sm:w-[230px]"
-                    >
-                      <Link to={`/book/${book.id}`} className="flex min-w-0 flex-1 items-center gap-2.5">
-                        <div className="h-16 w-12 shrink-0 overflow-hidden rounded-lg">
-                          <BookCover book={book} size="xs" className="h-full w-full" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">{book.title}</p>
-                          <p className="mt-0.5 truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">{book.authorName}</p>
-                          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[#EAEAEF] dark:bg-[#262630]">
-                            <div className="h-full rounded-full bg-[#E43136]" style={{ width: `${Math.min(100, progress.percentage)}%` }} />
-                          </div>
-                          <span className="mt-1 block text-[10px] font-semibold text-[#E43136]">{progress.percentage}% read</span>
-                        </div>
-                      </Link>
-                      <Link
-                        to={`/book/${book.id}`}
-                        title={`View details for ${book.title}`}
-                        aria-label={`View details for ${book.title}`}
-                        className="shrink-0 rounded-lg bg-[#FFF3F4] px-2 py-1 text-[10px] font-bold text-[#E43136] transition-colors hover:bg-[#E43136] hover:text-white dark:bg-[#2D1619]"
-                      >
-                        Details
-                      </Link>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                null
-              )}
-            </section>
-
-          </>
-        )}
-
-        {firebaseUser && feedFilter === 'for_you' && myLikedBooks.length > 0 && (
-          <section
-            aria-label="Your liked books"
-            className="rounded-xl border border-[#DDDDE3] bg-white p-3 dark:border-[#2C2C35] dark:bg-[#16161A] sm:rounded-2xl sm:p-4"
-          >
-            <div className="mb-3 flex items-center gap-2">
-              <Heart className="h-4 w-4 fill-[#E43136] text-[#E43136]" />
-              <h2 className="text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">Liked books</h2>
-              <span className="ml-auto text-[11px] text-[#777780] dark:text-[#9E9EA9]">Your collection</span>
-            </div>
-            <div className="flex snap-x gap-3 overflow-x-auto pb-1 no-scrollbar">
-              {myLikedBooks.map((book) => (
-                <Link
-                  key={book.id}
-                  to={`/book/${book.id}`}
-                  className="group flex w-[190px] shrink-0 snap-start items-center gap-3 rounded-xl border border-[#EEEEF2] bg-[#FAFAFB] p-2 transition-colors hover:border-[#E43136]/40 hover:bg-[#FFF7F7] dark:border-[#262630] dark:bg-[#1C1C23] dark:hover:bg-[#25191C]"
-                >
-                  <div className="h-[68px] w-[50px] shrink-0 overflow-hidden rounded-lg shadow-sm">
-                    <BookCover book={book} size="xs" className="h-full w-full" />
-                  </div>
-                  <span className="min-w-0 flex-1">
-                    <span className="block line-clamp-2 text-xs font-semibold text-[#202020] group-hover:text-[#E43136] dark:text-[#F4F4F6]">{book.title}</span>
-                    <span className="mt-1 block truncate text-[10px] text-[#777780] dark:text-[#9E9EA9]">{book.authorName}</span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </section>
+        {/* Moments Strip */}
+        {firebaseUser && (
+          <div className="bg-white dark:bg-[#16161A] rounded-xl sm:rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-3 sm:p-4">
+            <MomentsBar
+              currentUserId={currentUser?.uid || ''}
+              currentUser={currentUser}
+              moments={moments}
+              friendships={friendships}
+              allUsers={users}
+            />
+          </div>
         )}
 
         {/* Feed Filter Tabs: For You | Following | Latest | Trending */}
