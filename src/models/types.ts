@@ -128,6 +128,8 @@ export interface Book {
   chaptersCount: number;
   featured: boolean;
   status: BookStatus;
+  visibility?: 'public' | 'private';
+  shareToken?: string;
   createdAt: string;
   updatedAt: string;
   sourceDb?: 'applet' | 'default' | 'catalog';

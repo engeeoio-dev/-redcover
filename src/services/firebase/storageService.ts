@@ -754,6 +754,8 @@ export function normalizeBookDoc(
       raw.status === 'draft' || raw.status === 'pending' || raw.status === 'removed'
         ? raw.status
         : 'published',
+    visibility: raw.visibility === 'private' ? 'private' : 'public',
+    shareToken: raw.shareToken ? String(raw.shareToken) : undefined,
     createdAt: toIsoString(raw.createdAt || raw.publishedAt || raw.timestamp),
     updatedAt: toIsoString(raw.updatedAt || raw.createdAt || raw.publishedAt || raw.timestamp),
     sourceDb,

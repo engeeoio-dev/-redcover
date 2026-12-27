@@ -97,7 +97,20 @@ type EditorPaper = 'light' | 'sepia' | 'dark';
 
 const STUDIO_CATEGORIES = REDCOVER_CATEGORIES.filter((c) => c !== 'All');
 
-export const CreateBookPage: React.FC = () => {
+interface CreateBookPageProps {
+  initialTab?: DashboardTab;
+  embedded?: boolean;
+  prefillPdf?: { file: File; title?: string; description?: string } | null;
+  onPrefillPdfConsumed?: () => void;
+}
+
+export const CreateBookPage: React.FC<CreateBookPageProps> = ({
+  initialTab = 'all',
+  embedded = false,
+  prefillPdf = null,
+  onPrefillPdfConsumed,
+}) => {
+  const uploadFirst = initialTab === 'upload';
   const [searchParams, setSearchParams] = useSearchParams();
   const editBookIdFromUrl = searchParams.get('edit') || undefined;
   const navigate = useNavigate();
@@ -111,10 +124,11 @@ export const CreateBookPage: React.FC = () => {
     theme,
   } = useRedcover();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const initialPdfHandledRef = useRef<File | null>(null);
 
   // Studio Mode: either on Main Create Dashboard or inside a Book Workspace
   const [workspaceOpen, setWorkspaceOpen] = useState<boolean>(Boolean(editBookIdFromUrl));
-  const [dashboardTab, setDashboardTab] = useState<DashboardTab>('all');
+  const [dashboardTab, setDashboardTab] = useState<DashboardTab>(initialTab);
 
   // Active Book Workspace Screen (8 dedicated screens)
   const [activeScreen, setActiveScreen] = useState<StudioScreen>('editor');
@@ -125,14 +139,14 @@ export const CreateBookPage: React.FC = () => {
   const [subtitle, setSubtitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<string>(STUDIO_CATEGORIES[0] || 'Fiction');
-  const [format, setFormat] = useState<BookFormat>('story');
+  const [format, setFormat] = useState<BookFormat>(uploadFirst ? 'pdf' : 'story');
   const [contentType, setContentType] = useState<BookContentType>('standard');
   const [ageRating, setAgeRating] = useState<BookAgeRating>('all');
   const [seriesId, setSeriesId] = useState('');
   const [seriesTitle, setSeriesTitle] = useState('');
   const [episodeNumber, setEpisodeNumber] = useState(1);
   const [seriesCoverURL, setSeriesCoverURL] = useState('');
-  const [availableModes, setAvailableModes] = useState<BookReadingMode[]>(['text', 'audio']);
+  const [availableModes, setAvailableModes] = useState<BookReadingMode[]>(uploadFirst ? ['pdf', 'text', 'audio'] : ['text', 'audio']);
   const [language, setLanguage] = useState('English');
   const [coverURL, setCoverURL] = useState('');
   const [fileURL, setFileURL] = useState('');
@@ -226,11 +240,16 @@ export const CreateBookPage: React.FC = () => {
   }, [myBooks]);
 
   // Sync URL query param `?edit=bookId` with workspace state
+  const hadEditParamRef = useRef(Boolean(editBookIdFromUrl));
   useEffect(() => {
     if (editBookIdFromUrl) {
       setActiveBookId(editBookIdFromUrl);
       setWorkspaceOpen(true);
+    } else if (hadEditParamRef.current) {
+      setWorkspaceOpen(false);
+      setActiveBookId(undefined);
     }
+    hadEditParamRef.current = Boolean(editBookIdFromUrl);
   }, [editBookIdFromUrl]);
 
   // Load local Story Bible & Media Library from localStorage
@@ -404,6 +423,13 @@ export const CreateBookPage: React.FC = () => {
     setSearchParams({}, { replace: true });
   };
 
+  const exitEmbeddedStudio = (): boolean => {
+    if (!embedded) return false;
+    const inStudioPath = window.location.pathname === '/studio' || window.location.pathname.startsWith('/studio/');
+    navigate(`${inStudioPath ? '/studio' : ''}/content`);
+    return true;
+  };
+
   // Cover Upload
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -486,26 +512,29 @@ export const CreateBookPage: React.FC = () => {
   ) : null;
 
   // PDF Upload + Automatic PDF-to-Text & Page-1 Cover Extraction
-  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !currentUser) return;
+  const processPdfFile = async (
+    file: File,
+    options?: { initialTitle?: string; initialDescription?: string; modes?: BookReadingMode[] }
+  ) => {
+    if (!currentUser) return;
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       setError('Please upload a valid PDF document.');
       return;
     }
-    if (availableModes.length === 0) {
+    const activeModes = options?.modes || availableModes;
+    if (activeModes.length === 0) {
       setError('Choose at least one book format before selecting the PDF.');
       return;
     }
 
-    const wantsPdf = availableModes.includes('pdf');
-    const wantsText = availableModes.includes('text') || availableModes.includes('audio');
+    const wantsPdf = activeModes.includes('pdf');
+    const wantsText = activeModes.includes('text') || activeModes.includes('audio');
     setFormat(wantsPdf ? 'pdf' : 'story');
     setPdfFileName(file.name);
     setUploadingPdf(true);
     setExtractingPdf(true);
     setPdfProgress(0);
+    setPdfExtractStage('');
     setError('');
 
     try {
@@ -525,10 +554,12 @@ export const CreateBookPage: React.FC = () => {
       setPdfPageCount(extracted.numPages);
       setPdfExtractedSummary(wantsText ? extracted.summaryPreview : '');
 
-      if (!title.trim() && extracted.title) {
+      const preferredTitle = options?.initialTitle?.trim() || title.trim();
+      if (!preferredTitle && extracted.title) {
         setTitle(extracted.title);
       }
-      if (!description.trim() && extracted.summaryPreview) {
+      const preferredDescription = options?.initialDescription?.trim() || description.trim();
+      if (!preferredDescription && extracted.summaryPreview) {
         setDescription(extracted.summaryPreview);
       }
       if (!subtitle.trim() && extracted.subject) {
@@ -583,7 +614,7 @@ export const CreateBookPage: React.FC = () => {
         }
       }
 
-      const selectedFormatLabels = availableModes
+      const selectedFormatLabels = activeModes
         .map((mode) => ({ pdf: 'original PDF', text: 'text', audio: 'audio narration' })[mode])
         .join(', ');
       addToast(
@@ -599,6 +630,46 @@ export const CreateBookPage: React.FC = () => {
       setExtractingPdf(false);
     }
   };
+
+  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processPdfFile(file);
+  };
+
+  useEffect(() => {
+    if (!prefillPdf || !currentUser) return;
+    if (initialPdfHandledRef.current === prefillPdf.file) return;
+    initialPdfHandledRef.current = prefillPdf.file;
+
+    setWorkspaceOpen(false);
+    setDashboardTab('upload');
+    setActiveBookId(undefined);
+    setSearchParams({}, { replace: true });
+    setContentType('standard');
+    setFormat('pdf');
+    setAvailableModes(['pdf']);
+    setTitle(prefillPdf.title || '');
+    setDescription(prefillPdf.description || '');
+    setPdfFileName('');
+    setPdfPageCount(0);
+    setPdfExtractedSummary('');
+    setPdfExtractStage('');
+    setFileURL('');
+    setCoverURL('');
+    setError('');
+    setSuccessMsg('');
+
+    void processPdfFile(prefillPdf.file, {
+      initialTitle: prefillPdf.title,
+      initialDescription: prefillPdf.description,
+      modes: ['pdf'],
+    });
+    onPrefillPdfConsumed?.();
+    // The ref prevents re-processing the same handoff file on re-renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillPdf, currentUser, onPrefillPdfConsumed]);
 
   // Media Library / Manuscript Image Upload to Firebase Storage
   const handleManuscriptImageUpload = async (
@@ -1021,7 +1092,7 @@ export const CreateBookPage: React.FC = () => {
           ? 'Book published to Redcover!'
           : `Saved at ${timeStr}`
       );
-      if (!workspaceOpen && status === 'published') {
+      if (!embedded && !workspaceOpen && status === 'published') {
         navigate(contentType === 'graphic_novel' ? `/graphic-novel/${savedBookId}` : `/read/${savedBookId}`);
       }
     } catch (err: any) {
@@ -1181,6 +1252,7 @@ export const CreateBookPage: React.FC = () => {
     return (
       <div className="flex-1 min-h-0 w-full max-w-[1440px] mx-auto flex flex-col overflow-hidden bg-white dark:bg-[#16161A] md:border-x border-[#DDDDE3] dark:border-[#2C2C35]">
         {/* Fixed Top Studio Header */}
+        {!embedded && (
         <header className="shrink-0 h-14 px-4 sm:px-6 border-b border-[#DDDDE3] dark:border-[#2C2C35] flex items-center justify-between gap-4 bg-white dark:bg-[#1E1E24]">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#E43136] text-white flex items-center justify-center shrink-0">
@@ -1261,8 +1333,20 @@ export const CreateBookPage: React.FC = () => {
               <Upload className="w-3.5 h-3.5" />
               <span>2. Upload Book</span>
             </button>
+
+            {/* Redcover Studio Button (Large & Prominent) */}
+            <a
+              href="https://studio.redcover.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap inline-flex items-center gap-2 bg-gradient-to-r from-[#E43136] via-rose-600 to-[#C9272D] text-white shadow-md hover:shadow-lg hover:opacity-95 transition-all cursor-pointer scale-105"
+            >
+              <Sparkles className="w-4 h-4 animate-pulse" />
+              <span>Redcover Studio ↗</span>
+            </a>
           </nav>
         </header>
+        )}
 
         {/* Scrollable Content Panel inside Fixed Viewport */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 bg-[#FAFAFB] dark:bg-[#000000]">
@@ -1403,7 +1487,7 @@ export const CreateBookPage: React.FC = () => {
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#F1F1F4] dark:border-[#262626]">
                 <button
                   type="button"
-                  onClick={() => setDashboardTab('all')}
+                  onClick={() => { if (!exitEmbeddedStudio()) setDashboardTab('all'); }}
                   className="px-4 py-2 rounded-lg border border-[#DDDDE3] dark:border-[#262626] text-xs font-semibold cursor-pointer"
                 >
                   Cancel
@@ -1835,7 +1919,7 @@ export const CreateBookPage: React.FC = () => {
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#F1F1F4] dark:border-[#262626]">
                     <button
                       type="button"
-                      onClick={() => setDashboardTab('all')}
+                      onClick={() => { if (!exitEmbeddedStudio()) setDashboardTab('all'); }}
                       className="px-4 py-2.5 rounded-lg border border-[#DDDDE3] dark:border-[#262626] text-xs font-semibold cursor-pointer"
                     >
                       Cancel
@@ -2079,6 +2163,7 @@ export const CreateBookPage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                if (exitEmbeddedStudio()) return;
                 setWorkspaceOpen(false);
                 setSearchParams({}, { replace: true });
               }}

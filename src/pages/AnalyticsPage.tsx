@@ -21,6 +21,7 @@ import {
 import { useRedcover } from '../contexts/RedcoverContext';
 import { BookCover, UserAvatar } from '../components/common/UIPrimitives';
 import { Book } from '../models/types';
+import { getStudioHref } from '../config/studio';
 
 export const AnalyticsPage: React.FC = () => {
   const { currentUser, books, readingProgress, savedBooks, likedBooks, reviews } = useRedcover();
@@ -301,7 +302,15 @@ export const AnalyticsPage: React.FC = () => {
                   <div className="text-[11px] text-[#6E6E77] dark:text-[#9E9EA8]">
                     {book.reviewsCount} reader reviews
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Link
+                      to={getStudioHref(`/analytics/${book.id}`)}
+                      title={`Open deep analytics for ${book.title}`}
+                      className="px-3 py-1.5 rounded-lg border border-[#E43136]/30 text-[#E43136] text-xs font-semibold hover:bg-[#FFF0F1] dark:hover:bg-[#2A1518] transition-colors inline-flex items-center gap-1"
+                    >
+                      <BarChart3 className="w-3.5 h-3.5" />
+                      <span>Deep Analytics</span>
+                    </Link>
                     <Link
                       to={`/book/${book.id}`}
                       className="px-3 py-1.5 rounded-lg border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold hover:border-[#E43136] transition-colors"

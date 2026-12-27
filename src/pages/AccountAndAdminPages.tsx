@@ -1211,7 +1211,9 @@ export const AuthPage: React.FC = () => {
   const isLight = theme === 'light' || theme === 'aurora-light';
   const navigate = useNavigate();
   const location = useLocation();
-  const signInRequired = Boolean((location.state as { signInRequired?: boolean } | null)?.signInRequired);
+  const authState = location.state as { signInRequired?: boolean; from?: string } | null;
+  const signInRequired = Boolean(authState?.signInRequired);
+  const loginRedirect = authState?.from && !authState.from.startsWith('/auth') && !authState.from.startsWith('/studio/auth') ? authState.from : '/';
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -1225,14 +1227,14 @@ export const AuthPage: React.FC = () => {
       </div>
     );
   }
-  if (firebaseUser) return <Navigate to="/" replace />;
+  if (firebaseUser) return <Navigate to={loginRedirect} replace />;
 
   const handleGoogle = async () => {
     setFormError(null);
     setSubmitting(true);
     try {
       await loginWithGoogle();
-      navigate('/', { replace: true });
+      navigate(loginRedirect, { replace: true });
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Could not sign in with Google. Please try again.');
     } finally {

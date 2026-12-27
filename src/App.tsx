@@ -8,6 +8,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { RedcoverProvider, useRedcover } from './contexts/RedcoverContext';
 import { AppLayout } from './components/layout/AppLayout';
 import { TOGETHER_SERVERS_ENABLED } from './config/featureFlags';
+import { isStudioHost, isStudioPathname } from './config/studio';
 
 const HomePage = React.lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
 const ExplorePage = React.lazy(() => import('./pages/ExploreAndSearchPage').then((m) => ({ default: m.ExplorePage })));
@@ -18,6 +19,7 @@ const GraphicNovelReaderPage = React.lazy(() => import('./pages/GraphicNovelRead
 const GraphicNovelSeriesPage = React.lazy(() => import('./pages/GraphicNovelSeriesPage').then((m) => ({ default: m.GraphicNovelSeriesPage })));
 const HubPage = React.lazy(() => import('./pages/HubPage').then((m) => ({ default: m.HubPage })));
 const CreateBookPage = React.lazy(() => import('./pages/CreateBookPage').then((m) => ({ default: m.CreateBookPage })));
+const StudioPage = React.lazy(() => import('./pages/StudioPage').then((m) => ({ default: m.StudioPage })));
 const ProfilePage = React.lazy(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.ProfilePage })));
 const NotificationsPage = React.lazy(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.NotificationsPage })));
 const SettingsPage = React.lazy(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.SettingsPage })));
@@ -149,15 +151,32 @@ const RouteContent: React.FC = () => {
   );
 };
 
+const AppRouter: React.FC = () => {
+  const location = useLocation();
+  const studioRoute = isStudioHost() || isStudioPathname(location.pathname);
+
+  if (studioRoute) {
+    return (
+      <Suspense fallback={<div className="min-h-[100dvh] flex items-center justify-center bg-[#F9F9FB] dark:bg-[#0D0D11] text-sm text-[#6E6E77]">Loading Redcover Studio…</div>}>
+        <StudioPage />
+      </Suspense>
+    );
+  }
+
+  return (
+    <AppLayout>
+      <Suspense fallback={<div className="min-h-[40vh] flex items-center justify-center text-sm text-[#6E6E77]">Loading Redcover…</div>}>
+        <RouteContent />
+      </Suspense>
+    </AppLayout>
+  );
+};
+
 export default function App() {
   return (
     <RedcoverProvider>
       <BrowserRouter>
-        <AppLayout>
-          <Suspense fallback={<div className="min-h-[40vh] flex items-center justify-center text-sm text-[#6E6E77]">Loading Redcover…</div>}>
-            <RouteContent />
-          </Suspense>
-        </AppLayout>
+        <AppRouter />
       </BrowserRouter>
     </RedcoverProvider>
   );

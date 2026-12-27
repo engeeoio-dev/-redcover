@@ -2,7 +2,8 @@
   {
     "origin": [
       "https://redcover.app",
-      "https://www.redcover.app"
+      "https://www.redcover.app",
+      "https://studio.redcover.app"
     ],
     "method": [
       "GET",

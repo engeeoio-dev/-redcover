@@ -315,7 +315,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               { to: '/', label: 'Home', end: true },
               { to: '/explore', label: 'Explore', end: false },
               { to: '/hub/for-you', label: 'For You', end: false },
-              { to: '/create', label: 'Create', end: false },
+              { to: '/create', label: 'Books', end: false },
             ].map((item) => (
               <NavLink
                 key={item.to}
@@ -492,6 +492,16 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                         <TrendingUp className="w-3.5 h-3.5 text-[#E43136]" />
                         <span>Book & Account Analytics</span>
                       </Link>
+                      <a
+                        href="https://studio.redcover.app"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={closeDropdown}
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-[#E43136] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Redcover Studio ↗</span>
+                      </a>
                       <Link
                         to="/settings"
                         onClick={closeDropdown}
@@ -654,15 +664,15 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         <NavLink
           to="/create"
           replace
-          aria-label="Create"
-          title="Create"
+          aria-label="Books"
+          title="Books"
           className={({ isActive }) =>
             `flex h-11 min-w-0 flex-1 max-w-[64px] flex-col items-center justify-center rounded-xl transition-colors ${
               isActive ? 'bg-white/75 text-[#E43136] shadow-sm dark:bg-white/10' : 'text-[#6E6E77] hover:bg-white/40 dark:text-[#9E9EA8] dark:hover:bg-white/5'
             }`
           }
         >
-          <PlusCircle className="h-6 w-6" />
+          <BookOpen className="h-6 w-6" />
         </NavLink>
         <NavLink
           to="/hub/for-you"

@@ -54,6 +54,323 @@ exports.recordQualifiedBookView = onCall({ region: 'us-central1' }, async (reque
   });
 });
 
+exports.getAuthorBookAnalytics = onCall({ region: 'us-central1', timeoutSeconds: 60 }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in to view book analytics.');
+  const bookId = safeId(request.data?.bookId);
+  if (!bookId) throw new HttpsError('invalid-argument', 'Invalid book ID.');
+  const requestedRange = Number(request.data?.rangeDays);
+  const rangeDays = [7, 30, 90].includes(requestedRange) ? requestedRange : 30;
+
+  const bookSnap = await db.collection('books').doc(bookId).get();
+  if (!bookSnap.exists) throw new HttpsError('not-found', 'Book not found.');
+  const canRead = bookSnap.get('authorId') === uid
+    || request.auth.token?.hqRole === 'owner'
+    || request.auth.token?.email === OWNER_EMAIL;
+  if (!canRead) throw new HttpsError('permission-denied', 'Only this book author can view its analytics.');
+
+  const DOC_LIMIT = 5000;
+  const [viewsSnap, likesSnap, savesSnap, progressSnap, reviewsSnap, sessionsSnap] = await Promise.all([
+    db.collection('bookViews').where('bookId', '==', bookId).limit(DOC_LIMIT).get(),
+    db.collection('likes').where('bookId', '==', bookId).limit(DOC_LIMIT).get(),
+    db.collection('saves').where('bookId', '==', bookId).limit(DOC_LIMIT).get(),
+    db.collection('readingProgress').where('bookId', '==', bookId).limit(DOC_LIMIT).get(),
+    db.collection('reviews').where('bookId', '==', bookId).limit(1000).get(),
+    db.collection('readingSessions').where('bookId', '==', bookId).limit(1000).get(),
+  ]);
+
+  const viewDocs = viewsSnap.docs;
+  const likeDocs = likesSnap.docs;
+  const saveDocs = savesSnap.docs;
+  const progressDocs = progressSnap.docs;
+  const reviewDocs = reviewsSnap.docs;
+  const sessionDocs = sessionsSnap.docs;
+  const publicReviewDocs = reviewDocs.filter((doc) => doc.get('visibility') !== 'hidden');
+
+  const toMillis = (value) => {
+    if (!value) return null;
+    if (typeof value.toMillis === 'function') return value.toMillis();
+    if (value instanceof Date) return value.getTime();
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    const parsed = Date.parse(String(value));
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  const docMillis = (doc, field = 'createdAt') => toMillis(doc.get(field));
+  const asIso = (value) => {
+    const ms = toMillis(value);
+    return ms == null ? '' : new Date(ms).toISOString();
+  };
+  const safeNumber = (value) => Math.max(0, Math.round(Number(value) || 0));
+  const round1 = (value) => Math.round((Number(value) || 0) * 10) / 10;
+  const average = (values) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0);
+
+  const now = Date.now();
+  const DAY = 86400000;
+  const nowDate = new Date(now);
+  const todayStart = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate());
+  const seriesStart = todayStart - (rangeDays - 1) * DAY;
+  const previousStart = seriesStart - rangeDays * DAY;
+
+  const seriesDates = Array.from({ length: rangeDays }, (_, index) =>
+    new Date(seriesStart + index * DAY).toISOString().slice(0, 10)
+  );
+  const seriesMap = new Map(seriesDates.map((date) => [date, {
+    date, views: 0, likes: 0, saves: 0, starts: 0, completions: 0, reviews: 0,
+  }]));
+  const emptyWindow = () => ({ views: 0, likes: 0, saves: 0, starts: 0, completions: 0, reviews: 0, activeReaders: 0 });
+  const period = emptyWindow();
+  const previousPeriod = emptyWindow();
+  const activity = [];
+
+  const trackEvent = (ts, key) => {
+    if (ts == null) return;
+    if (ts >= seriesStart) {
+      const row = seriesMap.get(new Date(ts).toISOString().slice(0, 10));
+      if (row && key in row) row[key] += 1;
+      period[key] += 1;
+    } else if (ts >= previousStart && ts < seriesStart) {
+      previousPeriod[key] += 1;
+    }
+  };
+  const pushActivity = (type, ts, title, detail, docId) => {
+    if (ts == null || ts < now - 90 * DAY) return;
+    activity.push({
+      id: `${type}_${docId || ts}`,
+      type,
+      at: new Date(ts).toISOString(),
+      title: safeText(title, 140),
+      detail: safeText(detail, 220),
+    });
+  };
+
+  const viewUsers = new Set();
+  const likeUsers = new Set();
+  const saveUsers = new Set();
+  viewDocs.forEach((doc) => {
+    const userId = safeId(doc.get('userId'));
+    if (userId) viewUsers.add(userId);
+    const ts = docMillis(doc);
+    trackEvent(ts, 'views');
+    pushActivity('view', ts, 'Qualified view', 'A signed-in reader reached page three', doc.id);
+  });
+  likeDocs.forEach((doc) => {
+    const userId = safeId(doc.get('userId'));
+    if (userId) likeUsers.add(userId);
+    const ts = docMillis(doc);
+    trackEvent(ts, 'likes');
+    pushActivity('like', ts, 'New like', 'A reader liked this book', doc.id);
+  });
+  saveDocs.forEach((doc) => {
+    const userId = safeId(doc.get('userId'));
+    if (userId) saveUsers.add(userId);
+    const ts = docMillis(doc);
+    trackEvent(ts, 'saves');
+    pushActivity('save', ts, 'Saved to library', 'A reader added this book to their library', doc.id);
+  });
+
+  let ratingSum = 0;
+  const ratingCounts = [0, 0, 0, 0, 0];
+  publicReviewDocs.forEach((doc) => {
+    const rating = Math.min(5, Math.max(1, Math.round(Number(doc.get('rating')) || 1)));
+    ratingSum += rating;
+    ratingCounts[rating - 1] += 1;
+    const ts = docMillis(doc);
+    trackEvent(ts, 'reviews');
+    const reviewer = safeText(doc.get('userName') || 'Reader', 60);
+    pushActivity('review', ts, `${rating}★ review`, reviewer, doc.id);
+  });
+
+  const progressByUser = new Map();
+  const progressBuckets = [0, 0, 0, 0, 0];
+  const chapterCompletionCounts = new Map();
+  let completionSum = 0;
+  let totalReadingSeconds = 0;
+  let totalBookmarks = 0;
+  let totalHighlights = 0;
+  let readersWithNotes = 0;
+
+  progressDocs.forEach((doc) => {
+    const data = doc.data();
+    const percentage = Math.min(100, Math.max(0, Number(data.percentage) || 0));
+    const userId = safeId(data.userId) || doc.id;
+    completionSum += percentage;
+    if (percentage >= 98) progressBuckets[4] += 1;
+    else if (percentage > 75) progressBuckets[3] += 1;
+    else if (percentage > 50) progressBuckets[2] += 1;
+    else if (percentage > 25) progressBuckets[1] += 1;
+    else progressBuckets[0] += 1;
+
+    let parsedNote = null;
+    if (typeof data.bookmarkNote === 'string' && data.bookmarkNote.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(data.bookmarkNote);
+        if (parsed && typeof parsed === 'object') parsedNote = parsed;
+      } catch {}
+    }
+    let readerSeconds = 0;
+    if (parsedNote) {
+      const seconds = Number(parsedNote.readingSeconds);
+      if (Number.isFinite(seconds) && seconds > 0) readerSeconds = Math.min(10 * 86400, seconds);
+      totalReadingSeconds += readerSeconds;
+      if (Array.isArray(parsedNote.bookmarks)) totalBookmarks += parsedNote.bookmarks.length;
+      if (Array.isArray(parsedNote.highlights)) totalHighlights += parsedNote.highlights.length;
+      if (typeof parsedNote.note === 'string' && parsedNote.note.trim()) readersWithNotes += 1;
+      if (Array.isArray(parsedNote.completedChapters)) {
+        const uniqueChapters = new Set();
+        parsedNote.completedChapters.forEach((chapterValue) => {
+          const chapter = Math.round(Number(chapterValue));
+          if (Number.isInteger(chapter) && chapter >= 1 && chapter <= 10000) uniqueChapters.add(chapter);
+        });
+        uniqueChapters.forEach((chapter) => {
+          chapterCompletionCounts.set(chapter, (chapterCompletionCounts.get(chapter) || 0) + 1);
+        });
+      }
+    }
+    progressByUser.set(userId, { percentage, readerSeconds });
+
+    const createdTs = docMillis(doc, 'createdAt');
+    const updatedTs = docMillis(doc, 'updatedAt');
+    trackEvent(createdTs, 'starts');
+    pushActivity('start', createdTs, 'Reader started', 'New reading progress record', doc.id);
+    if (updatedTs != null) {
+      if (updatedTs >= seriesStart) period.activeReaders += 1;
+      else if (updatedTs >= previousStart && updatedTs < seriesStart) previousPeriod.activeReaders += 1;
+    }
+    if (percentage >= 98) {
+      trackEvent(updatedTs, 'completions');
+      pushActivity('complete', updatedTs, 'Book finished', 'A reader reached 98% or more', doc.id);
+    }
+  });
+
+  const sessionStatus = { waiting: 0, active: 0, ended: 0 };
+  sessionDocs.forEach((doc) => {
+    const status = String(doc.get('status') || '');
+    if (status in sessionStatus) sessionStatus[status] += 1;
+    const ts = docMillis(doc);
+    pushActivity('session', ts, 'Co-reading session', `${status || 'session'} · shared reading`, doc.id);
+  });
+
+  const startedReaders = progressDocs.length;
+  const completedReaders = progressBuckets[4];
+  const avgCompletion = startedReaders ? round1(completionSum / startedReaders) : 0;
+  const averageReadingSeconds = startedReaders ? Math.round(totalReadingSeconds / startedReaders) : 0;
+
+  const engagedUsers = new Set([...likeUsers, ...saveUsers]);
+  const engagedProgress = [];
+  engagedUsers.forEach((userId) => {
+    const progress = progressByUser.get(userId);
+    if (progress) engagedProgress.push(progress.percentage);
+  });
+  const engagedCompletedReaders = engagedProgress.filter((value) => value >= 98).length;
+  const engagedAvgProgress = engagedProgress.length ? round1(average(engagedProgress)) : 0;
+
+  const lifetimeViews = Math.max(safeNumber(bookSnap.get('views')), viewDocs.length);
+  const lifetimeLikes = Math.max(safeNumber(bookSnap.get('likes')), likeDocs.length);
+  const lifetimeSaves = Math.max(safeNumber(bookSnap.get('saves')), saveDocs.length);
+  const lifetimeReviews = Math.max(safeNumber(bookSnap.get('reviewsCount')), publicReviewDocs.length);
+  const computedRating = publicReviewDocs.length ? ratingSum / publicReviewDocs.length : 0;
+  const storedRating = Number(bookSnap.get('rating'));
+  const rating = Number.isFinite(storedRating) && storedRating > 0 ? storedRating : computedRating;
+
+  const rates = {
+    viewToStart: lifetimeViews ? round1((startedReaders / lifetimeViews) * 100) : 0,
+    startToComplete: startedReaders ? round1((completedReaders / startedReaders) * 100) : 0,
+    likeRate: lifetimeViews ? round1((lifetimeLikes / lifetimeViews) * 100) : 0,
+    saveRate: lifetimeViews ? round1((lifetimeSaves / lifetimeViews) * 100) : 0,
+    reviewRate: lifetimeViews ? round1((lifetimeReviews / lifetimeViews) * 100) : 0,
+    engagedCompletionRate: engagedProgress.length
+      ? round1((engagedCompletedReaders / engagedProgress.length) * 100)
+      : 0,
+  };
+
+  const recentReviews = [...publicReviewDocs]
+    .sort((a, b) => (docMillis(b) || 0) - (docMillis(a) || 0))
+    .slice(0, 5)
+    .map((doc) => ({
+      id: doc.id,
+      userName: safeText(doc.get('userName') || 'Reader', 80),
+      rating: Math.min(5, Math.max(1, Math.round(Number(doc.get('rating')) || 1))),
+      text: safeUserContent(doc.get('text'), 600),
+      createdAt: asIso(doc.get('createdAt')),
+    }));
+
+  activity.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+
+  return {
+    generatedAt: new Date(now).toISOString(),
+    rangeDays,
+    book: {
+      id: bookId,
+      title: safeText(bookSnap.get('title') || 'Untitled book', 200),
+      status: safeText(bookSnap.get('status') || 'draft', 30),
+      format: safeText(bookSnap.get('format') || 'story', 30),
+      contentType: safeText(bookSnap.get('contentType') || 'standard', 30),
+      category: safeText(bookSnap.get('category') || '', 80),
+      language: safeText(bookSnap.get('language') || '', 60),
+      chaptersCount: safeNumber(bookSnap.get('chaptersCount')),
+      createdAt: asIso(bookSnap.get('createdAt')),
+      updatedAt: asIso(bookSnap.get('updatedAt')),
+    },
+    lifetime: {
+      views: lifetimeViews,
+      trackedViews: viewDocs.length,
+      likes: lifetimeLikes,
+      saves: lifetimeSaves,
+      reviews: lifetimeReviews,
+      rating: round1(rating),
+      startedReaders,
+      completedReaders,
+      avgCompletion,
+      readingSeconds: totalReadingSeconds,
+      averageReadingSeconds,
+      bookmarks: totalBookmarks,
+      highlights: totalHighlights,
+      notes: readersWithNotes,
+    },
+    rates,
+    engagement: {
+      engagedReaders: engagedUsers.size,
+      engagedWithProgress: engagedProgress.length,
+      engagedCompletedReaders,
+      engagedAvgProgress,
+    },
+    shared: {
+      total: sessionDocs.length,
+      waiting: sessionStatus.waiting,
+      active: sessionStatus.active,
+      ended: sessionStatus.ended,
+    },
+    period,
+    previousPeriod,
+    series: seriesDates.map((date) => seriesMap.get(date)),
+    progressBuckets: [
+      { label: '0–25%', count: progressBuckets[0] },
+      { label: '26–50%', count: progressBuckets[1] },
+      { label: '51–75%', count: progressBuckets[2] },
+      { label: '76–97%', count: progressBuckets[3] },
+      { label: 'Finished', count: progressBuckets[4] },
+    ],
+    ratingDistribution: [5, 4, 3, 2, 1].map((stars) => ({
+      stars,
+      count: ratingCounts[stars - 1],
+    })),
+    chapterCompletions: [...chapterCompletionCounts.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .slice(0, 40)
+      .map(([chapter, count]) => ({ chapter, count })),
+    recentReviews,
+    activity: activity.slice(0, 15),
+    truncated: {
+      views: viewDocs.length >= DOC_LIMIT,
+      likes: likeDocs.length >= DOC_LIMIT,
+      saves: saveDocs.length >= DOC_LIMIT,
+      progress: progressDocs.length >= DOC_LIMIT,
+      reviews: reviewDocs.length >= 1000,
+      sessions: sessionDocs.length >= 1000,
+    },
+  };
+});
+
 async function refreshProfileSocialCounts(uid) {
   const safeUid = safeId(uid);
   if (!safeUid) return null;
