@@ -24,7 +24,9 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
   const [submittingReply, setSubmittingReply] = useState(false);
   const [paused, setPaused] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
-  const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [progress, setProgress] = useState(0);
+  const elapsedRef = useRef(0);
+  const lastTickRef = useRef<number | null>(null);
 
   const isAuthor = moment.authorId === currentUserId;
   const isSaved = savedMoments.some((m) => m.id === moment.id);
@@ -47,17 +49,39 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
   const activeCard = cards[currentIndex] || cards[0];
 
   useEffect(() => {
-    if (paused || zoomOpen) return;
+    elapsedRef.current = 0;
+    lastTickRef.current = null;
+    setProgress(0);
+  }, [currentIndex]);
+
+  useEffect(() => {
+    if (paused || zoomOpen) {
+      lastTickRef.current = null;
+      return;
+    }
     const duration = activeCard?.kind === 'text' ? 7000 : 5000;
-    progressTimerRef.current = setTimeout(() => {
-      if (currentIndex < cards.length - 1) {
-        setCurrentIndex((i) => i + 1);
-      } else {
-        onClose();
+    let raf = 0;
+    const tick = (now: number) => {
+      if (lastTickRef.current === null) lastTickRef.current = now;
+      const delta = now - lastTickRef.current;
+      lastTickRef.current = now;
+      elapsedRef.current = Math.min(duration, elapsedRef.current + delta);
+      const ratio = elapsedRef.current / duration;
+      setProgress(ratio);
+      if (ratio >= 1) {
+        if (currentIndex < cards.length - 1) {
+          setCurrentIndex((i) => i + 1);
+        } else {
+          onClose();
+        }
+        return;
       }
-    }, duration);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
     return () => {
-      if (progressTimerRef.current) clearTimeout(progressTimerRef.current);
+      cancelAnimationFrame(raf);
+      lastTickRef.current = null;
     };
   }, [currentIndex, cards.length, paused, zoomOpen, activeCard, onClose]);
 
@@ -127,15 +151,17 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
       >
         {/* Progress bars */}
         <div className="absolute top-0 inset-x-0 z-30 flex gap-1.5 p-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent">
-          {cards.map((card, idx) => (
-            <div key={card.key} className="h-1 flex-1 bg-white/30 rounded-full overflow-hidden">
-              <div
-                className={`h-full bg-white transition-all duration-100 ${
-                  idx < currentIndex ? 'w-full' : idx === currentIndex && !paused ? 'w-full duration-[5000ms]' : 'w-0'
-                }`}
-              />
-            </div>
-          ))}
+          {cards.map((card, idx) => {
+            const fillWidth = idx < currentIndex ? 100 : idx === currentIndex ? Math.round(progress * 100) : 0;
+            return (
+              <div key={card.key} className="h-1 flex-1 bg-white/30 rounded-full overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#E43136] via-[#F06A5A] to-[#F5B14C]"
+                  style={{ width: `${fillWidth}%` }}
+                />
+              </div>
+            );
+          })}
         </div>
 
         {/* Header */}
