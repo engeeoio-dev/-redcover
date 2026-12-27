@@ -119,7 +119,7 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-0 sm:p-4">
       <div
-        className="relative w-full max-w-md h-full sm:h-[85vh] bg-[#0A0A0D] sm:rounded-3xl overflow-hidden flex flex-col shadow-2xl border border-white/10"
+        className="rc-chat-appearance relative w-full max-w-md h-full sm:h-[85vh] bg-[#0A0A0D] sm:rounded-3xl overflow-hidden flex flex-col shadow-2xl border border-white/10"
         onMouseDown={() => setPaused(true)}
         onMouseUp={() => setPaused(false)}
         onTouchStart={() => setPaused(true)}
