@@ -2,14 +2,5 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "redcover-studio",
   "compatibility_date": "2026-12-27",
-  "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  },
-  "routes": [
-    {
-      "pattern": "studio.redcover.app",
-      "custom_domain": true
-    }
-  ]
+  "pages_build_output_dir": "./dist"
 }
