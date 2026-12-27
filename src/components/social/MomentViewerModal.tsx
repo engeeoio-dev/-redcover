@@ -206,8 +206,8 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
               <img src={activeCard.url} alt="Moment photo" className="w-full h-full object-contain" />
             </div>
           ) : (
-            <div className="w-full h-full flex items-center justify-center p-8 bg-gradient-to-br from-[#1C1C24] via-[#121217] to-[#0A0A0D] text-center">
-              <p className="text-white text-lg sm:text-xl font-medium leading-relaxed whitespace-pre-wrap">{activeCard.text}</p>
+            <div className="w-full h-full flex items-center justify-center p-8 bg-[#0A0A0D] text-center">
+              <p className="text-white text-base sm:text-lg font-normal leading-relaxed whitespace-pre-wrap break-words">{activeCard.text}</p>
             </div>
           )}
         </div>
