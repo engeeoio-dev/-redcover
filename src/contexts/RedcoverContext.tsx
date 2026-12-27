@@ -85,14 +85,6 @@ import {
 } from '../models/types';
 import { initUserPresence } from '../services/firebase/presenceService';
 import { assignUniqueRedCodeToBook as assignUniqueRedCodeService } from '../services/firebase/redCodeService';
-import {
-  subscribeVisibleMoments,
-  createMoment as createMomentService,
-  saveMomentToForYou as saveMomentToForYouService,
-  removeSavedMoment as removeSavedMomentService,
-  toggleMomentHighlight as toggleMomentHighlightService,
-  fetchSavedMoments as fetchSavedMomentsService,
-} from '../services/firebase/momentsService';
 
 import {
   createGroup as createGroupService,
@@ -352,8 +344,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [readingInvitations, setReadingInvitations] = useState<ReadingInvitation[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
-  const [moments, setMoments] = useState<Moment[]>([]);
-  const [savedMoments, setSavedMoments] = useState<Moment[]>([]);
+  const moments: Moment[] = [];
+  const savedMoments: Moment[] = [];
 
   const [booksLoading, setBooksLoading] = useState<boolean>(true);
   const [realtimeSyncCount, setRealtimeSyncCount] = useState<number>(0);
@@ -1415,15 +1407,6 @@ const finalProfile: UserProfile = {
     );
 
 
-    const unsubMoments = subscribeVisibleMoments(
-      uid,
-      (mList) => {
-        setMoments(mList);
-        bumpSync();
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'moments')
-    );
-    fetchSavedMomentsService(uid).then(setSavedMoments).catch(() => {});
 
     return () => {
       unsubMyBooks();
@@ -1444,7 +1427,7 @@ const finalProfile: UserProfile = {
       unsubReadingInvs();
       unsubNotifs();
       unsubReports();
-      unsubMoments();
+
     };
   }, [firebaseUser, currentUser?.role, bumpSync]);
 
