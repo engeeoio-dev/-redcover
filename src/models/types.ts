@@ -1,5 +1,4 @@
 export type UserRole = 'user' | 'author' | 'admin' | 'system';
-export type MembershipPlan = 'free' | 'premium';
 export type BookFormat = 'story' | 'pdf';
 export type BookReadingMode = 'text' | 'pdf' | 'audio';
 export type BookContentType = 'standard' | 'graphic_novel';
@@ -9,7 +8,6 @@ export type NotificationCategory =
   | 'social'
   | 'messages'
   | 'books'
-  | 'membership'
   | 'reading'
   | 'groups'
   | 'system';
@@ -52,12 +50,10 @@ export interface UserProfile {
   booksCount: number;
   streakDays: number;
   points: number;
-  membershipPlan: MembershipPlan;
   isOnline: boolean;
   showOnlineStatus: boolean;
   publicActivity: boolean;
   role: UserRole;
-  nameColor?: string;
   /** Public decoration shown on this reader's chat activity card. */
   chatCardStyle?: string;
   createdAt: string;
@@ -72,8 +68,6 @@ export interface ParagraphComment {
   userId: string;
   userName: string;
   userAvatar: string;
-  userPlan?: MembershipPlan;
-  userNameColor?: string;
   text: string;
   createdAt: string;
 }

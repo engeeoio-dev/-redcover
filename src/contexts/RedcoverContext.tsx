@@ -255,9 +255,8 @@ interface RedcoverContextValue {
   ) => Promise<string>;
   deleteBook: (bookId: string) => Promise<void>;
   updateBookStatusAdmin: (bookId: string, status: Book['status']) => Promise<void>;
-  updateUserProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'username' | 'bio' | 'photoURL' | 'coverURL' | 'showOnlineStatus' | 'publicActivity' | 'nameColor' | 'chatCardStyle'>>) => Promise<void>;
+  updateUserProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'username' | 'bio' | 'photoURL' | 'coverURL' | 'showOnlineStatus' | 'publicActivity' | 'chatCardStyle'>>) => Promise<void>;
   updatePrivateSettings: (updates: Partial<Pick<UserPrivateInfo, 'readingReminders' | 'notificationSettings' | 'theme'>>) => Promise<void>;
-  upgradeMembership: (plan: 'free' | 'premium') => Promise<void>;
   toggleFollowUser: (targetUser: UserProfile) => Promise<void>;
   removeFollowerUser: (followerUid: string) => Promise<void>;
   sendFriendRequest: (targetUser: UserProfile) => Promise<void>;
@@ -457,7 +456,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           booksCount: Math.max(0, Math.round(Number(mappedAndroid?.booksCount) || 0)),
           streakDays: Math.max(0, Math.round(Number(mappedAndroid?.streakDays) || 0)),
           points: Math.max(0, Math.round(Number(mappedAndroid?.points) || 0)),
-          membershipPlan: mappedAndroid?.membershipPlan === 'premium' ? ('premium' as const) : ('free' as const),
           isOnline: true,
           showOnlineStatus: true,
           publicActivity: true,
@@ -534,7 +532,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }, 1500);
 
     const unsub = onAuthStateChanged(auth, (fbUser) => {
-      if (resolved) return;
       resolved = true;
       clearTimeout(safetyTimer);
       setFirebaseUser(fbUser);
@@ -561,8 +558,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const userRef = doc(db, 'users', firebaseUser.uid);
     const privRef = doc(db, 'users', firebaseUser.uid, 'private', 'info');
 
-    // Membership plan comes from Firestore - never trust localStorage for authorization
-    // Remove any savedPlan override that could be set arbitrarily by clients
     let cachedProfile: UserProfile | null = null;
     try {
       const raw = localStorage.getItem(`rc_cached_user_${firebaseUser.uid}`);
@@ -573,13 +568,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       userRef,
       (snap) => {
         if (snap.exists()) {
-          const docData = normalizeUserDoc(snap.id, snap.data());
-// Use membershipPlan from Firestore - never override from localStorage
-// This prevents clients from bypassing premium features by modifying rc_member_plan
-const finalProfile: UserProfile = {
-  ...docData,
-  // membershipPlan is preserved from Firestore data
-};
+          const finalProfile: UserProfile = normalizeUserDoc(snap.id, snap.data());
           setCurrentUser(finalProfile);
           try {
             localStorage.setItem(`rc_cached_user_${firebaseUser.uid}`, JSON.stringify(finalProfile));
@@ -599,7 +588,6 @@ const finalProfile: UserProfile = {
             booksCount: 0,
             streakDays: 0,
             points: 0,
-            membershipPlan: (cachedProfile as UserProfile | null)?.membershipPlan || 'free',
             isOnline: true,
             showOnlineStatus: true,
             publicActivity: true,
@@ -1767,7 +1755,6 @@ const finalProfile: UserProfile = {
           booksCount: 0,
           streakDays: 0,
           points: 0,
-          membershipPlan: 'free',
           isOnline: true,
           showOnlineStatus: true,
           publicActivity: true,
@@ -2542,7 +2529,6 @@ const finalProfile: UserProfile = {
           | 'coverURL'
           | 'showOnlineStatus'
           | 'publicActivity'
-          | 'nameColor'
           | 'chatCardStyle'
         >
       >
@@ -2565,7 +2551,6 @@ const finalProfile: UserProfile = {
           booksCount: 0,
           streakDays: 0,
           points: 0,
-          membershipPlan: 'free',
           isOnline: true,
           showOnlineStatus: true,
           publicActivity: true,
@@ -2580,7 +2565,6 @@ const finalProfile: UserProfile = {
         ...(updates.coverURL !== undefined ? { coverURL: updates.coverURL } : {}),
         ...(updates.showOnlineStatus !== undefined ? { showOnlineStatus: updates.showOnlineStatus } : {}),
         ...(updates.publicActivity !== undefined ? { publicActivity: updates.publicActivity } : {}),
-        ...(updates.nameColor !== undefined ? { nameColor: updates.nameColor } : {}),
         ...(updates.chatCardStyle !== undefined ? { chatCardStyle: updates.chatCardStyle.slice(0, 6000) } : {}),
         updatedAt: new Date().toISOString(),
       };
@@ -2618,7 +2602,6 @@ const finalProfile: UserProfile = {
           if (updates.coverURL !== undefined) payload.coverURL = updates.coverURL.slice(0, 5000);
           if (updates.showOnlineStatus !== undefined) payload.showOnlineStatus = updates.showOnlineStatus;
           if (updates.publicActivity !== undefined) payload.publicActivity = updates.publicActivity;
-          if (updates.nameColor !== undefined) payload.nameColor = updates.nameColor;
           if (updates.chatCardStyle !== undefined) payload.chatCardStyle = updates.chatCardStyle.slice(0, 6000);
 
           await updateDoc(doc(db, 'users', firebaseUser.uid), payload);
@@ -2663,63 +2646,6 @@ const finalProfile: UserProfile = {
     [firebaseUser, syncPrivateInfoDoc, addToast]
   );
 
-  const upgradeMembership = useCallback(
-    async (plan: 'free' | 'premium') => {
-      if (!firebaseUser && !currentUser) {
-        addToast('Please sign in to manage your Redcover membership.', 'info');
-        return;
-      }
-      const targetUid = firebaseUser?.uid || currentUser?.uid;
-
-      // 1. Instant Optimistic State Update
-      setCurrentUser((prev) => (prev ? { ...prev, membershipPlan: plan } : prev));
-      setFirestoreUsers((prev) =>
-        prev.map((u) => (u.uid === targetUid ? { ...u, membershipPlan: plan } : u))
-      );
-      try {
-        // Membership plan is now authoritative from Firestore only.
-        // localStorage rc_member_plan is no longer used for role-based access checks.
-        if (currentUser) {
-          localStorage.setItem(
-            `rc_cached_user_${targetUid}`,
-            JSON.stringify({ ...currentUser, membershipPlan: plan })
-          );
-        }
-      } catch {}
-
-      addToast(
-        plan === 'premium'
-          ? '✨ Redcover Premium Membership activated!'
-          : 'Membership switched to Free plan.',
-        'success'
-      );
-
-      // 2. Safe Background Sync with Firestore
-      if (firebaseUser) {
-        try {
-          await ensureUserProfile(firebaseUser);
-          await updateDoc(doc(db, 'users', firebaseUser.uid), {
-            membershipPlan: plan,
-            updatedAt: serverTimestamp(),
-          }).catch(() => {});
-          await setDoc(
-            doc(defaultDb, 'users', firebaseUser.uid),
-            { membershipPlan: plan, isPremium: plan === 'premium' },
-            { merge: true }
-          ).catch(() => {});
-          const expiry =
-            plan === 'premium'
-              ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-              : '';
-          await syncPrivateInfoDoc(firebaseUser, { subscriptionExpiry: expiry }).catch(() => {});
-        } catch (error) {
-          console.warn('Membership sync notice:', error);
-        }
-      }
-    },
-    [firebaseUser, currentUser, ensureUserProfile, syncPrivateInfoDoc, addToast]
-  );
-
   const ensureTargetUserInFirestore = useCallback(
     async (targetUser: UserProfile) => {
       const safeUid = sanitizeId(targetUser.uid, 'user');
@@ -2740,7 +2666,6 @@ const finalProfile: UserProfile = {
           booksCount: Math.max(0, Math.round(Number(targetUser.booksCount) || 0)),
           streakDays: Math.max(0, Math.round(Number(targetUser.streakDays) || 0)),
           points: Math.max(0, Math.round(Number(targetUser.points) || 0)),
-          membershipPlan: targetUser.membershipPlan === 'premium' ? 'premium' : 'free',
           isOnline: Boolean(targetUser.isOnline ?? true),
           showOnlineStatus: Boolean(targetUser.showOnlineStatus ?? true),
           publicActivity: Boolean(targetUser.publicActivity ?? true),
@@ -4109,7 +4034,6 @@ const finalProfile: UserProfile = {
             booksCount: 0,
             streakDays: 0,
             points: 0,
-            membershipPlan: 'free',
             isOnline: false,
             showOnlineStatus: false,
             publicActivity: true,
@@ -4750,7 +4674,6 @@ const finalProfile: UserProfile = {
     updateBookStatusAdmin,
     updateUserProfile,
     updatePrivateSettings,
-    upgradeMembership,
     toggleFollowUser,
     removeFollowerUser,
     sendFriendRequest,

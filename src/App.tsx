@@ -31,20 +31,36 @@ const TermsPage = React.lazy(() => import('./pages/TermsPage').then((m) => ({ de
 const CommunityGuidelinesPage = React.lazy(() => import('./pages/CommunityGuidelinesPage').then((m) => ({ default: m.CommunityGuidelinesPage })));
 const CopyrightPolicyPage = React.lazy(() => import('./pages/CopyrightPolicyPage').then((m) => ({ default: m.CopyrightPolicyPage })));
 
-const InitialHomeRoute: React.FC = () => {
+const AuthLoading: React.FC = () => (
+  <div className="min-h-[60vh] flex items-center justify-center bg-white dark:bg-[#121216]">
+    <div className="flex items-center gap-2 text-sm font-medium text-[#777782]">
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" />
+      <span>Loading Redcover...</span>
+    </div>
+  </div>
+);
+
+const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { authInitialized, firebaseUser } = useRedcover();
-  if (!authInitialized) {
+  const location = useLocation();
+  if (!authInitialized) return <AuthLoading />;
+  if (!firebaseUser) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center bg-white dark:bg-[#121216]">
-        <div className="flex items-center gap-2 text-sm font-medium text-[#777782]">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" />
-          <span>Loading Redcover...</span>
-        </div>
-      </div>
+      <Navigate
+        to="/auth"
+        replace
+        state={{ signInRequired: true, from: `${location.pathname}${location.search}` }}
+      />
     );
   }
-  return firebaseUser ? <HomePage /> : <Navigate to="/auth" replace state={{ signInRequired: true }} />;
+  return <>{children}</>;
 };
+
+const InitialHomeRoute: React.FC = () => (
+  <RequireAuth>
+    <HomePage />
+  </RequireAuth>
+);
 
 const RouteContent: React.FC = () => {
   const location = useLocation();
@@ -68,16 +84,65 @@ const RouteContent: React.FC = () => {
       <Route path="/hub" element={<Navigate to="/hub/for-you" replace />} />
       <Route
         path="/hub/servers/*"
-        element={TOGETHER_SERVERS_ENABLED ? <HubPage /> : <Navigate to="/hub/chats" replace />}
+        element={
+          TOGETHER_SERVERS_ENABLED ? (
+            <RequireAuth>
+              <HubPage />
+            </RequireAuth>
+          ) : (
+            <Navigate to="/hub/chats" replace />
+          )
+        }
       />
-      <Route path="/hub/*" element={<HubPage />} />
-      <Route path="/create" element={<CreateBookPage />} />
+      <Route
+        path="/hub/*"
+        element={
+          <RequireAuth>
+            <HubPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/create"
+        element={
+          <RequireAuth>
+            <CreateBookPage />
+          </RequireAuth>
+        }
+      />
       <Route path="/profile/:userId" element={<ProfilePage />} />
-      <Route path="/notifications" element={<NotificationsPage />} />
-      <Route path="/membership" element={<Navigate to="/settings" replace />} />
-      <Route path="/analytics" element={<AnalyticsPage />} />
-      <Route path="/settings" element={<SettingsPage />} />
-      <Route path="/admin" element={<AdminPage />} />
+      <Route
+        path="/notifications"
+        element={
+          <RequireAuth>
+            <NotificationsPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/analytics"
+        element={
+          <RequireAuth>
+            <AnalyticsPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <RequireAuth>
+            <SettingsPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <RequireAuth>
+            <AdminPage />
+          </RequireAuth>
+        }
+      />
       <Route path="/auth" element={<AuthPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

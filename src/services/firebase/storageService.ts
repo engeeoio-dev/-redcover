@@ -679,15 +679,10 @@ export function normalizeUserDoc(id: string, raw: Record<string, any>): UserProf
     booksCount: Number(raw.booksCount ?? raw.publishedBooksCount ?? 0),
     streakDays: Number(raw.streakDays ?? raw.readingStreak ?? raw.streak ?? 0),
     points: Number(raw.points ?? raw.rewardPoints ?? 0),
-    membershipPlan:
-      raw.membershipPlan === 'premium' || raw.isPremium === true || raw.membership === 'premium'
-        ? 'premium'
-        : 'free',
     isOnline: Boolean(raw.isOnline ?? true),
     showOnlineStatus: Boolean(raw.showOnlineStatus ?? true),
     publicActivity: Boolean(raw.publicActivity ?? true),
     role: raw.role === 'admin' ? 'admin' : raw.role === 'author' ? 'author' : 'user',
-    nameColor: raw.nameColor ? String(raw.nameColor) : undefined,
     chatCardStyle: typeof raw.chatCardStyle === 'string' ? raw.chatCardStyle.slice(0, 6000) : undefined,
     createdAt: toIsoString(raw.createdAt),
     updatedAt: toIsoString(raw.updatedAt || raw.createdAt),

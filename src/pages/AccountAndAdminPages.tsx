@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Link, Navigate, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { Book } from '../models/types';
@@ -13,7 +13,6 @@ import {
   Award,
   Bell,
   CheckCheck,
-  Crown,
   Check,
   Shield,
   Database,
@@ -105,7 +104,7 @@ export const ProfilePage: React.FC = () => {
         displayName: authorBook.authorName || 'Independent Author',
         photoURL: authorBook.authorAvatar || '', coverURL: '', bio: '',
         followersCount: 0, followingCount: 0, booksCount: authoredBooks.length,
-        streakDays: 0, points: 0, membershipPlan: 'free' as const, isOnline: false,
+        streakDays: 0, points: 0, isOnline: false,
         showOnlineStatus: true, publicActivity: true, role: 'author' as const,
         createdAt: authorBook.createdAt, updatedAt: authorBook.updatedAt,
       };
@@ -138,7 +137,6 @@ export const ProfilePage: React.FC = () => {
   const [coverURLInput, setCoverURLInput] = useState('');
   const [cropTarget, setCropTarget] = useState<{ file: File; field: 'avatar' | 'cover' } | null>(null);
   const [relationshipBusy, setRelationshipBusy] = useState<'follow' | 'friend' | ''>('');
-  const [nameColorInput, setNameColorInput] = useState('');
   const [connectionsModal, setConnectionsModal] = useState<ProfileConnectionKind | null>(null);
   const [profilePhotoPreviewOpen, setProfilePhotoPreviewOpen] = useState(false);
   const avatarFileInputRef = useRef<HTMLInputElement>(null);
@@ -263,7 +261,6 @@ export const ProfilePage: React.FC = () => {
     setBioInput(profileUser.bio);
     setPhotoURLInput(profileUser.photoURL);
     setCoverURLInput(profileUser.coverURL);
-    setNameColorInput(profileUser.nameColor || '');
     setEditModalOpen(true);
   };
 
@@ -275,7 +272,6 @@ export const ProfilePage: React.FC = () => {
       bio: bioInput,
       photoURL: photoURLInput,
       coverURL: coverURLInput,
-      nameColor: profileUser.membershipPlan === 'premium' ? nameColorInput : undefined,
     });
     setEditModalOpen(false);
   };
@@ -351,22 +347,9 @@ export const ProfilePage: React.FC = () => {
             </div>
             <div className="min-w-0 pt-1">
               <div className="flex items-center gap-2.5">
-                <h1
-                  className="font-display text-xl sm:text-2xl font-bold text-[#202020] dark:text-[#F4F4F6]"
-                  style={
-                    profileUser.nameColor && profileUser.membershipPlan === 'premium'
-                      ? { color: profileUser.nameColor }
-                      : undefined
-                  }
-                >
+                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#202020] dark:text-[#F4F4F6]">
                   {profileUser.displayName}
                 </h1>
-                {profileUser.membershipPlan === 'premium' && (
-                  <span className="text-xs font-semibold text-[#E6A02C] inline-flex items-center gap-1">
-                    <Crown className="w-3.5 h-3.5" />
-                    Premium
-                  </span>
-                )}
               </div>
               <p className="text-xs text-[#777780] dark:text-[#9E9EA9]">@{profileUser.username}</p>
               {profileUser.showOnlineStatus !== false && (
@@ -699,81 +682,6 @@ export const ProfilePage: React.FC = () => {
                 />
               </div>
 
-              {/* Member Custom Name Color */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold flex items-center gap-1.5">
-                    <span>Name Display Font Color</span>
-                    {profileUser.membershipPlan === 'premium' ? (
-                      <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-gradient-to-r from-red-600 to-amber-500 text-white">
-                        MEMBER
-                      </span>
-                    ) : (
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-600">
-                        MEMBER ONLY
-                      </span>
-                    )}
-                  </label>
-                  {nameColorInput && (
-                    <button
-                      type="button"
-                      onClick={() => setNameColorInput('')}
-                      className="text-[10px] text-[#6E6E77] hover:underline cursor-pointer"
-                    >
-                      Reset Default
-                    </button>
-                  )}
-                </div>
-
-                {profileUser.membershipPlan === 'premium' ? (
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={nameColorInput || '#E43136'}
-                        onChange={(e) => setNameColorInput(e.target.value)}
-                        className="w-8 h-8 rounded-lg cursor-pointer border border-[#DDDDE3] dark:border-[#2C2C35] bg-transparent p-0.5"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Hex color code (e.g. #E43136)"
-                        value={nameColorInput}
-                        onChange={(e) => setNameColorInput(e.target.value)}
-                        className="flex-1 py-1.5 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-transparent text-xs font-mono"
-                      />
-                    </div>
-                    {/* Preset colors */}
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {[
-                        { label: 'Crimson', color: '#E43136' },
-                        { label: 'Royal Blue', color: '#2563EB' },
-                        { label: 'Emerald', color: '#059669' },
-                        { label: 'Violet', color: '#7C3AED' },
-                        { label: 'Sunset Gold', color: '#D97706' },
-                        { label: 'Rose Pink', color: '#DB2777' },
-                        { label: 'Cyan', color: '#0891B2' },
-                      ].map((c) => (
-                        <button
-                          key={c.color}
-                          type="button"
-                          onClick={() => setNameColorInput(c.color)}
-                          className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-transform cursor-pointer ${
-                            nameColorInput === c.color ? 'ring-2 ring-current scale-105' : ''
-                          }`}
-                          style={{ color: c.color, borderColor: `${c.color}40`, backgroundColor: `${c.color}10` }}
-                        >
-                          {c.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-400">
-                    Custom Name Font Color is an exclusive perk for Redcover Members. Upgrade on the Membership tab to customize how your name appears to all readers!
-                  </div>
-                )}
-              </div>
-
               <div className="flex items-center justify-end gap-2 border-t border-[#ECECF0] pt-4 dark:border-[#292932]">
                 <button
                   type="button"
@@ -856,7 +764,7 @@ export const ProfilePage: React.FC = () => {
 
 export const NotificationsPage: React.FC = () => {
   const { notifications, markNotificationRead, markAllNotificationsRead } = useRedcover();
-  const [categoryFilter, setCategoryFilter] = useState<'all' | 'social' | 'messages' | 'books' | 'membership'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'social' | 'messages' | 'books'>('all');
 
   const filtered = useMemo(
     () =>
@@ -886,7 +794,7 @@ export const NotificationsPage: React.FC = () => {
       </div>
 
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {(['all', 'social', 'messages', 'books', 'membership'] as const).map((cat) => (
+        {(['all', 'social', 'messages', 'books'] as const).map((cat) => (
           <button
             key={cat}
             type="button"
@@ -940,39 +848,6 @@ export const NotificationsPage: React.FC = () => {
   );
 };
 
-export const MembershipPage: React.FC = () => {
-  return (
-    <div className="max-w-2xl mx-auto py-12 px-4 text-center space-y-6">
-      <div className="w-16 h-16 mx-auto rounded-3xl bg-[#E43136]/10 text-[#E43136] flex items-center justify-center">
-        <Sparkles className="w-8 h-8" />
-      </div>
-      <div className="space-y-2">
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#202020] dark:text-white">
-          All Features Are 100% Free & Open
-        </h1>
-        <p className="text-sm text-[#777780] dark:text-[#9E9EA9] max-w-lg mx-auto">
-          Membership fees have been completely removed. Enjoy unlimited reading, publishing, and full analytics.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-        <Link
-          to="/explore"
-          className="px-5 py-2.5 rounded-xl bg-[#E43136] hover:bg-[#D92D32] text-white text-xs font-bold transition-all shadow-xs"
-        >
-          Explore Books
-        </Link>
-        <Link
-          to="/settings"
-          className="px-5 py-2.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold text-[#202020] dark:text-white hover:bg-black/5 dark:hover:bg-white/5 transition-all"
-        >
-          Appearance Settings
-        </Link>
-      </div>
-    </div>
-  );
-};
-
 export const SettingsPage: React.FC = () => {
   const {
     currentUser,
@@ -995,7 +870,7 @@ export const SettingsPage: React.FC = () => {
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold">Account Settings</h1>
         <p className="text-sm text-[#777780]">
-          Manage your reading preferences, privacy controls, and account membership.
+          Manage your reading preferences and privacy controls.
         </p>
       </div>
 
@@ -1122,12 +997,6 @@ export const SettingsPage: React.FC = () => {
       {/* Administration & Account Actions */}
       <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <Link
-            to="/membership"
-            className="py-2 px-4 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold hover:border-[#E43136]"
-          >
-            Manage Membership
-          </Link>
           {isAdmin && (
             <Link
               to="/admin"
@@ -1172,7 +1041,6 @@ export const AdminPage: React.FC = () => {
 
   const publishedCount = books.filter((b) => b.status === 'published').length;
   const pendingOrDraftCount = books.filter((b) => b.status !== 'published').length;
-  const premiumCount = users.filter((u) => u.membershipPlan === 'premium').length;
   const openReportsCount = reports.filter((r) => r.status === 'open').length;
 
   return (
@@ -1191,7 +1059,6 @@ export const AdminPage: React.FC = () => {
           { label: 'Total Books', val: books.length },
           { label: 'Published Books', val: publishedCount },
           { label: 'Draft / Pending', val: pendingOrDraftCount },
-          { label: 'Premium Members', val: premiumCount },
           { label: 'Open Reports', val: openReportsCount },
         ].map((kpi) => (
           <div
@@ -1279,7 +1146,7 @@ export const AdminPage: React.FC = () => {
                     {u.displayName}
                   </Link>
                   <p className="text-xs text-[#777780]">
-                    @{u.username} · Role: {u.role} · Plan: {u.membershipPlan}
+                    @{u.username} · Role: {u.role}
                   </p>
                 </div>
               </div>
@@ -1343,6 +1210,8 @@ export const AuthPage: React.FC = () => {
   const { firebaseUser, authInitialized, loginWithGoogle, theme } = useRedcover();
   const isLight = theme === 'light' || theme === 'aurora-light';
   const navigate = useNavigate();
+  const location = useLocation();
+  const signInRequired = Boolean((location.state as { signInRequired?: boolean } | null)?.signInRequired);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -1430,6 +1299,19 @@ export const AuthPage: React.FC = () => {
             <h2 className={`font-display text-2xl sm:text-3xl font-bold tracking-tight ${isLight ? 'text-[#1A1A1F]' : 'text-white'}`}>Sign in to Redcover</h2>
             <p className={`text-xs sm:text-sm leading-relaxed pt-1 ${isLight ? 'text-[#6E6E77]' : 'text-white/65'}`}>Open your personal library, explore books, and chat with friends instantly.</p>
           </div>
+
+          {signInRequired && !formError && (
+            <div
+              role="status"
+              className={`mt-4 sm:mt-6 rounded-2xl border px-3 sm:px-4 py-2.5 sm:py-3 text-xs leading-relaxed ${
+                isLight
+                  ? 'border-amber-500/40 bg-amber-50 text-amber-800'
+                  : 'border-amber-400/30 bg-amber-400/10 text-amber-200'
+              }`}
+            >
+              <strong className="font-bold">Sign in required.</strong> Please sign in to continue to Redcover.
+            </div>
+          )}
 
           {formError && <div role="alert" className={`mt-4 sm:mt-6 rounded-2xl border border-red-500/30 bg-red-500/10 px-3 sm:px-4 py-2.5 sm:py-3 text-xs leading-relaxed ${isLight ? 'text-red-700' : 'text-red-200'}`}>{formError}</div>}
 

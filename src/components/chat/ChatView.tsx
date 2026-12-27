@@ -514,7 +514,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           <div className="min-w-0">
             <h3 className="text-base sm:text-sm font-semibold text-[#202020] dark:text-[#F4F4F6] truncate flex items-center gap-1 sm:gap-1.5">
               <button type="button" onClick={() => setProfilePreviewOpen(true)} className="truncate text-left hover:text-[#E43136] focus:outline-none focus-visible:underline">
-                <span style={otherUser?.nameColor ? { color: otherUser.nameColor } : undefined}>{otherName}</span>
+                <span>{otherName}</span>
               </button>
               {partnerNickname && (
                 <span className="text-[9px] sm:text-[10px] text-[#6E6E77] font-normal truncate">
@@ -760,7 +760,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               <div className="flex flex-col items-center border-b border-[#ECECF0] pb-5 pt-1 text-center dark:border-[#2B2B33]">
                 <div className="mb-3"><UserAvatar user={{ ...otherUser, displayName: otherName, photoURL: otherAvatar, isOnline: presenceStatus.isOnline }} size="xl" showPresence /></div>
-                <h3 className="max-w-full truncate text-lg font-bold" style={otherUser.nameColor ? { color: otherUser.nameColor } : undefined}>{otherName}</h3>
+                <h3 className="max-w-full truncate text-lg font-bold">{otherName}</h3>
                 {otherUser.username && <p className="mt-0.5 text-xs text-[#777780] dark:text-[#A4A4AE]">@{otherUser.username}</p>}
                 {otherUser.showOnlineStatus !== false && presenceStatus.text && (
                   <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#777780] dark:text-[#A4A4AE]" aria-live="polite">

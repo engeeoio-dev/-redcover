@@ -38,7 +38,6 @@ export interface HqUser {
   createdAt: string;
   lastSignInAt: string;
   disabled: boolean;
-  membershipPlan: string;
   hqRole: HeadquartersRole | null;
   booksCount: number;
 }
@@ -121,7 +120,7 @@ export interface HqPlatformConfig {
   featureFlags: Record<string, boolean>;
 }
 export interface HqBrandCampaign { id: string; name: string; startAt: string; endAt: string; priority: number; logoUrl: string; }
-export interface HqAnalyticsData { rangeDays: number; series: Record<string, Record<string, number>>; completeness: Record<string, boolean>; membershipProfiles: number | null; billing: { available: boolean; reason: string }; cloudflare: { available: boolean; reason: string }; }
+export interface HqAnalyticsData { rangeDays: number; series: Record<string, Record<string, number>>; completeness: Record<string, boolean>; cloudflare: { available: boolean; reason: string }; }
 export interface HqSupportTicket { id: string; userId: string; requesterName: string; requesterEmail: string; subject: string; message: string; status: 'pending' | 'open' | 'in_progress' | 'resolved'; createdAt: string; assignedTo?: string; internalNote?: string; }
 export interface HqSecurityEvent { id: string; uid: string; attemptedPermission: string; role: string; outcome: string; createdAt: string; }
 export interface HqModerationContent { id: string; kind: 'posts' | 'reviews' | 'comments'; ownerId: string; authorName: string; title: string; text: string; status: string; createdAt: string; }
@@ -154,7 +153,7 @@ async function call<T>(name: string, data: Record<string, unknown> = {}): Promis
 
 export const headquartersService = {
   getOverview: (rangeDays = 7, startDate?: string, endDate?: string) => call<HeadquartersOverview>('hqGetOverview', { rangeDays, startDate, endDate }),
-  listUsers: (search = '', pageToken?: string, filters: { status?: string; role?: string; membershipPlan?: string; createdFrom?: string; createdTo?: string } = {}) => call<{ users: HqUser[]; nextPageToken: string | null }>('hqListUsers', { search, pageToken, pageSize: 25, ...filters }),
+  listUsers: (search = '', pageToken?: string, filters: { status?: string; role?: string; createdFrom?: string; createdTo?: string } = {}) => call<{ users: HqUser[]; nextPageToken: string | null }>('hqListUsers', { search, pageToken, pageSize: 25, ...filters }),
   listStaff: () => call<{ staff: HqStaff[] }>('hqListStaff'),
   setStaffRole: (uid: string, role: HeadquartersRole | null) => call<{ ok: boolean; role: HeadquartersRole | null }>('hqSetStaffRole', { uid, role }),
   setAccountSuspended: (uid: string, suspended: boolean) => call<{ ok: boolean }>('hqSetAccountStatus', { uid, suspended }),
@@ -184,7 +183,6 @@ export const headquartersService = {
     return call<{ ok: boolean; url: string; path: string }>('hqUploadBrandAsset', { base64, contentType: file.type, campaignId });
   },
   getAnalytics: (rangeDays = 30) => call<HqAnalyticsData>('hqGetAnalytics', { rangeDays }),
-  listMemberships: () => call<{ entries: Array<{ uid: string; displayName: string; username: string; plan: string; createdAt: string; expiry: string }>; truncated: boolean; billing: { available: boolean; reason: string } }>('hqListMemberships'),
   listSupportTickets: (status = '') => call<{ tickets: HqSupportTicket[] }>('hqListSupportTickets', { status }),
   updateSupportTicket: (id: string, status: HqSupportTicket['status'], internalNote = '') => call<{ ok: boolean }>('hqUpdateSupportTicket', { id, status, internalNote }),
   listSecurityEvents: () => call<{ events: HqSecurityEvent[]; total: number | null }>('hqListSecurityEvents'),

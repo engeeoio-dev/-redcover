@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   MessageSquare,
   BookMarked,
@@ -228,15 +228,17 @@ interface ViewedBookRecord {
 export const HubPage: React.FC = () => {
   const { firebaseUser, currentUser } = useRedcover();
 
-  if (!firebaseUser || !currentUser) {
+  if (!firebaseUser) {
+    return <Navigate to="/auth" replace state={{ signInRequired: true, from: '/hub' }} />;
+  }
+
+  if (!currentUser) {
     return (
       <div className="flex-1 flex items-center justify-center p-6">
-        <EmptyState
-          title="Sign In to Use Hub"
-          description="Message readers, manage your books, and view your reading activity."
-          actionLabel="Sign In"
-          actionTo="/auth"
-        />
+        <div className="flex items-center gap-2 text-sm font-medium text-[#777782]">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" />
+          <span>Loading your hub...</span>
+        </div>
       </div>
     );
   }
@@ -875,7 +877,6 @@ const AuthenticatedHubPage: React.FC<{
             coverURL: '',
             bio,
             role: 'user',
-            membershipPlan: 'free',
             followersCount: 0,
             followingCount: 0,
             booksCount: 0,
@@ -1854,7 +1855,6 @@ const AuthenticatedHubPage: React.FC<{
                           coverURL: '',
                           bio: '',
                           role: 'user',
-                          membershipPlan: 'free',
                           followersCount: 0,
                           followingCount: 0,
                           booksCount: 0,

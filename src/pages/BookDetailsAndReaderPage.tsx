@@ -497,7 +497,6 @@ export const BookDetailsPage: React.FC = () => {
       booksCount: 1,
       streakDays: 0,
       points: 0,
-      membershipPlan: 'free' as const,
       isOnline: true,
       showOnlineStatus: true,
       publicActivity: true,
@@ -4095,11 +4094,10 @@ export const ReaderPage: React.FC = () => {
                           <UserAvatar
                             name={cmt.userName}
                             avatarUrl={cmt.userAvatar || authorObj?.photoURL}
-                            membershipPlan={authorObj?.membershipPlan}
                             size="sm"
                           />
                           <div className="min-w-0">
-                            <UserName user={authorObj || { displayName: cmt.userName, username: cmt.userUsername, membershipPlan: 'free' }} />
+                            <UserName user={authorObj || { displayName: cmt.userName, username: cmt.userUsername }} />
                             <div className="text-[10px] opacity-60">
                               {new Date(cmt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </div>

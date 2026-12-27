@@ -176,7 +176,6 @@ export const SocialFeedCard: React.FC<{
       booksCount: 0,
       streakDays: 0,
       points: 0,
-      membershipPlan: 'free',
       isOnline: true,
       showOnlineStatus: true,
       publicActivity: true,

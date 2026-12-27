@@ -27,13 +27,11 @@ export interface UserAvatarProps {
     uid?: string;
     isOnline?: boolean;
     showOnlineStatus?: boolean;
-    membershipPlan?: 'free' | 'premium';
   }) | null;
   photoURL?: string;
   avatarUrl?: string;
   name?: string;
   displayName?: string;
-  membershipPlan?: 'free' | 'premium';
   isOnline?: boolean;
   showOnlineStatus?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -47,7 +45,6 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   avatarUrl,
   name,
   displayName,
-  membershipPlan,
   isOnline,
   showOnlineStatus,
   size = 'md',
@@ -111,49 +108,25 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     .slice(0, 2)
     .toUpperCase();
 
-  const isMember = (user as any)?.membershipPlan === 'premium' || membershipPlan === 'premium';
-
   return (
-    <div
-      className={`relative inline-flex items-center justify-center rounded-full shrink-0 ${dims} ${
-        isMember
-          ? 'p-[2px] bg-gradient-to-tr from-[#E43136] via-[#FB8500] to-[#E43136] ring-1 ring-[#E43136]/30 shadow-xs'
-          : ''
-      } ${className}`}
-    >
+    <div className={`relative inline-flex items-center justify-center rounded-full shrink-0 ${dims} ${className}`}>
       {resolvedPhoto && !imgErr ? (
         <img
           src={resolvedPhoto}
           alt={effectiveName}
           loading="lazy"
           onError={() => setImgErr(true)}
-          className={`w-full h-full rounded-full object-cover ${
-            isMember ? 'border-2 border-white dark:border-[#16161A]' : 'border border-[#DDDDE3] dark:border-[#2C2C35]'
-          }`}
+          className="w-full h-full rounded-full object-cover border border-[#DDDDE3] dark:border-[#2C2C35]"
         />
       ) : (
-        <div
-          className={`w-full h-full rounded-full bg-[#FBE5E8] dark:bg-[#2D1619] text-[#E43136] font-semibold flex items-center justify-center ${
-            isMember ? 'border-2 border-white dark:border-[#16161A]' : 'border border-[#E43136]/20'
-          }`}
-        >
+        <div className="w-full h-full rounded-full bg-[#FBE5E8] dark:bg-[#2D1619] text-[#E43136] font-semibold flex items-center justify-center border border-[#E43136]/20">
           {initials || 'RC'}
         </div>
-      )}
-      {isMember && (
-        <span
-          title="Redcover Member"
-          className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-amber-500 to-[#E43136] text-[8px] font-black text-white flex items-center justify-center shadow-xs ring-1 ring-white dark:ring-[#16161A]"
-        >
-          ★
-        </span>
       )}
       {showPresence && effectiveShowOnline && effectiveOnline && (
         <span
           title="Online"
-          className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#268B62] ring-2 ring-white dark:ring-[#16161A] ${
-            isMember ? 'translate-x-0.5' : ''
-          }`}
+          className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#268B62] ring-2 ring-white dark:ring-[#16161A]"
         />
       )}
     </div>
@@ -165,26 +138,8 @@ export const UserName: React.FC<{
   name?: string;
   className?: string;
 }> = ({ user, name, className = '' }) => {
-  const isMember = user?.membershipPlan === 'premium';
-  const customColor = isMember && user?.nameColor ? user.nameColor : undefined;
   const displayName = user?.displayName || name || 'Reader';
-
-  return (
-    <span
-      className={`font-semibold inline-flex items-center gap-1 ${className}`}
-      style={customColor ? { color: customColor } : undefined}
-    >
-      <span>{displayName}</span>
-      {isMember && (
-        <span
-          title="Redcover Member"
-          className="inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-gradient-to-r from-red-600 via-rose-500 to-amber-500 text-white leading-none shadow-xs uppercase tracking-wider"
-        >
-          PRO
-        </span>
-      )}
-    </span>
-  );
+  return <span className={`font-semibold ${className}`}>{displayName}</span>;
 };
 
 export const BookCard: React.FC<{
@@ -387,7 +342,6 @@ export const UserCard: React.FC<{
           <Link
             to={`/profile/${user.uid}`}
             className="block text-xs sm:text-sm font-semibold text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136] truncate"
-            style={user.nameColor ? { color: user.nameColor } : undefined}
           >
             {user.displayName}
           </Link>

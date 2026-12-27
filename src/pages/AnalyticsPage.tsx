@@ -11,7 +11,6 @@ import {
   Bookmark,
   Share2,
   KeyRound,
-  Crown,
   ChevronRight,
   BarChart3,
   MessageSquare,
@@ -26,8 +25,6 @@ import { Book } from '../models/types';
 export const AnalyticsPage: React.FC = () => {
   const { currentUser, books, readingProgress, savedBooks, likedBooks, reviews } = useRedcover();
   const [selectedBookId, setSelectedBookId] = useState<string>('all');
-
-  const isMember = currentUser?.membershipPlan === 'premium';
 
   // User's published / authored books
   const myBooks = useMemo(() => {
@@ -76,7 +73,7 @@ export const AnalyticsPage: React.FC = () => {
       <div className="max-w-md mx-auto py-16 text-center space-y-4">
         <TrendingUp className="w-12 h-12 text-[#E43136] mx-auto" />
         <h2 className="text-xl font-bold">Sign In Required</h2>
-        <p className="text-sm text-[#777780]">Sign in to access your author and member analytics dashboard.</p>
+        <p className="text-sm text-[#777780]">Sign in to access your author analytics dashboard.</p>
         <Link
           to="/auth"
           className="inline-block py-2.5 px-6 rounded-xl bg-[#E43136] text-white text-xs font-semibold"

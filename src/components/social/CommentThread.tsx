@@ -93,7 +93,6 @@ export const LikedByBar: React.FC<LikedByBarProps> = ({
         booksCount: 0,
         streakDays: 0,
         points: 0,
-        membershipPlan: 'free' as const,
         isOnline: true,
         showOnlineStatus: true,
         publicActivity: true,

@@ -28,7 +28,6 @@ export const HeadquartersExtendedPanels: React.FC<{ activeTab: string; rangeDays
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [analytics, setAnalytics] = useState<HqAnalyticsData | null>(null);
-  const [memberships, setMemberships] = useState<Awaited<ReturnType<typeof headquartersService.listMemberships>> | null>(null);
   const [tickets, setTickets] = useState<HqSupportTicket[]>([]);
   const [security, setSecurity] = useState<HqSecurityEvent[]>([]);
   const [config, setConfig] = useState<HqPlatformConfig>({ maintenanceMode: false, registrationEnabled: true, allowBookPublishing: true, communityEnabled: true, announcement: '', featureFlags: {} });
@@ -47,7 +46,6 @@ export const HeadquartersExtendedPanels: React.FC<{ activeTab: string; rangeDays
     setError('');
     try {
       if (activeTab === 'analytics') setAnalytics(await headquartersService.getAnalytics(rangeDays === 1 ? 7 : rangeDays));
-      else if (activeTab === 'membership') setMemberships(await headquartersService.listMemberships());
       else if (activeTab === 'brand' || activeTab === 'settings') {
         const result = await headquartersService.getPlatformConfig();
         setConfig(result.platform);
@@ -83,12 +81,6 @@ export const HeadquartersExtendedPanels: React.FC<{ activeTab: string; rangeDays
       return <section key={key} className={`${card} p-4`}><div className="flex items-start justify-between"><div><h3 className="text-sm font-semibold">{title}</h3><p className="text-[10px] text-[#777780] mt-1">{analytics?.completeness[key] === false ? 'First 1,000 records only' : `Daily counts · last ${rangeDays} days`}</p></div><span className="text-xl font-bold tabular-nums">{analytics ? count.toLocaleString() : '—'}</span></div><div className="mt-4 h-28 flex items-end gap-1 border-b border-[#DDDDE3] dark:border-[#33333D]" role="img" aria-label={`${title} daily counts`}>{days.length ? days.map((day) => <div key={day} title={`${day}: ${series[day]}`} className="flex-1 min-w-[2px] rounded-t bg-[#E43136]/75 hover:bg-[#E43136]" style={{ height: `${Math.max(3, series[day] / peak * 100)}%` }} />) : <p className="w-full pb-4 text-center text-[11px] text-[#8A8A94]">{loading ? 'Loading…' : 'No timestamped records in this period.'}</p>}</div><div className="mt-2 flex justify-between text-[9px] text-[#8A8A94]"><span>{days[0] || '—'}</span><span>{days.at(-1) || '—'}</span></div></section>;
     })}</div>
     <p className="text-[10px] text-[#8A8A94]">These charts count Redcover records stored in Firebase for the selected period.</p>
-  </div>;
-
-  if (activeTab === 'membership') return <div className="space-y-4">
-    {error && <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-700">{error}</div>}
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3"><div className={`${card} p-5`}><div className="text-xs text-[#777780]">Premium profiles returned</div><div className="text-2xl font-bold mt-2">{memberships?.entries.length ?? '—'}</div></div><div className={`${card} p-5`}><div className="text-xs text-[#777780]">Record coverage</div><div className="text-sm font-semibold mt-2">{memberships?.truncated ? 'First 100 records' : 'All matching records'}</div></div></div>
-    <section className={`${card} overflow-hidden`}><div className="p-4 border-b border-[#EEEFF2] dark:border-[#2C2C35]"><h3 className="text-sm font-semibold">Membership profile records</h3><p className="text-[11px] text-[#777780] mt-1">Premium membership data currently stored on Redcover profiles.</p></div><div className="divide-y divide-[#EEEFF2] dark:divide-[#2B2B34]">{memberships?.entries.map((entry) => <div key={entry.uid} className="p-4 flex flex-wrap items-center gap-3"><span className="text-sm font-semibold">{entry.displayName || entry.username || entry.uid}</span><span className="text-xs text-[#777780]">@{entry.username || '—'}</span><span className="ml-auto text-[10px] text-[#8A8A94]">{entry.createdAt ? new Date(entry.createdAt).toLocaleDateString() : 'Date unavailable'}</span></div>)}{!loading && !memberships?.entries.length && <div className="p-8 text-center text-xs text-[#8A8A94]">No premium profiles found.</div>}</div>{memberships?.truncated && <p className="p-3 text-center text-[10px] text-amber-700">Showing the first 100 memberships.</p>}</section>
   </div>;
 
   if (activeTab === 'brand') return <div className="space-y-4">
