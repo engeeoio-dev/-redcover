@@ -57,6 +57,7 @@ export const HomePage: React.FC = () => {
     postComments,
     follows,
     friendships,
+    moments,
     firebaseUser,
     currentUser,
   } = useRedcover();
@@ -87,6 +88,33 @@ export const HomePage: React.FC = () => {
     });
     return s;
   }, [friendships, firebaseUser]);
+
+  // Moments row (Instagram Notes style)
+  const momentsRow = () => {
+    if (!moments.length) return null;
+    return (
+      <section className="my-4">
+        <div className="flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar">
+          {moments.map((moment) => (
+            <div
+              key={moment.id}
+              className="relative flex shrink-0 w-20 shrink-0 rounded-xl bg-white dark:bg-[#16161A] p-2 shadow-sm transition-colors duration-150 hover:shadow-lg hover:shadow-white/20 dark:hover:shadow-black/30"
+            >
+              <img
+                src={moment.authorAvatar || ''}
+                alt={moment.authorName}
+                className="w-8 h-8 rounded-full object-cover border-2 border-[#E43136] dark:border-white/10"
+              />
+              <div className="mt-1 text-xs text-[#202020] dark:text-white truncate" title={moment.text}>
+                {moment.text.slice(0, 30)}{moment.text.length > 30 ? '…' : ''}
+              </div>
+              <p className="text-[10px] text-[#777782] dark:text-[#9E9EA9] line-clamp-1">{moment.authorName}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  };
 
   const followingIds = useMemo(() => {
     if (!firebaseUser) return new Set<string>();
@@ -498,6 +526,7 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
+      {momentsRow()}
       {/* ================================================================= */}
       {/* INSTAGRAM-STYLE MAIN BOOKS & SOCIAL FEED COLUMN                   */}
       {/* ================================================================= */}
