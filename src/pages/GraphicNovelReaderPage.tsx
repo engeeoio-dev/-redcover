@@ -23,6 +23,7 @@ export const GraphicNovelReaderPage: React.FC = () => {
   const [checkingAge, setCheckingAge] = useState(false);
   const [ageError, setAgeError] = useState('');
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [chromeHidden, setChromeHidden] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -86,6 +87,7 @@ export const GraphicNovelReaderPage: React.FC = () => {
 
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#09090D] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white">
+      {!chromeHidden && (
       <div className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#111116] px-2 py-2 sm:px-4 sm:py-2.5">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button onClick={() => navigate(`/book/${book.id}`, { replace: true })} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white/75 hover:bg-white/10" aria-label="Back to series details">
@@ -122,6 +124,7 @@ export const GraphicNovelReaderPage: React.FC = () => {
           </button>
         </div>
       </div>
+      )}
       <div className="min-h-0 flex-1 overflow-hidden bg-[#09090D]">
         <PdfCanvasReader
           key={book.id}
@@ -135,6 +138,9 @@ export const GraphicNovelReaderPage: React.FC = () => {
           bookmarkedPages={[]}
           onPageChange={(current, total) => { setPage(current); setTotalPages(total); }}
           onTogglePageBookmark={() => {}}
+          toolbarHidden={chromeHidden}
+          onToolbarHiddenChange={setChromeHidden}
+          onRestoreChrome={() => setChromeHidden(false)}
           fullBleed
         />
       </div>

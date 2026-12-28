@@ -4310,6 +4310,7 @@ export const ReaderPage: React.FC = () => {
           }}
           onSwitchToTextMode={() => handleSwitchMode('text')}
           onTapCenter={() => setImmersiveBarsHidden((h) => !h)}
+          onRestoreChrome={() => setImmersiveBarsHidden(false)}
         />
       ) : readingMode === 'audio' ? (
         /* ==================================================================

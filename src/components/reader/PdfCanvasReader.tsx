@@ -7,6 +7,8 @@ import {
   Minimize,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
   FileText,
   RefreshCw,
   Upload,
@@ -44,6 +46,9 @@ interface PdfCanvasReaderProps {
   onTogglePageBookmark: (page: number) => void;
   onSwitchToTextMode?: () => void;
   onTapCenter?: () => void;
+  onRestoreChrome?: () => void;
+  toolbarHidden?: boolean;
+  onToolbarHiddenChange?: (hidden: boolean) => void;
   fullBleed?: boolean;
 }
 
@@ -212,8 +217,20 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
   onTogglePageBookmark,
   onSwitchToTextMode,
   onTapCenter,
+  onRestoreChrome,
+  toolbarHidden,
+  onToolbarHiddenChange,
   fullBleed = false,
 }) => {
+  const [internalToolbarHidden, setInternalToolbarHidden] = useState(false);
+  const chromeHidden = toolbarHidden ?? internalToolbarHidden;
+  const setChromeHidden = useCallback(
+    (hidden: boolean) => {
+      if (toolbarHidden === undefined) setInternalToolbarHidden(hidden);
+      onToolbarHiddenChange?.(hidden);
+    },
+    [toolbarHidden, onToolbarHiddenChange]
+  );
   const viewportContainerRef = useRef<HTMLDivElement | null>(null);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -494,13 +511,15 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
       : 'bg-[#EDEDF2]';
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+    <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
       {/* Dedicated PDF Control Sub-Toolbar */}
+      {!chromeHidden && (
       <div
-        className={`shrink-0 border-b px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs ${controlBarBg}`}
+        className={`shrink-0 border-b px-3 sm:px-5 py-1.5 flex items-center gap-2 text-xs ${controlBarBg}`}
       >
+        <div className="flex flex-1 min-w-0 items-center justify-between gap-3 overflow-x-auto no-scrollbar">
         {/* Left: Page Navigation */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             disabled={currentPage <= 1}
@@ -564,7 +583,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
         </div>
 
         {/* Center: Zoom & Fit Controls */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={handleZoomOut}
@@ -615,7 +634,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
         </div>
 
         {/* Right: Single-Page vs Continuous Scroll Mode */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <div className="inline-flex items-center rounded-lg border border-current/15 p-0.5 text-[11px] font-medium">
             <button
               type="button"
@@ -660,7 +679,18 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
             </button>
           )}
         </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setChromeHidden(true)}
+          title="Hide tools for a larger page"
+          aria-label="Hide reader tools"
+          className="shrink-0 p-1.5 rounded-lg border border-current/15 hover:border-[#E43136] cursor-pointer"
+        >
+          <ChevronUp className="w-3.5 h-3.5" />
+        </button>
       </div>
+      )}
 
       {/* Main Scrollable PDF Viewport */}
       <div
@@ -688,9 +718,9 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           goToPage(dx < 0 ? currentPage + 1 : currentPage - 1);
         }}
         onClick={(e) => {
-          if ((e.target as HTMLElement).tagName === 'BUTTON' || (e.target as HTMLElement).tagName === 'INPUT') {
-            return;
-          }
+          const target = e.target as HTMLElement;
+          if (target.closest('button, input, select, textarea, a')) return;
+          setChromeHidden(!chromeHidden);
           onTapCenter?.();
         }}
         className={`flex-1 min-h-0 overflow-auto ${fullBleed ? 'p-0' : 'px-2 sm:px-6 py-6'} ${canvasBackdropBg}`}
@@ -843,6 +873,22 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
           </div>
         )}
       </div>
+      {chromeHidden && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setChromeHidden(false);
+            onRestoreChrome?.();
+          }}
+          title="Show reader tools"
+          aria-label="Show reader tools"
+          className="absolute right-3 top-3 z-30 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/65 px-3 py-1.5 text-[11px] font-semibold text-white shadow-lg backdrop-blur-sm hover:bg-black/80 cursor-pointer"
+        >
+          <ChevronDown className="w-3.5 h-3.5" />
+          <span>Tools</span>
+        </button>
+      )}
     </div>
   );
 };
