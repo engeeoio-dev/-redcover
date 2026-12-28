@@ -5,7 +5,6 @@ import {
   BookOpen,
   Heart,
   Users,
-  Sparkles,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
 import {
@@ -572,43 +571,6 @@ export const HomePage: React.FC = () => {
           )}
         </div>
 
-        <div className="mb-6">
-          <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-8 shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-[#FFF3F4] dark:bg-[#2D1619] text-[#E43136] flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="font-display text-base font-bold text-[#202020] dark:text-[#F4F4F6]">
-                  Become an Author on Redcover Studio
-                </h3>
-                <p className="text-sm text-[#777780] dark:text-[#9E9EA9] mt-1">
-                  Share your stories, publish books, and connect with readers worldwide. Join thousands of creators on Redcover Studio.
-                </p>
-              </div>
-            </div>
-            <div className="mt-3">
-              <Link
-                to="/studio"
-                className="py-2.5 px-6 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold transition-colors cursor-pointer w-full"
-              >
-                Get Started as an Author →
-              </Link>
-            </div>
-            <p className="mt-3 text-xs text-[#777780] dark:text-[#9E9EA9]">
-              Already have an account?{" "}
-              <Link
-                to="/studio/auth"
-                className="underline text-[#E43136] hover:text-[#B9272D] transition-colors"
-              >
-                Log in
-              </Link>
-            </p>
-          </div>
-        </div>
-        {/* ================================================================= */}
-        {/* SECONDARY COMMUNITY SIDEBAR (Desktop Only — Pinned with independent hover-scroll)   */}
-        {/* ================================================================= */}
         <aside className="lg:col-span-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto no-scrollbar space-y-5 min-w-0 pr-1">
           {/* WIDGET 3: TRENDING IN THE COMMUNITY */}
           <section
@@ -740,44 +702,6 @@ export const HomePage: React.FC = () => {
              </section>
            )}
          </aside>
-        {/* Author invitation banner */}
-        <aside className="lg:col-span-4 lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto no-scrollbar space-y-5 min-w-0 pr-1">
-          <section
-            aria-label="Become an Author"
-            className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 space-y-4"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-[#FFF3F4] dark:bg-[#2D1619] text-[#E43136] flex items-center justify-center shrink-0">
-                <BookOpen className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="font-display text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">
-                  Become an Author on Redcover Studio
-                </h2>
-                <p className="text-[11px] text-[#777780] dark:text-[#9E9EA9]">
-                  Join thousands of creators sharing their stories, books, and reading journeys. Sign up to publish your work and connect with readers worldwide.
-                </p>
-              </div>
-            </div>
-            <div className="mt-4">
-              <Link
-                to="/studio"
-                className="py-2.5 px-6 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold transition-colors cursor-pointer w-full"
-              >
-                Go to Redcover Studio →
-              </Link>
-            </div>
-            <p className="mt-3 text-xs text-[#777780] dark:text-[#9E9EA9]">
-              Already have an account?{" "}
-              <Link
-                to="/studio/auth"
-                className="underline text-[#E43136] hover:text-[#B9272D] transition-colors"
-              >
-                Log in
-              </Link>
-            </p>
-          </section>
-        </aside>
       </div>
     );
 };
