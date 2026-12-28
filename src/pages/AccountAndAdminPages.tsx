@@ -163,7 +163,7 @@ export const ProfilePage: React.FC = () => {
     profileUser?.showOnlineStatus ?? true
   );
 
-  const displayedConnectionCounts = verifiedConnectionCounts?.uid === profileUser?.uid
+  const displayedConnectionCounts = verifiedConnectionCounts && verifiedConnectionCounts.uid === profileUser?.uid
     ? verifiedConnectionCounts
     : {
         uid: profileUser?.uid || '',
