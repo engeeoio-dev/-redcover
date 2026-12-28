@@ -4413,10 +4413,11 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             await deleteDoc(doc(db, 'postLikes', existingLike.id));
           }
           if (backingPost) {
-            await updateDoc(doc(db, 'posts', backingPost.id), {
+            await setDoc(doc(db, 'posts', backingPost.id), {
+              ...backingPost,
               likesCount: increment(-1),
               updatedAt: serverTimestamp(),
-            }).catch(() => {});
+            }, { merge: true }).catch(() => {});
           }
           if (bookSync) {
             await ensureBookInFirestore(bookSync);
@@ -4439,10 +4440,11 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             createdAt: serverTimestamp(),
           });
           if (backingPost) {
-            await updateDoc(doc(db, 'posts', backingPost.id), {
+            await setDoc(doc(db, 'posts', backingPost.id), {
+              ...backingPost,
               likesCount: increment(1),
               updatedAt: serverTimestamp(),
-            }).catch(() => {});
+            }, { merge: true }).catch(() => {});
           }
           if (bookSync) {
             await ensureBookInFirestore(bookSync);
@@ -4671,10 +4673,11 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } catch {}
 
         if (backingPost) {
-          await updateDoc(doc(db, 'posts', backingPost.id), {
+          await setDoc(doc(db, 'posts', backingPost.id), {
+            ...backingPost,
             commentsCount: increment(1),
             updatedAt: serverTimestamp(),
-          }).catch(() => {});
+          }, { merge: true }).catch(() => {});
         }
 
         // Send real-time notification to post/comment author
@@ -4787,10 +4790,11 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
         if (backingPost) {
           const dec = 1 + childReplies.length;
-          await updateDoc(doc(db, 'posts', backingPost.id), {
+          await setDoc(doc(db, 'posts', backingPost.id), {
+            ...backingPost,
             commentsCount: increment(-dec),
             updatedAt: serverTimestamp(),
-          }).catch(() => {});
+          }, { merge: true }).catch(() => {});
         }
       } catch (error) {
         console.warn('Comment delete sync warning:', error);
