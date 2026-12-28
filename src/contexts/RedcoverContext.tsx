@@ -1844,11 +1844,13 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (snap.exists()) {
           // Book is already saved - remove the save
           await deleteDoc(saveRef);
-          const nextSaves = Math.max(0, Math.round(Number(book.saves) || 0) - 1);
           await updateDoc(bookRef, {
-            saves: nextSaves,
+            saves: increment(-1),
             updatedAt: serverTimestamp(),
           }).catch(() => {});
+          try {
+            await updateDoc(doc(defaultDb, 'books', book.id), { saves: increment(-1) });
+          } catch {}
           addToast(`Removed "${book.title}" from Saved Library.`, 'info');
         } else {
           // Book is not saved - add to saves
@@ -1858,11 +1860,13 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             bookId: safeBookId,
             createdAt: serverTimestamp(),
           });
-          const nextSaves = Math.max(0, Math.round(Number(book.saves) || 0)) + 1;
           await updateDoc(bookRef, {
-            saves: nextSaves,
+            saves: increment(1),
             updatedAt: serverTimestamp(),
           }).catch(() => {});
+          try {
+            await updateDoc(doc(defaultDb, 'books', book.id), { saves: increment(1) });
+          } catch {}
           addToast(`Saved "${book.title}" to your library.`, 'success');
         }
       } catch (error) {
@@ -2762,6 +2766,14 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         if (existingFollow) {
           await deleteDoc(doc(db, 'follows', existingFollow.id));
+          await updateDoc(doc(db, 'users', safeTargetUid), {
+            followersCount: increment(-1),
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
+          await updateDoc(doc(db, 'users', firebaseUser.uid), {
+            followingCount: increment(-1),
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
           addToast(`Unfollowed ${targetUser.displayName}.`, 'info');
         } else {
           await setDoc(doc(db, 'follows', followId), {
@@ -2772,6 +2784,14 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             followingName: (targetUser.displayName || 'Author').slice(0, 100),
             createdAt: serverTimestamp(),
           });
+          await updateDoc(doc(db, 'users', safeTargetUid), {
+            followersCount: increment(1),
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
+          await updateDoc(doc(db, 'users', firebaseUser.uid), {
+            followingCount: increment(1),
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
 
           const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
           await setDoc(doc(db, 'notifications', notifId), {
@@ -2807,6 +2827,14 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     try {
       await deleteDoc(doc(db, 'follows', follow.id));
+      await updateDoc(doc(db, 'users', currentUser.uid), {
+        followersCount: increment(-1),
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+      await updateDoc(doc(db, 'users', followerUid), {
+        followingCount: increment(-1),
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
       addToast('Follower removed.', 'success');
     } catch (error) {
       addToast('Could not remove this follower.', 'error');
@@ -4385,9 +4413,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             await deleteDoc(doc(db, 'postLikes', existingLike.id));
           }
           if (backingPost) {
-            const nextCount = Math.max(0, Math.round(Number(backingPost.likesCount) || 1) - 1);
             await updateDoc(doc(db, 'posts', backingPost.id), {
-              likesCount: nextCount,
+              likesCount: increment(-1),
               updatedAt: serverTimestamp(),
             }).catch(() => {});
           }
@@ -4396,13 +4423,12 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (existingBookLike) {
               await deleteDoc(doc(db, 'likes', existingBookLike.id)).catch(() => {});
             }
-            const nextBookLikes = Math.max(0, Math.round(Number(bookSync.likes) || 1) - 1);
             await updateDoc(doc(db, 'books', safeBookSyncId), {
-              likes: nextBookLikes,
+              likes: increment(-1),
               updatedAt: serverTimestamp(),
             }).catch(() => {});
             try {
-              await updateDoc(doc(defaultDb, 'books', bookSync.id), { likes: nextBookLikes });
+              await updateDoc(doc(defaultDb, 'books', bookSync.id), { likes: increment(-1) });
             } catch {}
           }
         } else {
@@ -4413,9 +4439,8 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             createdAt: serverTimestamp(),
           });
           if (backingPost) {
-            const nextCount = Math.max(0, Math.round(Number(backingPost.likesCount) || 0)) + 1;
             await updateDoc(doc(db, 'posts', backingPost.id), {
-              likesCount: nextCount,
+              likesCount: increment(1),
               updatedAt: serverTimestamp(),
             }).catch(() => {});
           }
@@ -4429,13 +4454,12 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               targetAuthorId: sanitizeId(bookSync.authorId || firebaseUser.uid, 'author'),
               createdAt: serverTimestamp(),
             }).catch(() => {});
-            const nextBookLikes = Math.max(0, Math.round(Number(bookSync.likes) || 0)) + 1;
             await updateDoc(doc(db, 'books', safeBookSyncId), {
-              likes: nextBookLikes,
+              likes: increment(1),
               updatedAt: serverTimestamp(),
             }).catch(() => {});
             try {
-              await updateDoc(doc(defaultDb, 'books', bookSync.id), { likes: nextBookLikes });
+              await updateDoc(doc(defaultDb, 'books', bookSync.id), { likes: increment(1) });
             } catch {}
           }
 
@@ -4648,7 +4672,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         if (backingPost) {
           await updateDoc(doc(db, 'posts', backingPost.id), {
-            commentsCount: Math.max(0, Math.round(Number(backingPost.commentsCount) || 0)) + 1,
+            commentsCount: increment(1),
             updatedAt: serverTimestamp(),
           }).catch(() => {});
         }
@@ -4764,7 +4788,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (backingPost) {
           const dec = 1 + childReplies.length;
           await updateDoc(doc(db, 'posts', backingPost.id), {
-            commentsCount: Math.max(0, Math.round(Number(backingPost.commentsCount) || dec) - dec),
+            commentsCount: increment(-dec),
             updatedAt: serverTimestamp(),
           }).catch(() => {});
         }
