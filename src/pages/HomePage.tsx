@@ -5,6 +5,7 @@ import {
   BookOpen,
   Heart,
   Users,
+  Sparkles,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
 import {
@@ -571,6 +572,40 @@ export const HomePage: React.FC = () => {
           )}
         </div>
 
+        <div className="mb-6">
+          <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-8 shadow-sm">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-[#FFF3F4] dark:bg-[#2D1619] text-[#E43136] flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="font-display text-base font-bold text-[#202020] dark:text-[#F4F4F6]">
+                  Become an Author on Redcover Studio
+                </h3>
+                <p className="text-sm text-[#777780] dark:text-[#9E9EA9] mt-1">
+                  Share your stories, publish books, and connect with readers worldwide. Join thousands of creators on Redcover Studio.
+                </p>
+              </div>
+            </div>
+            <div className="mt-3">
+              <Link
+                to="/studio"
+                className="py-2.5 px-6 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold transition-colors cursor-pointer w-full"
+              >
+                Get Started as an Author →
+              </Link>
+            </div>
+            <p className="mt-3 text-xs text-[#777780] dark:text-[#9E9EA9]">
+              Already have an account?{" "}
+              <Link
+                to="/studio/auth"
+                className="underline text-[#E43136] hover:text-[#B9272D] transition-colors"
+              >
+                Log in
+              </Link>
+            </p>
+          </div>
+        </div>
         {/* ================================================================= */}
         {/* SECONDARY COMMUNITY SIDEBAR (Desktop Only — Pinned with independent hover-scroll)   */}
         {/* ================================================================= */}
