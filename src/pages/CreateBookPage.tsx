@@ -408,6 +408,10 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
   };
 
   const openUploadBookTab = () => {
+    if (!embedded) {
+      window.location.href = 'https://studio.redcover.app/upload';
+      return;
+    }
     resetBookForm('pdf');
     setAvailableModes([]);
     setWorkspaceOpen(false);
@@ -416,6 +420,10 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
   };
 
   const openCreateBookTab = () => {
+    if (!embedded) {
+      window.location.href = 'https://studio.redcover.app/new';
+      return;
+    }
     resetBookForm('story');
     setAvailableModes(['text', 'audio']);
     setWorkspaceOpen(false);
