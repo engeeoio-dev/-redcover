@@ -4,7 +4,7 @@ export const PUBLIC_SITE_ORIGIN = 'https://redcover.pages.dev';
 export function isStudioHost(): boolean {
   if (typeof window === 'undefined') return false;
   const host = window.location.hostname.toLowerCase();
-  return host === STUDIO_HOSTNAME || host === 'studio.localhost' || host === 'studio.localhost.';
+  return host === STUDIO_HOSTNAME || host === 'studio.localhost' || host === 'studio.localhost.' || host === 'studio.redcover.app';
 }
 
 export function isStudioPathname(pathname: string): boolean {
