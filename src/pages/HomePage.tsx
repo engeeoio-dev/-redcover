@@ -1,10 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import {
   Flame,
   BookOpen,
   Heart,
-  BookMarked,
   Users,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
@@ -14,24 +13,11 @@ import {
   SocialPostType,
   ReadingProgress,
 } from '../models/types';
-import { BookCover, UserAvatar } from '../components/common/UIPrimitives';
+import { BookCover } from '../components/common/UIPrimitives';
 import { SocialFeedCard, UnifiedFeedItem } from '../components/social/SocialFeedCard';
 import { MomentsBar } from '../components/social/MomentsBar';
 
 import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
-
-function formatRelativeTimeShort(iso: string): string {
-  const date = new Date(iso);
-  const diffSec = Math.max(1, Math.floor((Date.now() - date.getTime()) / 1000));
-  if (diffSec < 60) return 'Just now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 30) return `${diffDay}d ago`;
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
 
 const FEED_TABS: {
   id: FeedFilterType;
@@ -52,7 +38,6 @@ export const HomePage: React.FC = () => {
     booksLoading,
     savedBooks,
     readingProgress,
-    publicReadingProgress,
     socialPosts,
     postLikes,
     postComments,
@@ -65,7 +50,7 @@ export const HomePage: React.FC = () => {
 
   const [feedFilter, setFeedFilter] = useState<FeedFilterType>('for_you');
   const [visibleFeedCount, setVisibleFeedCount] = useState<number>(25);
-  const [feedSwitching, setFeedSwitching] = useState(false);
+  const feedSentinelRef = useRef<HTMLDivElement | null>(null);
   const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -405,73 +390,21 @@ export const HomePage: React.FC = () => {
     [filteredFeedItems, visibleFeedCount]
   );
 
-  // Community Currently Reading (Public reading progress)
-  const communityReadingList = useMemo(() => {
-    const seenUserBook = new Set<string>();
-    const list: {
-      id: string;
-      userId: string;
-      userName: string;
-      userUsername: string;
-      userAvatar: string;
-      bookId: string;
-      bookTitle: string;
-      bookAuthor: string;
-      bookCover: string;
-      bookCategory: string;
-      book?: Book;
-      percentage: number;
-      currentChapter: number;
-      totalChapters: number;
-      lastReadAt: string;
-    }[] = [];
-
-    publicReadingProgress.forEach((prog) => {
-      if (!prog.isPublic || blockedSet.has(prog.userId)) return;
-      const key = `${prog.userId}_${prog.bookId}`;
-      if (seenUserBook.has(key)) return;
-      seenUserBook.add(key);
-
-      const matchedBook = publishedBooks.find(
-        (b) =>
-          b.id === prog.bookId ||
-          (prog.bookTitle && b.title.toLowerCase() === prog.bookTitle.toLowerCase())
-      );
-      const reader = users.find((u) => u.uid === prog.userId);
-      list.push({
-        id: prog.id,
-        userId: prog.userId,
-        userName:
-          reader?.displayName ||
-          (firebaseUser?.uid === prog.userId
-            ? currentUser?.displayName || 'You'
-            : 'Redcover Reader'),
-        userUsername:
-          reader?.username ||
-          (firebaseUser?.uid === prog.userId ? currentUser?.username || 'reader' : 'reader'),
-        userAvatar: reader?.photoURL || '',
-        bookId: matchedBook?.id || prog.bookId,
-        bookTitle: matchedBook?.title || prog.bookTitle || 'Redcover Story',
-        bookAuthor: matchedBook?.authorName || prog.bookAuthor || 'Author',
-        bookCover: matchedBook?.coverURL || prog.bookCover || '',
-        bookCategory: matchedBook?.category || 'Fiction',
-        book: matchedBook,
-        percentage: prog.percentage,
-        currentChapter: prog.currentChapter,
-        totalChapters: prog.totalChapters || matchedBook?.chaptersCount || 1,
-        lastReadAt: prog.updatedAt || prog.createdAt,
-      });
-    });
-
-    return list.slice(0, 5);
-  }, [
-    publicReadingProgress,
-    blockedSet,
-    publishedBooks,
-    users,
-    firebaseUser,
-    currentUser,
-  ]);
+  useEffect(() => {
+    if (visibleFeedCount >= filteredFeedItems.length) return;
+    const node = feedSentinelRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleFeedCount((prev) => Math.min(filteredFeedItems.length, prev + 15));
+        }
+      },
+      { rootMargin: '600px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [visibleFeedCount, filteredFeedItems.length]);
 
   // Trending Community Books (Right sidebar)
   const trendingBooksSidebar = useMemo(
@@ -535,8 +468,6 @@ export const HomePage: React.FC = () => {
                     if (feedFilter === tab.id) return;
                     setFeedFilter(tab.id);
                     setVisibleFeedCount(25);
-                    setFeedSwitching(true);
-                    window.setTimeout(() => setFeedSwitching(false), 320);
                   }}
                   className={`py-1.5 px-3 sm:py-2 sm:px-4 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
@@ -551,11 +482,7 @@ export const HomePage: React.FC = () => {
           </div>
 
           <span className="px-2.5 sm:px-3 text-[10px] sm:text-[11px] font-medium text-[#777780] dark:text-[#9E9EA9] whitespace-nowrap">
-            {feedSwitching ? (
-              <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" /> Loading feed...</span>
-            ) : (
-              `${filteredFeedItems.length} ${filteredFeedItems.length === 1 ? 'post' : 'posts'}`
-            )}
+            {`${filteredFeedItems.length} ${filteredFeedItems.length === 1 ? 'post' : 'posts'}`}
           </span>
         </div>
 
@@ -564,9 +491,20 @@ export const HomePage: React.FC = () => {
             <div role="alert" className="rounded-2xl border border-[#E43136]/25 bg-white p-8 text-center dark:border-[#E43136]/30 dark:bg-[#16161A]">
               <h3 className="font-display text-base font-bold">No internet connection</h3>
               <p className="mt-1 text-xs text-[#777780] dark:text-[#9E9EA9]">Check your connection, then retry the feed.</p>
-              <button type="button" onClick={() => setIsOffline(!navigator.onLine)} className="mt-4 min-h-11 rounded-xl bg-[#E43136] px-5 text-xs font-semibold text-white">Retry</button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (navigator.onLine) {
+                    setIsOffline(false);
+                    window.location.reload();
+                  }
+                }}
+                className="mt-4 min-h-11 rounded-xl bg-[#E43136] px-5 text-xs font-semibold text-white"
+              >
+                Retry
+              </button>
             </div>
-          ) : booksLoading || feedSwitching ? (
+          ) : booksLoading ? (
             <div className="space-y-3 sm:space-y-4">
               {Array.from({ length: 3 }).map((_, idx) => (
                 <div
@@ -592,15 +530,18 @@ export const HomePage: React.FC = () => {
               ))}
 
               {visibleFeedCount < filteredFeedItems.length && (
-                <div className="pt-2 text-center">
-                  <button
-                    type="button"
-                    onClick={() => setVisibleFeedCount((prev) => prev + 15)}
-                    className="py-2.5 px-6 rounded-xl bg-white dark:bg-[#16161A] border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] text-xs font-semibold text-[#202020] dark:text-[#F4F4F6] transition-colors cursor-pointer"
-                  >
-                    Load More Posts ({filteredFeedItems.length - visibleFeedCount} more)
-                  </button>
-                </div>
+                <>
+                  <div ref={feedSentinelRef} aria-hidden="true" className="h-px w-full" />
+                  <div className="pt-2 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleFeedCount((prev) => prev + 15)}
+                      className="py-2.5 px-6 rounded-xl bg-white dark:bg-[#16161A] border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] text-xs font-semibold text-[#202020] dark:text-[#F4F4F6] transition-colors cursor-pointer"
+                    >
+                      Load More Posts ({filteredFeedItems.length - visibleFeedCount} more)
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           ) : (
@@ -633,119 +574,7 @@ export const HomePage: React.FC = () => {
         {/* ================================================================= */}
         {/* SECONDARY COMMUNITY SIDEBAR (Desktop Only — Pinned with independent hover-scroll)   */}
         {/* ================================================================= */}
-        <aside className="hidden lg:block lg:col-span-4 sticky top-4 max-h-[calc(100vh-5rem)] overflow-y-auto no-scrollbar space-y-5 min-w-0 pr-1">
-          {/* WIDGET 2: WHAT READERS ARE READING */}
-          <section
-            aria-label="What Readers Are Reading"
-            className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#FFF3F4] dark:bg-[#2D1619] text-[#E43136] flex items-center justify-center shrink-0">
-                  <BookMarked className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="font-display text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">
-                    What Readers Are Reading
-                  </h2>
-                  <p className="text-[11px] text-[#777780] dark:text-[#9E9EA9]">
-                    Live community reading sessions
-                  </p>
-                </div>
-              </div>
-              {firebaseUser && (
-                <Link
-                  to="/hub/history"
-                  className="text-xs font-semibold text-[#E43136] hover:underline whitespace-nowrap"
-                >
-                  History
-                </Link>
-              )}
-            </div>
-
-            {communityReadingList.length > 0 ? (
-              <div className="space-y-3">
-                {communityReadingList.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="p-3.5 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#F1F1F4] dark:border-[#2C2C35] space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <Link
-                        to={`/profile/${entry.userId}`}
-                        className="flex items-center gap-2 min-w-0 group"
-                      >
-                        <UserAvatar
-                          user={{
-                            displayName: entry.userName,
-                            photoURL: entry.userAvatar,
-                          }}
-                          size="xs"
-                        />
-                        <span className="text-xs font-semibold text-[#202020] dark:text-[#F4F4F6] group-hover:text-[#E43136] truncate">
-                          {entry.userName}
-                        </span>
-                      </Link>
-                      <span className="text-[11px] font-bold text-[#E43136] tabular-nums shrink-0">
-                        {entry.percentage}%
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <Link
-                        to={`/book/${entry.bookId}`}
-                        className="w-11 aspect-[3/4] shrink-0 rounded-lg overflow-hidden shadow-2xs"
-                      >
-                        <BookCover
-                          book={
-                            entry.book || {
-                              id: entry.bookId,
-                              title: entry.bookTitle,
-                              authorName: entry.bookAuthor,
-                              coverURL: entry.bookCover,
-                              category: entry.bookCategory,
-                            }
-                          }
-                          size="xs"
-                          className="w-full h-full"
-                        />
-                      </Link>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <Link
-                          to={`/book/${entry.bookId}`}
-                          className="block text-xs font-bold text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136] truncate"
-                        >
-                          {entry.bookTitle}
-                        </Link>
-                        <p className="text-[11px] text-[#777780] dark:text-[#9E9EA9] truncate">
-                          Ch. {Math.max(1, entry.currentChapter)} of {entry.totalChapters} ·{' '}
-                          {formatRelativeTimeShort(entry.lastReadAt)}
-                        </p>
-                        <div className="w-full h-1.5 bg-[#EAEAEF] dark:bg-[#262630] rounded-full overflow-hidden">
-                          <div
-                            style={{
-                              width: `${Math.min(100, Math.max(5, entry.percentage))}%`,
-                            }}
-                            className="h-full bg-[#E43136] rounded-full"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="p-4 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#F1F1F4] dark:border-[#2C2C35] text-center space-y-2">
-                <p className="text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">
-                  No Public Reading Sessions Yet
-                </p>
-                <p className="text-[11px] text-[#777780] dark:text-[#9E9EA9]">
-                  Open any book in the Redcover Reader to share your live chapter progress.
-                </p>
-              </div>
-            )}
-          </section>
-
+        <aside className="lg:col-span-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto no-scrollbar space-y-5 min-w-0 pr-1">
           {/* WIDGET 3: TRENDING IN THE COMMUNITY */}
           <section
             aria-label="Trending in the Community"

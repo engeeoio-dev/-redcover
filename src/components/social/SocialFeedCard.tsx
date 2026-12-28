@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Heart,
@@ -95,8 +95,8 @@ export const SocialFeedCard: React.FC<{
 
   const [showAllComments, setShowAllComments] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [likePop, setLikePop] = useState(false);
-  const [pendingLike, setPendingLike] = useState(false);
+  const [likeAnimKey, setLikeAnimKey] = useState(0);
+  const [likeBurstKey, setLikeBurstKey] = useState(0);
   const [pendingSave, setPendingSave] = useState(false);
   const [pendingFollow, setPendingFollow] = useState(false);
   const [pendingShare, setPendingShare] = useState(false);
@@ -107,7 +107,10 @@ export const SocialFeedCard: React.FC<{
   const [editText, setEditText] = useState(item.text);
   const [pendingEdit, setPendingEdit] = useState(false);
 
-  const cleanPostKey = item.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+  const cleanPostKey = useMemo(
+    () => item.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80),
+    [item.id]
+  );
 
   // Exactly 1 view per user tracked automatically
   useEffect(() => {
@@ -131,16 +134,22 @@ export const SocialFeedCard: React.FC<{
   }, [showAllComments]);
 
   // Always resolve the freshest book record from `books` so coverURL & fileURL are up to date
-  const liveBookFromCatalog: Book | null =
-    (item.bookId ? books.find((b) => b.id === item.bookId) || null : null) ||
-    (item.bookTitle
-      ? books.find((b) => b.title.toLowerCase() === item.bookTitle.toLowerCase()) || null
-      : null) ||
-    item.book ||
-    null;
+  const liveBookFromCatalog: Book | null = useMemo(
+    () =>
+      (item.bookId ? books.find((b) => b.id === item.bookId) || null : null) ||
+      (item.bookTitle
+        ? books.find((b) => b.title.toLowerCase() === item.bookTitle.toLowerCase()) || null
+        : null) ||
+      item.book ||
+      null,
+    [books, item.bookId, item.bookTitle, item.book]
+  );
 
   // Real likes & comments from Firestore for this feed item
-  const itemLikes = postLikes.filter((l) => l.postId === cleanPostKey);
+  const itemLikes = useMemo(
+    () => postLikes.filter((l) => l.postId === cleanPostKey),
+    [postLikes, cleanPostKey]
+  );
   const isLikedInPostLikes = Boolean(
     firebaseUser && itemLikes.some((l) => l.userId === firebaseUser.uid)
   );
@@ -157,14 +166,18 @@ export const SocialFeedCard: React.FC<{
     ? Math.max(liveBookFromCatalog.likes, itemLikes.length, isLikedByMe ? 1 : 0)
     : Math.max(item.baseLikesCount, itemLikes.length, isLikedByMe ? 1 : 0);
 
-  const itemComments: PostComment[] = postComments.filter((c) => c.postId === cleanPostKey);
+  const itemComments: PostComment[] = useMemo(
+    () => postComments.filter((c) => c.postId === cleanPostKey),
+    [postComments, cleanPostKey]
+  );
   const effectiveCommentsCount = item.backingPost
     ? Math.max(item.backingPost.commentsCount, itemComments.length)
     : itemComments.length;
 
   // Author profile lookup for Follow button & real avatar
-  const authorProfile: UserProfile =
-    users.find((u) => u.uid === item.authorId) || {
+  const authorProfile: UserProfile = useMemo(
+    () =>
+      users.find((u) => u.uid === item.authorId) || {
       uid: item.authorId,
       username: item.authorUsername || 'reader',
       displayName: item.authorName || 'Redcover Reader',
@@ -182,7 +195,16 @@ export const SocialFeedCard: React.FC<{
       role: 'author',
       createdAt: item.createdAt,
       updatedAt: item.createdAt,
-    };
+    },
+    [
+      users,
+      item.authorId,
+      item.authorUsername,
+      item.authorName,
+      item.authorAvatar,
+      item.createdAt,
+    ]
+  );
 
   const isSelf = Boolean(firebaseUser && firebaseUser.uid === item.authorId);
   const isFollowingAuthor = Boolean(
@@ -191,23 +213,42 @@ export const SocialFeedCard: React.FC<{
         (f) => f.followerId === firebaseUser.uid && f.followingId === item.authorId
       )
   );
-  const viewerFriendIds = new Set(
-    friendships
-      .filter(
-        (friendship) =>
-          friendship.status === 'accepted' &&
-          (friendship.requesterId === firebaseUser?.uid || friendship.receiverId === firebaseUser?.uid)
-      )
-      .map((friendship) =>
-        friendship.requesterId === firebaseUser?.uid ? friendship.receiverId : friendship.requesterId
-      )
+  const viewerFriendIds = useMemo(
+    () =>
+      new Set(
+        friendships
+          .filter(
+            (friendship) =>
+              friendship.status === 'accepted' &&
+              (friendship.requesterId === firebaseUser?.uid ||
+                friendship.receiverId === firebaseUser?.uid)
+          )
+          .map((friendship) =>
+            friendship.requesterId === firebaseUser?.uid
+              ? friendship.receiverId
+              : friendship.requesterId
+          )
+      ),
+    [friendships, firebaseUser]
   );
-  const authorFollowerIds = new Set(
-    follows.filter((follow) => follow.followingId === item.authorId).map((follow) => follow.followerId)
+  const authorFollowerIds = useMemo(
+    () =>
+      new Set(
+        follows
+          .filter((follow) => follow.followingId === item.authorId)
+          .map((follow) => follow.followerId)
+      ),
+    [follows, item.authorId]
   );
-  const mutualFollowers = firebaseUser && firebaseUser.uid !== item.authorId
-    ? users.filter((user) => viewerFriendIds.has(user.uid) && authorFollowerIds.has(user.uid))
-    : [];
+  const mutualFollowers = useMemo(
+    () =>
+      firebaseUser && firebaseUser.uid !== item.authorId
+        ? users.filter(
+            (user) => viewerFriendIds.has(user.uid) && authorFollowerIds.has(user.uid)
+          )
+        : [],
+    [users, firebaseUser, item.authorId, viewerFriendIds, authorFollowerIds]
+  );
 
   const bookDisplayData = liveBookFromCatalog
     ? {
@@ -247,10 +288,8 @@ export const SocialFeedCard: React.FC<{
     : `/profile/${item.authorId}`;
 
   const handleToggleLike = () => {
-    if (pendingLike) return;
-    setPendingLike(true);
-    setLikePop(true);
-    setTimeout(() => setLikePop(false), 380);
+    setLikeAnimKey((prev) => prev + 1);
+    setLikeBurstKey((prev) => prev + 1);
     void Promise.resolve(
       toggleLikePost(item.id, item.backingPost, {
         targetAuthorId: item.authorId,
@@ -258,15 +297,15 @@ export const SocialFeedCard: React.FC<{
         bookForSync: item.activityType === 'story_publication' ? liveBookFromCatalog : null,
         link: postTargetLink,
       })
-    ).finally(() => setPendingLike(false));
+    );
   };
 
   const handleDoubleTapLike = () => {
     if (!isLikedByMe) {
       handleToggleLike();
     } else {
-      setLikePop(true);
-      setTimeout(() => setLikePop(false), 380);
+      setLikeAnimKey((prev) => prev + 1);
+      setLikeBurstKey((prev) => prev + 1);
     }
   };
 
@@ -635,9 +674,12 @@ export const SocialFeedCard: React.FC<{
           title="Double-tap to like"
           className={`relative rounded-xl sm:rounded-2xl border p-3 sm:p-5 select-none ${bookDisplayData.contentType === 'graphic_novel' ? 'bg-gradient-to-br from-[#271014] via-[#171116] to-[#0D0C11] border-[#E43136]/40' : 'bg-gradient-to-br from-[#FFF3F4] via-[#FAFAFB] to-white dark:from-[#231316] dark:via-[#16161A] dark:to-[#0F0F12] border-[#E43136]/20'}`}
         >
-          {likePop && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
-              <Heart className="w-14 h-14 text-[#E43136] fill-[#E43136] animate-ping opacity-80 drop-shadow-md" />
+          {likeBurstKey > 0 && (
+            <div
+              key={likeBurstKey}
+              className="pointer-events-none absolute inset-0 flex items-center justify-center z-20"
+            >
+              <Heart className="like-burst w-14 h-14 text-[#E43136] fill-[#E43136] drop-shadow-md" />
             </div>
           )}
           <div className="flex flex-row gap-3 sm:gap-5 items-start">
@@ -691,17 +733,10 @@ export const SocialFeedCard: React.FC<{
               <div className="pt-1 sm:pt-2 flex flex-wrap items-center gap-2">
                 <Link
                   to={bookDisplayData.contentType === 'graphic_novel' ? `/graphic-novel-series/${bookDisplayData.id}` : `/book/${bookDisplayData.id}`}
-                  className="py-1.5 px-3 sm:py-2.5 sm:px-5 rounded-lg sm:rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-[11px] sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                  className="py-1.5 px-4 sm:py-2 sm:px-5 rounded-lg sm:rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 shadow-sm"
                 >
                   <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>{bookDisplayData.contentType === 'graphic_novel' ? 'View series' : 'View details'}</span>
-                </Link>
-                <Link
-                  to={bookDisplayData.contentType === 'graphic_novel' ? `/graphic-novel-series/${bookDisplayData.id}` : `/book/${bookDisplayData.id}`}
-                  className="py-1.5 px-3 sm:py-2 sm:px-3.5 rounded-lg sm:rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] text-[#202020] dark:text-[#F4F4F6] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#E43136] transition-colors"
-                >
-                  <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#E43136]" />
-                  <span>{bookDisplayData.contentType === 'graphic_novel' ? 'View series' : 'View details'}</span>
+                  <span>Open</span>
                 </Link>
               </div>
             </div>
@@ -922,17 +957,18 @@ export const SocialFeedCard: React.FC<{
           <button
             type="button"
             onClick={handleToggleLike}
-            disabled={pendingLike}
-            className={`py-1 px-2.5 sm:py-1.5 sm:px-3 rounded-lg sm:rounded-xl inline-flex items-center gap-1 sm:gap-1.5 font-semibold transition-all cursor-pointer ${
+            aria-pressed={isLikedByMe}
+            className={`py-1 px-2.5 sm:py-1.5 sm:px-3 rounded-lg sm:rounded-xl inline-flex items-center gap-1 sm:gap-1.5 font-semibold transition-all active:scale-95 cursor-pointer ${
               isLikedByMe
                 ? 'text-[#E43136] bg-[#FFF3F4] dark:bg-[#2D1619]'
                 : 'hover:text-[#E43136] hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26]'
             }`}
           >
             <Heart
-              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform duration-200 ${
+              key={likeAnimKey}
+              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${likeAnimKey > 0 ? 'like-pop' : ''} ${
                 isLikedByMe ? 'fill-[#E43136]' : ''
-              } ${likePop ? 'scale-125' : 'scale-100'}`}
+              }`}
             />
             <span>
               {effectiveLikesCount > 0
@@ -1011,28 +1047,32 @@ export const SocialFeedCard: React.FC<{
             role="dialog"
             aria-modal="true"
             aria-labelledby={`post-comments-title-${cleanPostKey}`}
-            className="flex h-[min(88dvh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#DDDDE3] bg-white shadow-2xl dark:border-[#30303A] dark:bg-[#16161A] sm:h-[min(82dvh,780px)] sm:rounded-3xl"
+            className="flex h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] border border-[#DDDDE3] bg-white shadow-2xl dark:border-[#30303A] dark:bg-[#141418] sm:h-[min(84dvh,820px)] sm:max-w-2xl sm:rounded-[28px]"
           >
-            <header className="flex shrink-0 items-center gap-3 border-b border-[#ECECF0] px-4 py-3.5 dark:border-[#2C2C35] sm:px-5">
+            <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-[#DDDDE3] dark:bg-[#3A3A45] sm:hidden" />
+            <header className="flex shrink-0 items-center gap-3 border-b border-[#ECECF0] px-4 py-3 dark:border-[#2C2C35] sm:px-5 sm:py-4">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E43136]/10 text-[#E43136]">
                 <MessageCircle className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <h2 id={`post-comments-title-${cleanPostKey}`} className="text-sm font-bold text-[#202020] dark:text-[#F4F4F6]">Comments</h2>
+                <h2 id={`post-comments-title-${cleanPostKey}`} className="font-display text-[15px] font-bold text-[#202020] dark:text-[#F4F4F6]">
+                  Comments
+                </h2>
                 <p className="truncate text-[11px] text-[#777780] dark:text-[#A4A4AE]">
-                  {effectiveCommentsCount.toLocaleString()} {effectiveCommentsCount === 1 ? 'comment' : 'comments'} · {item.authorName}&apos;s post
+                  {effectiveCommentsCount.toLocaleString()}{' '}
+                  {effectiveCommentsCount === 1 ? 'comment' : 'comments'} on {item.authorName}&apos;s post
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAllComments(false)}
                 aria-label="Close comments"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#777780] transition hover:bg-[#F1F1F4] hover:text-[#E43136] dark:hover:bg-[#25252D]"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#777780] transition hover:bg-[#F1F1F4] hover:text-[#E43136] dark:hover:bg-[#25252D]"
               >
                 <X className="h-5 w-5" />
               </button>
             </header>
-            <div className="min-h-0 flex-1 overflow-hidden p-3 sm:p-5">
+            <div className="min-h-0 flex-1 overflow-hidden px-3 pt-3 sm:px-5 sm:pt-4">
               <CommentThread
                 postId={item.id}
                 postAuthorId={item.authorId}

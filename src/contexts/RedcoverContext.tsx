@@ -1890,6 +1890,50 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const existingFeedLike = postLikes.find(
         (l) => l.id === feedPostLikeId || (l.postId === feedPostKey && l.userId === firebaseUser.uid)
       );
+      const wasLiked = Boolean(existingLike);
+      const optimisticLike: BookLike = existingLike || {
+        id: likeId,
+        userId: firebaseUser.uid,
+        bookId: safeBookId,
+        targetAuthorId: book.authorId || firebaseUser.uid,
+        createdAt: new Date().toISOString(),
+      };
+      const optimisticFeedLike: PostLike = existingFeedLike || {
+        id: feedPostLikeId,
+        postId: feedPostKey,
+        userId: firebaseUser.uid,
+        createdAt: new Date().toISOString(),
+      };
+      const applyOptimisticLikeCount = (delta: number) => {
+        const adjust = (list: Book[]) =>
+          list.map((item) =>
+            item.id === book.id || item.id === safeBookId
+              ? { ...item, likes: Math.max(0, Math.round(Number(item.likes) || 0) + delta) }
+              : item
+          );
+        setFirestoreBooks(adjust);
+        setDefaultDbBooks(adjust);
+        setRtdbBooks(adjust);
+        setMyAuthoredBooks(adjust);
+      };
+
+      if (wasLiked) {
+        setLikedBooks((prev) => prev.filter((l) => l.id !== optimisticLike.id));
+        if (existingFeedLike) {
+          setPostLikes((prev) => prev.filter((l) => l.id !== existingFeedLike.id));
+        }
+        applyOptimisticLikeCount(-1);
+      } else {
+        setLikedBooks((prev) =>
+          prev.some((l) => l.id === optimisticLike.id) ? prev : [...prev, optimisticLike]
+        );
+        if (!existingFeedLike) {
+          setPostLikes((prev) =>
+            prev.some((l) => l.id === optimisticFeedLike.id) ? prev : [...prev, optimisticFeedLike]
+          );
+        }
+        applyOptimisticLikeCount(1);
+      }
 
       try {
         await ensureBookInFirestore(book);
@@ -1941,6 +1985,23 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           addToast(`Liked "${book.title}"!`, 'success');
         }
       } catch (error) {
+        if (wasLiked) {
+          setLikedBooks((prev) =>
+            prev.some((l) => l.id === optimisticLike.id) ? prev : [...prev, optimisticLike]
+          );
+          if (existingFeedLike) {
+            setPostLikes((prev) =>
+              prev.some((l) => l.id === existingFeedLike.id) ? prev : [...prev, existingFeedLike]
+            );
+          }
+          applyOptimisticLikeCount(1);
+        } else {
+          setLikedBooks((prev) => prev.filter((l) => l.id !== optimisticLike.id));
+          if (!existingFeedLike) {
+            setPostLikes((prev) => prev.filter((l) => l.id !== optimisticFeedLike.id));
+          }
+          applyOptimisticLikeCount(-1);
+        }
         addToast('Could not like book. Please verify your account login.', 'error');
         handleFirestoreError(error, OperationType.WRITE, `likes/${likeId}`);
       }
@@ -4250,6 +4311,74 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           )
         : undefined;
 
+      const wasLiked = Boolean(existingLike || existingBookLike);
+      const optimisticPostLike: PostLike = existingLike || {
+        id: likeId,
+        postId: cleanPostId,
+        userId: firebaseUser.uid,
+        createdAt: new Date().toISOString(),
+      };
+      const optimisticBookLike: BookLike | null = bookSync
+        ? existingBookLike || {
+            id: sanitizeId(`${firebaseUser.uid}_${safeBookSyncId}`, 'like'),
+            userId: firebaseUser.uid,
+            bookId: safeBookSyncId,
+            targetAuthorId: sanitizeId(bookSync.authorId || firebaseUser.uid, 'author'),
+            createdAt: new Date().toISOString(),
+          }
+        : null;
+      const applyOptimisticPostCount = (change: number) => {
+        if (!backingPost) return;
+        setSocialPosts((prev) =>
+          prev.map((post) =>
+            post.id === backingPost.id
+              ? {
+                  ...post,
+                  likesCount: Math.max(0, Math.round(Number(post.likesCount) || 0) + change),
+                }
+              : post
+          )
+        );
+      };
+      const applyOptimisticBookCount = (change: number) => {
+        if (!bookSync) return;
+        const adjust = (list: Book[]) =>
+          list.map((candidate) =>
+            candidate.id === bookSync.id || candidate.id === safeBookSyncId
+              ? {
+                  ...candidate,
+                  likes: Math.max(0, Math.round(Number(candidate.likes) || 0) + change),
+                }
+              : candidate
+          );
+        setFirestoreBooks(adjust);
+        setDefaultDbBooks(adjust);
+        setRtdbBooks(adjust);
+        setMyAuthoredBooks(adjust);
+      };
+
+      if (wasLiked) {
+        if (existingLike) {
+          setPostLikes((prev) => prev.filter((l) => l.id !== existingLike.id));
+        }
+        if (existingBookLike) {
+          setLikedBooks((prev) => prev.filter((l) => l.id !== existingBookLike.id));
+        }
+      } else {
+        if (!existingLike) {
+          setPostLikes((prev) =>
+            prev.some((l) => l.id === optimisticPostLike.id) ? prev : [...prev, optimisticPostLike]
+          );
+        }
+        if (optimisticBookLike && !existingBookLike) {
+          setLikedBooks((prev) =>
+            prev.some((l) => l.id === optimisticBookLike.id) ? prev : [...prev, optimisticBookLike]
+          );
+        }
+      }
+      applyOptimisticPostCount(wasLiked ? -1 : 1);
+      applyOptimisticBookCount(wasLiked ? -1 : 1);
+
       try {
         if (existingLike || existingBookLike) {
           if (existingLike) {
@@ -4332,6 +4461,29 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         }
       } catch (error) {
+        if (wasLiked) {
+          if (existingLike) {
+            setPostLikes((prev) =>
+              prev.some((l) => l.id === existingLike.id) ? prev : [...prev, existingLike]
+            );
+          }
+          if (existingBookLike) {
+            setLikedBooks((prev) =>
+              prev.some((l) => l.id === existingBookLike.id) ? prev : [...prev, existingBookLike]
+            );
+          }
+          applyOptimisticPostCount(1);
+          applyOptimisticBookCount(1);
+        } else {
+          if (!existingLike) {
+            setPostLikes((prev) => prev.filter((l) => l.id !== optimisticPostLike.id));
+          }
+          if (optimisticBookLike && !existingBookLike) {
+            setLikedBooks((prev) => prev.filter((l) => l.id !== optimisticBookLike.id));
+          }
+          applyOptimisticPostCount(-1);
+          applyOptimisticBookCount(-1);
+        }
         addToast('Could not update like on post.', 'error');
         handleFirestoreError(error, OperationType.WRITE, `postLikes/${likeId}`);
       }
@@ -4350,6 +4502,19 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const existingLike = postLikes.find(
         (l) => l.id === likeId || (l.postId === cmtPostKey && l.userId === firebaseUser.uid)
       );
+      const optimisticCommentLike: PostLike = existingLike || {
+        id: likeId,
+        postId: cmtPostKey,
+        userId: firebaseUser.uid,
+        createdAt: new Date().toISOString(),
+      };
+      if (existingLike) {
+        setPostLikes((prev) => prev.filter((l) => l.id !== existingLike.id));
+      } else {
+        setPostLikes((prev) =>
+          prev.some((l) => l.id === optimisticCommentLike.id) ? prev : [...prev, optimisticCommentLike]
+        );
+      }
 
       try {
         if (existingLike) {
@@ -4381,6 +4546,13 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         }
       } catch (error) {
+        if (existingLike) {
+          setPostLikes((prev) =>
+            prev.some((l) => l.id === optimisticCommentLike.id) ? prev : [...prev, optimisticCommentLike]
+          );
+        } else {
+          setPostLikes((prev) => prev.filter((l) => l.id !== optimisticCommentLike.id));
+        }
         handleFirestoreError(error, OperationType.WRITE, `postLikes/${likeId}`);
       }
     },

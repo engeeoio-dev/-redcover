@@ -5,6 +5,7 @@ import {
   Bookmark,
   Heart,
   Share2,
+  Send,
   Flag,
   Eye,
   ArrowLeft,
@@ -59,6 +60,7 @@ import { CommentThread, LikedByBar } from '../components/social/CommentThread';
 import { PdfCanvasReader } from '../components/reader/PdfCanvasReader';
 import { resolveFirebaseCoverUrl } from '../services/firebase/storageService';
 import { ShareBookModal } from '../components/books/ShareBookModal';
+import { SendBookModal } from '../components/books/SendBookModal';
 import { convertPdfTextToNarrative } from '../services/ai/aiPdfService';
 import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
@@ -563,8 +565,24 @@ export const BookDetailsPage: React.FC = () => {
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
   const [showShareModal, setShowShareModal] = useState(false);
-  const [likePop, setLikePop] = useState(false);
+  const [showSendModal, setShowSendModal] = useState(false);
+  const [showCommentsModal, setShowCommentsModal] = useState(false);
+  const [likeAnimKey, setLikeAnimKey] = useState(0);
   const [followAuthorBusy, setFollowAuthorBusy] = useState(false);
+
+  useEffect(() => {
+    if (!showCommentsModal) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowCommentsModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showCommentsModal]);
 
   const handleFollowAuthor = async () => {
     if (!authorProfile || followAuthorBusy) return;
@@ -575,11 +593,6 @@ export const BookDetailsPage: React.FC = () => {
       setFollowAuthorBusy(false);
     }
   };
-  const [discussionTab, setDiscussionTab] = useState<'book' | 'chapters' | 'paragraphs'>('book');
-  const [selectedDiscussionChapter, setSelectedDiscussionChapter] = useState<number>(1);
-  const discussionSectionRef = useRef<HTMLElement | null>(null);
-
-
   // Categorize all comments belonging to this book (Book-wide, Chapter-level, and Wattpad Paragraph-level)
   const {
     bookOverallComments,
@@ -683,6 +696,8 @@ export const BookDetailsPage: React.FC = () => {
   };
 
   const totalChapterCount = Math.max(1, book.chaptersCount || 1);
+  const bookOpenPath =
+    book.contentType === 'graphic_novel' ? `/graphic-novel/${book.id}` : `/read/${book.id}`;
 
   return (
     <div className="space-y-10 sm:space-y-12">
@@ -690,43 +705,119 @@ export const BookDetailsPage: React.FC = () => {
       <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-8 lg:p-10">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 items-start">
           {/* Left Cover Column */}
-          <div className="md:col-span-4 lg:col-span-3 flex justify-center">
-            <div className="w-44 sm:w-60 md:w-full max-w-[260px] aspect-[3/4] shadow-lg rounded-xl overflow-hidden">
+          <div className="md:col-span-4 lg:col-span-3 flex flex-col items-center gap-2.5 sm:gap-3">
+            <Link
+              to={bookOpenPath}
+              aria-label={`Open ${book.title}`}
+              className="group relative block w-48 sm:w-60 md:w-full max-w-[260px] aspect-[3/4] shadow-lg rounded-xl overflow-hidden transition-all duration-200 hover:scale-[1.02] hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136] focus-visible:ring-offset-2"
+            >
               <BookCover book={book} size="lg" className="w-full h-full" />
+              <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-1 text-[9px] font-semibold text-white shadow-sm backdrop-blur-sm sm:text-[10px]">
+                <BookOpen className="h-3 w-3" />
+                Open
+              </span>
+              <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center bg-gradient-to-t from-black/70 via-black/25 to-transparent px-3 pb-3 pt-10 text-[11px] font-semibold text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                Tap to open book
+              </span>
+            </Link>
+
+            <div className="grid w-48 grid-cols-3 gap-1.5 sm:w-60 sm:gap-2 md:w-full md:max-w-[260px]">
+              <button
+                type="button"
+                onClick={() => {
+                  setLikeAnimKey((k) => k + 1);
+                  void toggleLikeBook(book);
+                }}
+                aria-pressed={isLiked}
+                aria-label={isLiked ? 'Unlike book' : 'Like book'}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-2 text-[10px] font-semibold leading-none transition-all active:scale-95 cursor-pointer sm:gap-1 ${
+                  isLiked
+                    ? 'bg-[#FFF3F4] dark:bg-[#2D1619] border-[#E43136] text-[#E43136]'
+                    : 'border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136]'
+                }`}
+              >
+                <Heart
+                  key={likeAnimKey}
+                  className={`h-4 w-4 ${isLiked ? 'fill-[#E43136]' : ''} ${
+                    likeAnimKey > 0 ? 'like-pop' : ''
+                  }`}
+                />
+                <span>{isLiked ? 'Liked' : 'Like'}</span>
+                <span className="text-[9px] font-medium tabular-nums opacity-70">
+                  {totalBookLikes.toLocaleString()}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowCommentsModal(true)}
+                aria-label={`Open comments (${totalBookCommentsCount})`}
+                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] px-1 py-2 text-[10px] font-semibold leading-none text-[#202020] dark:text-[#F4F4F6] transition-all hover:border-[#E43136] hover:text-[#E43136] active:scale-95 cursor-pointer sm:gap-1"
+              >
+                <MessageCircle className="h-4 w-4 text-[#E43136]" />
+                <span>Comment</span>
+                <span className="text-[9px] font-medium tabular-nums opacity-70">
+                  {totalBookCommentsCount.toLocaleString()}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleSaveBook(book)}
+                aria-pressed={isSaved}
+                aria-label={isSaved ? 'Remove book from saved' : 'Save book'}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-2 text-[10px] font-semibold leading-none transition-all active:scale-95 cursor-pointer sm:gap-1 ${
+                  isSaved
+                    ? 'bg-[#FFF3F4] dark:bg-[#2D1619] border-[#E43136] text-[#E43136]'
+                    : 'border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136]'
+                }`}
+              >
+                <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-[#E43136]' : ''}`} />
+                <span>{isSaved ? 'Saved' : 'Save'}</span>
+                <span className="text-[9px] font-medium tabular-nums opacity-70">
+                  {book.saves.toLocaleString()}
+                </span>
+              </button>
             </div>
           </div>
 
           {/* Right Contiguous Details Module */}
           <div className="md:col-span-8 lg:col-span-9 space-y-5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#777780] dark:text-[#9E9EA9]">
-              <span className="font-semibold text-[#E43136] uppercase tracking-wider">
+            {/* Book Meta */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#777780] dark:text-[#9E9EA9] sm:text-xs">
+              <span className="rounded-full bg-[#FFF3F4] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#E43136] dark:bg-[#2D1619]">
                 {book.category}
               </span>
-              <span aria-hidden="true">·</span>
               <span>{book.language}</span>
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true">&middot;</span>
               <span>
                 {book.contentType === 'graphic_novel'
-                  ? `${graphicNovelParts.length} ${graphicNovelParts.length === 1 ? 'episode' : 'episodes'} · Graphic novel series`
+                  ? `${graphicNovelParts.length} ${graphicNovelParts.length === 1 ? 'episode' : 'episodes'} - Graphic novel series`
                   : book.format === 'pdf'
-                    ? `Original Read Edition · Text & Audio (${totalChapterCount} Sections)`
-                    : `${totalChapterCount} Chapters`}
+                    ? `Original Read Edition - Text & Audio (${totalChapterCount} sections)`
+                    : `${totalChapterCount} chapters`}
               </span>
-              <span aria-hidden="true">·</span>
-              <span>Published {new Date(book.createdAt).toLocaleDateString()}</span>
+              <span aria-hidden="true">&middot;</span>
+              <span>
+                Published{' '}
+                {new Date(book.createdAt).toLocaleDateString(undefined, {
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </span>
             </div>
 
             {/* Title & RedCode Badge */}
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-[#202020] dark:text-[#F4F4F6]">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              <h1 className="min-w-0 font-display text-2xl font-bold leading-tight text-[#202020] dark:text-[#F4F4F6] sm:text-3xl lg:text-4xl">
                 {book.contentType === 'graphic_novel' ? book.seriesTitle || book.title : book.title}
               </h1>
               {book.redCode && (
                 <div
                   title="Unique 6-digit numeric RedCode"
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#E43136]/10 border border-[#E43136]/25 text-[#E43136] font-mono text-xs sm:text-sm font-bold shadow-2xs"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E43136]/25 bg-[#E43136]/10 px-2.5 py-1 font-mono text-[11px] font-bold text-[#E43136] shadow-2xs sm:px-3 sm:text-xs"
                 >
-                  <KeyRound className="w-3.5 h-3.5" />
+                  <KeyRound className="h-3.5 w-3.5" />
                   <span>RedCode: {book.redCode}</span>
                   <button
                     type="button"
@@ -736,222 +827,134 @@ export const BookDetailsPage: React.FC = () => {
                       addToast(`RedCode ${book.redCode} copied to clipboard!`, 'success');
                     }}
                     title="Copy RedCode"
-                    className="p-1 hover:bg-[#E43136]/20 rounded-md transition-colors cursor-pointer"
+                    className="rounded-md p-1 transition-colors hover:bg-[#E43136]/20 cursor-pointer"
                   >
-                    <Copy className="w-3 h-3" />
+                    <Copy className="h-3 w-3" />
                   </button>
                 </div>
               )}
             </div>
             {book.contentType === 'graphic_novel' && (
-              <p className="-mt-3 text-xs font-medium text-[#777780] dark:text-[#A4A4AE]">
-                {book.episodeNumber ? `Part ${book.episodeNumber} · ` : ''}{book.title} · {book.ageRating === '18+' ? 'Adults only · 18+' : book.ageRating === 'all' || !book.ageRating ? 'All ages' : book.ageRating}
+              <p className="-mt-2 text-xs font-medium text-[#777780] dark:text-[#A4A4AE]">
+                {book.episodeNumber ? `Part ${book.episodeNumber} - ` : ''}{book.title} &middot; {book.ageRating === '18+' ? 'Adults only - 18+' : book.ageRating === 'all' || !book.ageRating ? 'All ages' : book.ageRating}
               </p>
             )}
 
-            {/* Prominent Author & Publisher Byline */}
+            {/* Author Channel Strip */}
             {authorProfile && (
-              <div className="flex items-center gap-3 pt-0.5">
-                <Link to={`/profile/${authorProfile.uid}`} className="relative shrink-0 group">
-                  <UserAvatar user={authorProfile} size="sm" showPresence />
-                </Link>
-                <div className="flex items-center gap-2 flex-wrap text-xs sm:text-sm">
-                  <span className="text-[#6E6E77] dark:text-[#9E9EA8]">Written & Published by</span>
-                  <Link
-                    to={`/profile/${authorProfile.uid}`}
-                    className="font-semibold text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136] transition-colors inline-flex items-center gap-1.5"
-                  >
-                    <span>{authorProfile.displayName}</span>
-                    <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#E43136]/15 text-[#E43136] tracking-wide">
-                      Author
-                    </span>
-                  </Link>
-                  <span className="text-[#8E8E98] text-xs">@{authorProfile.username}</span>
-                  {currentUser?.uid !== authorProfile.uid && (
-                    <button
-                      type="button"
-                      disabled={followAuthorBusy}
-                      onClick={() => void handleFollowAuthor()}
-                      className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
-                        isFollowingAuthor
-                          ? 'bg-black/5 dark:bg-white/10 text-[#6E6E77] dark:text-[#9E9EA8]'
-                          : 'bg-[#E43136]/10 text-[#E43136] hover:bg-[#E43136] hover:text-white'
-                      }`}
+              <div className="rounded-2xl border border-[#EAEAEF] bg-[#FAFAFB] p-3.5 dark:border-[#262630] dark:bg-[#111116] sm:p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Link to={`/profile/${authorProfile.uid}`} className="relative shrink-0">
+                      <UserAvatar user={authorProfile} size="md" showPresence />
+                    </Link>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <Link
+                          to={`/profile/${authorProfile.uid}`}
+                          className="truncate font-display text-sm font-bold text-[#202020] transition-colors hover:text-[#E43136] dark:text-[#F4F4F6]"
+                        >
+                          {authorProfile.displayName}
+                        </Link>
+                        <span className="rounded-full bg-[#E43136]/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#E43136]">
+                          Author
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-[#777780] dark:text-[#9E9EA9]">
+                        @{authorProfile.username} &middot; {authorBooksCount} {authorBooksCount === 1 ? 'book' : 'books'} &middot; {authorProfile.followersCount.toLocaleString()} followers
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                    {currentUser?.uid !== authorProfile.uid && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={followAuthorBusy}
+                          onClick={() => void handleFollowAuthor()}
+                          className={`rounded-xl px-3.5 py-2 text-[11px] font-semibold transition-all active:scale-95 disabled:opacity-60 cursor-pointer ${
+                            isFollowingAuthor
+                              ? 'border border-[#DDDDE3] bg-white text-[#202020] hover:border-[#E43136] dark:border-[#2C2C35] dark:bg-[#181820] dark:text-[#F4F4F6]'
+                              : 'bg-[#E43136] text-white hover:bg-[#B9272D]'
+                          }`}
+                        >
+                          {followAuthorBusy ? 'Updating...' : isFollowingAuthor ? 'Following' : '+ Follow'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleMessageAuthor}
+                          title="Send direct message to author"
+                          aria-label={`Message ${authorProfile.displayName}`}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#DDDDE3] bg-white text-[#E43136] transition-colors hover:border-[#E43136] dark:border-[#2C2C35] dark:bg-[#181820] cursor-pointer"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
+                    <Link
+                      to={`/profile/${authorProfile.uid}`}
+                      className="rounded-xl px-2.5 py-2 text-[11px] font-semibold text-[#777780] transition-colors hover:text-[#E43136] dark:text-[#9E9EA9]"
                     >
-                      {followAuthorBusy ? 'Updating…' : isFollowingAuthor ? 'Following' : '+ Follow'}
-                    </button>
-                  )}
+                      View profile
+                    </Link>
+                  </div>
                 </div>
+
+                {authorProfile.bio && (
+                  <p className="mt-3 line-clamp-2 border-t border-[#EAEAEF] pt-3 text-xs leading-relaxed text-[#555560] dark:border-[#1E1E28] dark:text-[#B0B0BC] sm:line-clamp-3">
+                    {authorProfile.bio}
+                  </p>
+                )}
               </div>
             )}
 
-            {/* Engagement Bar */}
-            <div className="flex flex-wrap items-center gap-4 sm:gap-6 py-3 border-y border-[#F1F1F4] dark:border-[#2C2C35] text-xs sm:text-sm tabular-nums">
-              <div className="flex items-center gap-1.5 text-[#777780] dark:text-[#9E9EA9]">
-                <Eye className="w-4 h-4" />
-                <span>{book.views.toLocaleString()} views</span>
-              </div>
+            {/* Book Views */}
+            <div className="flex items-center gap-1.5 text-[11px] font-medium tabular-nums text-[#777780] dark:text-[#9E9EA9] sm:text-xs">
+              <Eye className="h-3.5 w-3.5" />
+              {book.views.toLocaleString()} views
+            </div>
 
-              <div className="flex items-center gap-1.5 text-[#777780] dark:text-[#9E9EA9]">
-                <Heart className={`w-4 h-4 text-[#E43136] ${isLiked ? 'fill-[#E43136]' : ''}`} />
-                <span>{totalBookLikes.toLocaleString()} likes</span>
-              </div>
+            {/* Story Description */}
+            <div className="rounded-2xl border border-[#F1F1F4] bg-[#FAFAFB] p-4 dark:border-[#262630] dark:bg-[#111116] sm:p-5">
+              <h2 className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#777780] dark:text-[#9E9EA9]">
+                About this book
+              </h2>
+              <p className="whitespace-pre-line text-sm leading-7 text-[#303038] dark:text-[#DDDDE6] sm:text-[15px]">
+                {cleanDescriptionText(book.description)}
+              </p>
+            </div>
+
+            {/* Share & Report Utility Row */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSendModal(true)}
+                title="Send this book in a DM"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#E43136] px-4 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-[#B9272D] active:scale-95 cursor-pointer sm:text-xs"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>Send</span>
+              </button>
 
               <button
                 type="button"
-                onClick={() =>
-                  discussionSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
-                }
-                className="flex items-center gap-1.5 text-[#777780] dark:text-[#9E9EA9] hover:text-[#E43136] transition-colors cursor-pointer"
+                onClick={() => setShowShareModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDDDE3] bg-white px-3.5 py-2 text-[11px] font-semibold text-[#202020] transition-colors hover:border-[#E43136] dark:border-[#2C2C35] dark:bg-[#181820] dark:text-[#F4F4F6] cursor-pointer sm:text-xs"
               >
-                <MessageCircle className="w-4 h-4 text-[#E43136]" />
-                <span>{totalBookCommentsCount.toLocaleString()} comments</span>
+                <Share2 className="h-3.5 w-3.5 text-[#E43136]" />
+                <span>Share</span>
               </button>
 
-              <div className="flex items-center gap-1.5 text-[#777780] dark:text-[#9E9EA9]">
-                <Bookmark className="w-4 h-4" />
-                <span>{book.saves.toLocaleString()} saves</span>
-              </div>
-            </div>
-
-            {/* Story Description (Cleaned of duplicates) */}
-            <p className="text-sm sm:text-base text-[#303038] dark:text-[#DDDDE6] leading-relaxed whitespace-pre-line font-normal">
-              {cleanDescriptionText(book.description)}
-            </p>
-
-            {/* Structured Reading & Engagement Controls Bar */}
-            <div className="pt-2 flex flex-col gap-3">
-              {/* Row 1: Primary Reading & Co-reading CTAs */}
-              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                {book.contentType !== 'graphic_novel' && (!book.availableModes?.length || book.availableModes.includes('text')) && (
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/read/${book.id}?mode=text`)}
-                    className="py-2.5 px-5 sm:py-3 sm:px-6 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shadow-xs cursor-pointer active:scale-98"
-                  >
-                    <BookOpen className="w-4 h-4" />
-                    <span>Read Book</span>
-                  </button>
-                )}
-
-                {book.contentType !== 'graphic_novel' && (book.availableModes?.length
-                  ? book.availableModes.includes('pdf')
-                  : book.format === 'pdf' || Boolean(book.fileURL)) && (
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/read/${book.id}?mode=pdf`)}
-                    className="py-2.5 px-4 sm:py-3 sm:px-5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] bg-white dark:bg-[#181820] text-[#202020] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer active:scale-98"
-                  >
-                    <FileText className="w-4 h-4 text-[#E43136]" />
-                    <span>Original Read</span>
-                  </button>
-                )}
-
-                {book.contentType === 'graphic_novel' && (
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/graphic-novel/${book.id}`)}
-                    className="py-2.5 px-5 sm:py-3 sm:px-6 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-xs cursor-pointer"
-                  >
-                    <BookOpen className="w-4 h-4" />
-                    <span>Start reading the series</span>
-                  </button>
-                )}
-
-                {book.contentType !== 'graphic_novel' &&
-                  book.format === 'pdf' &&
-                  currentUser?.uid === book.authorId && (
-                    <Link
-                      to={`/create?edit=${encodeURIComponent(book.id)}`}
-                      className="py-2.5 px-4 sm:py-3 sm:px-5 rounded-xl border border-[#E43136]/40 bg-[#E43136]/5 text-[#E43136] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors hover:bg-[#E43136]/10"
-                    >
-                      <BookOpen className="w-4 h-4" />
-                      Organize as a graphic novel series
-                    </Link>
-                  )}
-
-                {book.contentType !== 'graphic_novel' && (!book.availableModes?.length || book.availableModes.includes('audio')) && (
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/read/${book.id}?mode=audio`)}
-                    className="py-2.5 px-4 sm:py-3 sm:px-5 rounded-xl bg-[#FFF3F4] dark:bg-[#2D1619] border border-[#E43136]/40 text-[#E43136] hover:bg-[#E43136] hover:text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer active:scale-98"
-                  >
-                    <Headphones className="w-4 h-4" />
-                    <span>Audio Reader</span>
-                  </button>
-                )}
-
-              </div>
-
-              {/* Row 2: Secondary Utility Toolbar (Like, Save, Share, Discuss, Report) */}
-              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLikePop(true);
-                    setTimeout(() => setLikePop(false), 380);
-                    toggleLikeBook(book);
-                  }}
-                  className={`py-2 px-3.5 sm:px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
-                    isLiked
-                      ? 'bg-[#FFF3F4] dark:bg-[#2D1619] border-[#E43136] text-[#E43136]'
-                      : 'border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136]'
-                  }`}
-                >
-                  <Heart
-                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                      isLiked ? 'fill-[#E43136]' : ''
-                    } ${likePop ? 'scale-125' : 'scale-100'}`}
-                  />
-                  <span>
-                    {isLiked ? 'Liked' : 'Like'} ({totalBookLikes.toLocaleString()})
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => toggleSaveBook(book)}
-                  className={`py-2 px-3.5 sm:px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
-                    isSaved
-                      ? 'bg-[#FFF3F4] dark:bg-[#2D1619] border-[#E43136] text-[#E43136]'
-                      : 'border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136]'
-                  }`}
-                >
-                  <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-[#E43136]' : ''}`} />
-                  <span>{isSaved ? 'Saved' : 'Save'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowShareModal(true)}
-                  className="py-2 px-3.5 sm:px-4 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] text-xs font-medium text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <Share2 className="w-3.5 h-3.5 text-[#E43136]" />
-                  <span>Share</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDiscussionTab('book');
-                    discussionSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-                  }}
-                  className="py-2 px-3.5 sm:px-4 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] text-xs font-medium text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 text-[#E43136]" />
-                  <span>Discuss ({totalBookCommentsCount})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setReportModalOpen(true)}
-                  className="py-2 px-2.5 rounded-xl text-xs font-medium text-[#8E8E98] hover:text-[#D9363E] inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer ml-auto"
-                  title="Report Book"
-                >
-                  <Flag className="w-3.5 h-3.5" />
-                  <span>Report</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(true)}
+                title="Report Book"
+                className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-2 text-[11px] font-medium text-[#8E8E98] transition-colors hover:text-[#D9363E] cursor-pointer"
+              >
+                <Flag className="h-3.5 w-3.5" />
+                <span>Report</span>
+              </button>
             </div>
 
             {/* Liked By Readers Bar */}
@@ -960,100 +963,6 @@ export const BookDetailsPage: React.FC = () => {
               baseLikesCount={book.likes}
               bookForSync={book}
             />
-
-            {/* Dedicated Author & Publisher Profile Showcase */}
-            {authorProfile && (
-              <div className="mt-8 pt-6 border-t border-[#F1F1F4] dark:border-[#2C2C35]">
-                <div className="rounded-2xl bg-[#F9F9FB] dark:bg-[#111116] border border-[#DDDDE3] dark:border-[#262630] p-4 sm:p-6 shadow-2xs">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    {/* Left: Avatar + Names + Badges */}
-                    <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
-                      <Link to={`/profile/${authorProfile.uid}`} className="shrink-0 relative group">
-                        <UserAvatar user={authorProfile} size="lg" showPresence />
-                      </Link>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Link
-                            to={`/profile/${authorProfile.uid}`}
-                            className="font-display text-base sm:text-lg font-bold text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136] transition-colors truncate"
-                          >
-                            {authorProfile.displayName}
-                          </Link>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#E43136]/15 text-[#E43136]">
-                            <Award className="w-3 h-3" />
-                            Author & Publisher
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#777780] dark:text-[#9E9EA9] mt-0.5">
-                          @{authorProfile.username}
-                        </p>
-
-                        {/* Author Stats Row */}
-                        <div className="flex items-center gap-4 text-xs text-[#777780] dark:text-[#9E9EA9] mt-2">
-                          <span>
-                            <strong className="text-[#202020] dark:text-white font-semibold">
-                              {authorBooksCount}
-                            </strong>{' '}
-                            {authorBooksCount === 1 ? 'Book' : 'Books'}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            <strong className="text-[#202020] dark:text-white font-semibold">
-                              {authorProfile.followersCount.toLocaleString()}
-                            </strong>{' '}
-                            Followers
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Right: Author Actions (Follow, Message, View Profile) */}
-                    <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap shrink-0">
-                      {currentUser?.uid !== authorProfile.uid && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={followAuthorBusy}
-                            onClick={() => void handleFollowAuthor()}
-                            className={`py-2 px-4 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer shadow-xs disabled:opacity-60 ${
-                              isFollowingAuthor
-                                ? 'bg-[#E5E5EB] dark:bg-[#22222C] text-[#202020] dark:text-[#F4F4F6] hover:bg-black/10'
-                                : 'bg-[#E43136] text-white hover:bg-[#B9272D]'
-                            }`}
-                          >
-                            {followAuthorBusy ? 'Updating…' : isFollowingAuthor ? 'Following' : 'Follow Author'}
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={handleMessageAuthor}
-                            className="py-2 px-3.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] bg-white dark:bg-[#181820] text-xs font-semibold text-[#202020] dark:text-[#F4F4F6] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-                            title="Send direct message to author"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5 text-[#E43136]" />
-                            <span>Message</span>
-                          </button>
-                        </>
-                      )}
-
-                      <Link
-                        to={`/profile/${authorProfile.uid}`}
-                        className="py-2 px-3.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] bg-white dark:bg-[#181820] text-xs font-semibold text-[#202020] dark:text-[#F4F4F6] whitespace-nowrap transition-colors"
-                      >
-                        View Profile →
-                      </Link>
-                    </div>
-                  </div>
-
-                  {/* Author Bio */}
-                  {authorProfile.bio && (
-                    <p className="mt-3.5 pt-3 border-t border-[#EAEAEF] dark:border-[#1E1E28] text-xs sm:text-sm text-[#555560] dark:text-[#B0B0BC] leading-relaxed">
-                      {authorProfile.bio}
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -1079,216 +988,6 @@ export const BookDetailsPage: React.FC = () => {
           </ol>
         </section>
       )}
-
-      {/* Dedicated Book Discussion & Wattpad Paragraph Comments Hub */}
-      <section
-        id="book-discussion-section"
-        ref={discussionSectionRef}
-        className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-8 space-y-5"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#F1F1F4] dark:border-[#2C2C35]">
-          <div>
-            <div className="flex items-center gap-2">
-              <MessageCircle className="w-5 h-5 text-[#E43136]" />
-              <h2 className="font-display text-lg sm:text-xl font-bold text-[#202020] dark:text-[#F4F4F6]">
-                Book Discussion & Reader Comments ({totalBookCommentsCount})
-              </h2>
-            </div>
-            <p className="text-xs text-[#777780] dark:text-[#9E9EA9] mt-1">
-              Discuss "{book.title}" with the community, join chapter threads, or explore Wattpad-style paragraph reactions inside the book.
-            </p>
-          </div>
-
-          {/* 3-Mode Discussion Selector */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] self-start sm:self-auto">
-            <button
-              type="button"
-              onClick={() => setDiscussionTab('book')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                discussionTab === 'book'
-                  ? 'bg-[#E43136] text-white shadow-xs'
-                  : 'text-[#777780] hover:text-[#202020] dark:hover:text-white'
-              }`}
-            >
-              Book Discussion ({bookOverallComments.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setDiscussionTab('chapters')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                discussionTab === 'chapters'
-                  ? 'bg-[#E43136] text-white shadow-xs'
-                  : 'text-[#777780] hover:text-[#202020] dark:hover:text-white'
-              }`}
-            >
-              Chapter Threads ({chapterCommentsList.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setDiscussionTab('paragraphs')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                discussionTab === 'paragraphs'
-                  ? 'bg-[#E43136] text-white shadow-xs'
-                  : 'text-[#777780] hover:text-[#202020] dark:hover:text-white'
-              }`}
-            >
-              Paragraph Reactions ({paragraphCommentsList.length})
-            </button>
-          </div>
-        </div>
-
-        {discussionTab === 'book' && (
-          <div className="space-y-3">
-            <CommentThread
-              postId={bookPubPostKey}
-              postAuthorId={book.authorId}
-              postAuthorName={book.authorName}
-              targetTitle={book.title}
-              postLink={`/book/${book.id}`}
-              expanded={true}
-              onToggleExpand={() => {}}
-              quickReactions={BOOK_DISCUSSION_REACTIONS}
-              placeholder={`Share your thoughts on "${book.title}" with @${authorProfile?.username || 'author'} and fellow readers...`}
-              emptyMessage={`No comments in the main book discussion yet. Start the conversation about "${book.title}" below!`}
-            />
-          </div>
-        )}
-
-        {discussionTab === 'chapters' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                {Array.from({ length: totalChapterCount }, (_, i) => i + 1).map((chNum) => {
-                  const countForCh = chapterCommentsList.filter(
-                    (c) => c.chapterNumber === chNum
-                  ).length;
-                  return (
-                    <button
-                      key={chNum}
-                      type="button"
-                      onClick={() => setSelectedDiscussionChapter(chNum)}
-                      className={`px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                        selectedDiscussionChapter === chNum
-                          ? 'bg-[#E43136] border-[#E43136] text-white'
-                          : 'bg-[#FAFAFB] dark:bg-[#0F0F12] border-[#DDDDE3] dark:border-[#2C2C35] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136]'
-                      }`}
-                    >
-                      Chapter {chNum} {countForCh > 0 ? `(${countForCh})` : ''}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(`/read/${book.id}?mode=text&ch=${selectedDiscussionChapter}`)
-                }
-                className="py-1.5 px-3 rounded-xl bg-[#FFF3F4] dark:bg-[#2D1619] text-[#E43136] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#E43136] hover:text-white transition-colors cursor-pointer shrink-0"
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                Read Chapter {selectedDiscussionChapter}
-              </button>
-            </div>
-
-            <CommentThread
-              postId={getChapterCommentPostId(book.id, selectedDiscussionChapter)}
-              postAuthorId={book.authorId}
-              postAuthorName={book.authorName}
-              targetTitle={`${book.title} · Chapter ${selectedDiscussionChapter}`}
-              postLink={`/read/${book.id}?mode=text&ch=${selectedDiscussionChapter}`}
-              expanded={true}
-              onToggleExpand={() => {}}
-              quickReactions={BOOK_DISCUSSION_REACTIONS}
-              placeholder={`Discuss Chapter ${selectedDiscussionChapter} of "${book.title}"...`}
-              emptyMessage={`No comments on Chapter ${selectedDiscussionChapter} yet. Share what you thought of this chapter!`}
-            />
-          </div>
-        )}
-
-        {discussionTab === 'paragraphs' && (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] rounded-xl p-3.5">
-              <div className="text-xs text-[#202020] dark:text-[#F4F4F6]">
-                <span className="font-bold text-[#E43136]">Wattpad-Style Inline Paragraph Comments:</span>{' '}
-                While reading in the Text Reader, every paragraph has its own comment bubble so you can react line-by-line!
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate(`/read/${book.id}?mode=text`)}
-                className="py-1.5 px-3 rounded-lg bg-[#E43136] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-              >
-                <MessageSquare className="w-3.5 h-3.5" />
-                Open Reader & Comment Inline
-              </button>
-            </div>
-
-            {paragraphCommentsList.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
-                {paragraphCommentsList.map(({ comment, chapterNumber, paragraphIdx }) => (
-                  <div
-                    key={comment.id}
-                    className="p-3.5 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] flex flex-col justify-between gap-2.5"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <UserAvatar
-                            user={{
-                              displayName: comment.userName,
-                              photoURL: comment.userAvatar,
-                            }}
-                            size="xs"
-                          />
-                          <span className="text-xs font-bold text-[#202020] dark:text-[#F4F4F6] truncate">
-                            {comment.userName}
-                          </span>
-                          <span className="text-[11px] text-[#777780] truncate">
-                            @{comment.userUsername}
-                          </span>
-                        </div>
-                        <span className="text-[10px] font-bold text-[#E43136] bg-[#FFF3F4] dark:bg-[#2D1619] px-2 py-0.5 rounded-md shrink-0 tabular-nums">
-                          Ch. {chapterNumber} · Para #{paragraphIdx + 1}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#202020] dark:text-[#F4F4F6] leading-relaxed">
-                        {comment.text}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-[#F1F1F4] dark:border-[#2C2C35] text-[11px]">
-                      <span className="text-[#777780]">
-                        {new Date(comment.createdAt).toLocaleDateString()}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate(
-                            `/read/${book.id}?mode=text&ch=${chapterNumber}&para=${paragraphIdx}`
-                          )
-                        }
-                        className="font-semibold text-[#E43136] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        Jump to Paragraph & Reply →
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-8 text-center space-y-2 border border-dashed border-[#DDDDE3] dark:border-[#2C2C35] rounded-xl">
-                <MessageSquare className="w-6 h-6 text-[#E43136] mx-auto" />
-                <p className="text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">
-                  No paragraph-level reactions yet
-                </p>
-                <p className="text-[11px] text-[#777780] max-w-md mx-auto">
-                  Open the book in the Text Reader and click the comment icon next to any paragraph to leave the first Wattpad-style reaction!
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
 
       {/* Related Books */}
       {relatedBooks.length > 0 && (
@@ -1353,6 +1052,19 @@ export const BookDetailsPage: React.FC = () => {
         </div>
       )}
 
+      {/* Send Book in DM Modal */}
+      <SendBookModal
+        book={book}
+        isOpen={showSendModal}
+        onClose={() => setShowSendModal(false)}
+        friends={acceptedFriends}
+        isSignedIn={Boolean(currentUser)}
+        onRequireAuth={() => navigate('/auth')}
+        onSendToFriends={async (recipientUids) => {
+          await shareBookToFriends(book, recipientUids);
+        }}
+      />
+
       {/* Share Book to Chat Modal */}
       <ShareBookModal
         book={book}
@@ -1364,6 +1076,63 @@ export const BookDetailsPage: React.FC = () => {
           addToast('Book shared to selected friends!', 'success');
         }}
       />
+
+      {showCommentsModal && (
+        <div
+          className="fixed inset-0 z-[90] flex items-end justify-center bg-black/65 backdrop-blur-sm sm:items-center sm:p-5"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowCommentsModal(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`book-comments-title-${book.id}`}
+            className="flex h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[28px] border border-[#DDDDE3] bg-white shadow-2xl dark:border-[#30303A] dark:bg-[#141418] sm:h-[min(84dvh,820px)] sm:max-w-2xl sm:rounded-[28px]"
+          >
+            <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-[#DDDDE3] dark:bg-[#3A3A45] sm:hidden" />
+            <header className="flex shrink-0 items-center gap-3 border-b border-[#ECECF0] px-4 py-3 dark:border-[#2C2C35] sm:px-5 sm:py-4">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E43136]/10 text-[#E43136]">
+                <MessageCircle className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2
+                  id={`book-comments-title-${book.id}`}
+                  className="font-display text-[15px] font-bold text-[#202020] dark:text-[#F4F4F6]"
+                >
+                  Comments
+                </h2>
+                <p className="truncate text-[11px] text-[#777780] dark:text-[#A4A4AE]">
+                  {totalBookCommentsCount.toLocaleString()}{' '}
+                  {totalBookCommentsCount === 1 ? 'comment' : 'comments'} on {book.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCommentsModal(false)}
+                aria-label="Close comments"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#777780] transition hover:bg-[#F1F1F4] hover:text-[#E43136] dark:hover:bg-[#25252D]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-hidden px-3 pt-3 sm:px-5 sm:pt-4">
+              <CommentThread
+                postId={bookPubPostKey}
+                postAuthorId={book.authorId}
+                postAuthorName={book.authorName}
+                targetTitle={book.title}
+                postLink={`/book/${book.id}`}
+                expanded
+                stickyComposer
+                onToggleExpand={(expanded) => {
+                  if (!expanded) setShowCommentsModal(false);
+                }}
+              />
+            </div>
+          </section>
+        </div>
+      )}
 
     </div>
   );

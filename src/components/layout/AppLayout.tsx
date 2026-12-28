@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
-  Search,
   Bell,
   Home,
   Compass,
@@ -13,8 +12,6 @@ import {
   Crown,
   Shield,
   BookMarked,
-  Sun,
-  Moon,
   TrendingUp,
   BookOpen,
   ChevronRight,
@@ -82,8 +79,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     return () => window.removeEventListener('keydown', onKey);
   }, [dropdownOpen]);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
-  const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [activeReadingInvite, setActiveReadingInvite] = useState<ReadingInvitation | null>(null);
   const [activeRoomMention, setActiveRoomMention] = useState<import('../../models/types').NotificationItem | null>(null);
   const [roomMentionExiting, setRoomMentionExiting] = useState(false);
@@ -130,12 +125,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const recentNotifications = notifications.slice(0, 6);
-  const submitGlobalSearch = (event: React.FormEvent) => {
-    event.preventDefault();
-    const query = globalSearchQuery.trim();
-    navigate(query ? `/search?q=${encodeURIComponent(query)}` : '/search', { replace: true });
-    setGlobalSearchOpen(false);
-  };
 
   // Calculate unseen direct messages to show red dot on Hub
   const totalUnreadDirectMessages = useMemo(() => {
@@ -213,16 +202,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     location.pathname.startsWith('/hub/chats') || location.pathname.startsWith('/hub/groups');
   const isAuthPage = location.pathname === '/auth';
   const isRedBallRoute = location.pathname.startsWith('/rooms');
-
-  const isDark = theme === 'dark' || theme === 'aurora-dark' || theme === 'aurora';
-
-  const handleToggleTheme = () => {
-    if (theme === 'aurora' || theme === 'aurora-light' || theme === 'aurora-dark') {
-      setTheme(isDark ? 'aurora-light' : 'aurora-dark');
-    } else {
-      setTheme(isDark ? 'light' : 'dark');
-    }
-  };
 
   const dismissRoomMention = (mentionId?: string) => {
     setRoomMentionExiting(true);
@@ -337,51 +316,9 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
           {/* Right Action Controls */}
           <div className={`${isAuthPage ? 'hidden' : 'flex'} items-center gap-1.5 sm:gap-2 shrink-0`}>
-            {globalSearchOpen ? (
-              <form onSubmit={submitGlobalSearch} className="flex h-9 w-36 items-center gap-1 rounded-xl border border-[#D6D6E0] bg-white px-2 shadow-sm transition-all sm:w-56 dark:border-[#393943] dark:bg-[#17171E]">
-                <Search className="h-4 w-4 shrink-0 text-[#777780] dark:text-[#9E9EA8]" />
-                <input
-                  autoFocus
-                  type="search"
-                  value={globalSearchQuery}
-                  onChange={(event) => setGlobalSearchQuery(event.target.value)}
-                  onKeyDown={(event) => { if (event.key === 'Escape') { setGlobalSearchOpen(false); setGlobalSearchQuery(''); } }}
-                  placeholder="Search books, people…"
-                  aria-label="Search books and people"
-                  className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-[#9A9AA4]"
-                />
-                <button type="button" onClick={() => { setGlobalSearchOpen(false); setGlobalSearchQuery(''); }} aria-label="Close search" className="rounded-md p-1 text-[#777780] hover:bg-black/5 dark:hover:bg-white/10"><X className="h-3.5 w-3.5" /></button>
-              </form>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setGlobalSearchOpen(true)}
-                aria-label="Open search"
-                title="Search"
-                className="p-2 rounded-lg text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#202020] dark:hover:text-white hover:bg-[#F1F1F4] dark:hover:bg-[#121217] transition-colors cursor-pointer"
-              >
-                <Search className="w-4 h-4" />
-              </button>
-            )}
-
             <button type="button" onClick={() => navigate('/hub/chats', { replace: true })} aria-label="Messages" title="Messages" className="relative rounded-lg p-2 text-[#6E6E77] transition-colors hover:bg-[#F1F1F4] hover:text-[#202020] dark:text-[#9E9EA8] dark:hover:bg-[#121217] dark:hover:text-white">
               <MessageCircle className="h-4 w-4" />
               {totalUnreadDirectMessages > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-[#E43136] px-1 text-center text-[9px] font-bold leading-4 text-white">{totalUnreadDirectMessages > 9 ? '9+' : totalUnreadDirectMessages}</span>}
-            </button>
-
-            {/* Instant Theme Switcher (Light / Black Dark Mode) */}
-            <button
-              type="button"
-              onClick={handleToggleTheme}
-              aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              className="p-2 rounded-lg text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#202020] dark:hover:text-white hover:bg-[#F1F1F4] dark:hover:bg-[#121217] transition-colors cursor-pointer inline-flex items-center gap-1.5"
-            >
-              {isDark ? (
-                <Sun className="w-4 h-4 text-[#E6A02C]" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
             </button>
 
             {/* Notifications */}

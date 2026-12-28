@@ -10,7 +10,6 @@ import {
   Send,
   X,
   Sparkles,
-  ChevronDown,
   ChevronUp,
   UserPlus,
   UserCheck,
@@ -629,10 +628,10 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
     return (
       <div
         key={cmt.id}
-        className={`group flex items-start gap-2.5 ${
+        className={`group flex items-start gap-2.5 sm:gap-3 ${
           isReply
-            ? 'pt-2 pl-2.5 sm:pl-3.5 border-l-2 border-[#EAEAEF] dark:border-[#2C2C35] ml-3 sm:ml-5'
-            : 'p-2.5 sm:p-3 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#F1F1F4] dark:border-[#2C2C35]'
+            ? 'ml-4 border-l-2 border-[#ECECF0] py-2 pl-3 dark:border-[#2C2C35] sm:ml-5 sm:pl-4'
+            : 'py-2.5'
         }`}
       >
         <Link to={`/profile/${cmt.userId}`} className="shrink-0 mt-0.5">
@@ -728,25 +727,12 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                 </p>
               )}
 
-              {/* Comment Action Row: Like, Reply, Edit, Delete */}
-              <div className="flex items-center gap-3 mt-1.5 text-[11px] font-semibold text-[#777780] dark:text-[#9E9EA9]">
-                <button
-                  type="button"
-                  onClick={() => handleLikeCommentClick(cmt)}
-                  className={`inline-flex items-center gap-1 transition-colors cursor-pointer ${
-                    likeInfo.likedByMe ? 'text-[#E43136]' : 'hover:text-[#E43136]'
-                  }`}
-                >
-                  <span>{likeInfo.likedByMe ? 'Liked' : 'Like'}</span>
-                  {likeInfo.count > 0 && (
-                    <span className="tabular-nums">({likeInfo.count})</span>
-                  )}
-                </button>
-
+              {/* Comment Action Row: Reply, Edit, Delete, Report */}
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-semibold text-[#777780] dark:text-[#9E9EA9] sm:text-[11px]">
                 <button
                   type="button"
                   onClick={() => handleStartReply(cmt, rootParentId)}
-                  className="inline-flex items-center gap-0.5 hover:text-[#E43136] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 transition-colors hover:text-[#E43136] cursor-pointer"
                 >
                   <CornerDownRight className="w-3 h-3" />
                   <span>Reply</span>
@@ -797,23 +783,31 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
               </div>
             </div>
 
-            {/* Right-side Instagram-style Heart Button for Comment */}
-            <button
-              type="button"
-              onClick={() => handleLikeCommentClick(cmt)}
-              aria-label="Like comment"
-              className={`p-1 rounded-full transition-transform cursor-pointer shrink-0 ${
-                poppingCommentId === cmt.id ? 'scale-125' : 'scale-100'
-              } ${
-                likeInfo.likedByMe
-                  ? 'text-[#E43136]'
-                  : 'text-[#777780]/60 hover:text-[#E43136]'
-              }`}
-            >
-              <Heart
-                className={`w-3.5 h-3.5 ${likeInfo.likedByMe ? 'fill-[#E43136]' : ''}`}
-              />
-            </button>
+            {/* Right-side Heart Button for Comment */}
+            <div className="flex shrink-0 flex-col items-center gap-0.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => handleLikeCommentClick(cmt)}
+                aria-label={likeInfo.likedByMe ? 'Unlike comment' : 'Like comment'}
+                aria-pressed={likeInfo.likedByMe}
+                className={`rounded-full p-1 transition-transform active:scale-90 cursor-pointer ${
+                  poppingCommentId === cmt.id ? 'scale-125' : 'scale-100'
+                } ${
+                  likeInfo.likedByMe
+                    ? 'text-[#E43136]'
+                    : 'text-[#777780]/60 hover:text-[#E43136]'
+                }`}
+              >
+                <Heart
+                  className={`h-3.5 w-3.5 ${likeInfo.likedByMe ? 'fill-[#E43136]' : ''}`}
+                />
+              </button>
+              {likeInfo.count > 0 && (
+                <span className="text-[9px] font-semibold tabular-nums text-[#777780] dark:text-[#9E9EA9]">
+                  {likeInfo.count}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -825,12 +819,16 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       <div className={stickyComposer ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-2.5 pb-3' : ''}>
       {/* Header Bar when Comments Exist: View All Toggle + Sort Selector */}
       {allItemComments.length > 0 && (
-        <div className="flex items-center justify-between gap-2">
-          {rootComments.length > 2 || allItemComments.length > visibleRootComments.length ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {stickyComposer ? (
+            <span className="text-[11px] font-semibold text-[#777780] dark:text-[#9E9EA9]">
+              All {allItemComments.length} {allItemComments.length === 1 ? 'comment' : 'comments'}
+            </span>
+          ) : rootComments.length > 2 || allItemComments.length > visibleRootComments.length ? (
             <button
               type="button"
               onClick={() => onToggleExpand(!expanded)}
-              className="text-[11px] sm:text-xs font-semibold text-[#777780] dark:text-[#9E9EA9] hover:text-[#E43136] inline-flex items-center gap-1 cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#777780] transition-colors hover:text-[#E43136] dark:text-[#9E9EA9] cursor-pointer sm:text-xs"
             >
               {expanded ? (
                 <>
@@ -851,15 +849,15 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
           )}
 
           {(expanded || allItemComments.length > 1) && (
-            <div className="flex items-center gap-1 text-[10px] sm:text-[11px]">
+            <div className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-[#ECECF0] bg-[#F7F7F9] p-0.5 dark:border-[#2C2C35] dark:bg-[#0F0F12]">
               {(['top', 'newest', 'oldest'] as CommentSortMode[]).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   onClick={() => setSortMode(mode)}
-                  className={`px-2 py-0.5 rounded-md font-semibold capitalize transition-colors cursor-pointer ${
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold capitalize transition-all cursor-pointer sm:text-[11px] ${
                     sortMode === mode
-                      ? 'bg-[#FFF3F4] dark:bg-[#2D1619] text-[#E43136]'
+                      ? 'bg-white text-[#E43136] shadow-sm dark:bg-[#25252D]'
                       : 'text-[#777780] hover:text-[#202020] dark:hover:text-white'
                   }`}
                 >
@@ -874,67 +872,58 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       {/* Threaded Comments List */}
       {visibleRootComments.length > 0 && (
         <div
-          className={`space-y-2 ${
+          className={`divide-y divide-[#F1F1F4] dark:divide-[#25252D] ${
             expanded && !stickyComposer ? 'max-h-[420px] overflow-y-auto pr-1' : ''
           }`}
         >
           {visibleRootComments.map((rootCmt) => {
             const replies = repliesByParentId.get(rootCmt.id) || [];
-            const isThreadCollapsed = Boolean(collapsedThreads[rootCmt.id]);
-            const visibleReplies = expanded
-              ? isThreadCollapsed
-                ? []
-                : replies
-              : replies.slice(-1);
+            const isThreadCollapsed = collapsedThreads[rootCmt.id] !== false;
+            const visibleReplies = isThreadCollapsed ? [] : replies;
 
             return (
-              <div key={rootCmt.id} className="space-y-1.5">
+              <div key={rootCmt.id} className="py-0.5 first:pt-0 last:pb-0">
                 {renderSingleComment(rootCmt, rootCmt.id, false)}
 
-                {/* Nested Replies */}
                 {replies.length > 0 && (
-                  <div className="space-y-1.5">
-                    {expanded && replies.length > 1 && (
+                  <div className="pb-1">
+                    {isThreadCollapsed ? (
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          if (!expanded) onToggleExpand(true);
                           setCollapsedThreads((prev) => ({
                             ...prev,
-                            [rootCmt.id]: !prev[rootCmt.id],
-                          }))
-                        }
-                        className="ml-8 text-[11px] font-semibold text-[#777780] hover:text-[#E43136] inline-flex items-center gap-1 cursor-pointer"
+                            [rootCmt.id]: false,
+                          }));
+                        }}
+                        className="ml-8 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#777780] transition-colors hover:text-[#E43136] dark:text-[#9E9EA9] cursor-pointer sm:ml-10"
                       >
-                        {isThreadCollapsed ? (
-                          <>
-                            <ChevronDown className="w-3 h-3" />
-                            <span>
-                              View {replies.length}{' '}
-                              {replies.length === 1 ? 'reply' : 'replies'}
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <ChevronUp className="w-3 h-3" />
-                            <span>Hide replies</span>
-                          </>
+                        <span className="h-px w-4 bg-[#DDDDE3] dark:bg-[#383844]" />
+                        <CornerDownRight className="h-3 w-3" />
+                        <span>
+                          View {replies.length} {replies.length === 1 ? 'reply' : 'replies'}
+                        </span>
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCollapsedThreads((prev) => ({
+                              ...prev,
+                              [rootCmt.id]: true,
+                            }))
+                          }
+                          className="ml-8 mb-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#777780] transition-colors hover:text-[#E43136] dark:text-[#9E9EA9] cursor-pointer sm:ml-10"
+                        >
+                          <ChevronUp className="h-3 w-3" />
+                          <span>Hide replies</span>
+                        </button>
+                        {visibleReplies.map((replyCmt) =>
+                          renderSingleComment(replyCmt, rootCmt.id, true)
                         )}
-                      </button>
-                    )}
-
-                    {visibleReplies.map((replyCmt) =>
-                      renderSingleComment(replyCmt, rootCmt.id, true)
-                    )}
-
-                    {!expanded && replies.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleExpand(true)}
-                        className="ml-8 text-[11px] font-semibold text-[#777780] hover:text-[#E43136] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <CornerDownRight className="w-3 h-3" />
-                        <span>View {replies.length - 1} more replies</span>
-                      </button>
+                      </>
                     )}
                   </div>
                 )}
@@ -994,107 +983,126 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       )}
 
       {/* Active Reply Banner */}
-      <div className={stickyComposer ? 'shrink-0 border-t border-[#ECECF0] bg-white pt-2.5 dark:border-[#2C2C35] dark:bg-[#16161A] sm:pt-3' : ''}>
+      <div className={stickyComposer ? 'shrink-0 border-t border-[#ECECF0] bg-white pt-2.5 dark:border-[#2C2C35] dark:bg-[#141418] sm:pt-3' : ''}>
       {replyTarget && (
-        <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-[#E43136]/20 bg-[#FFF3F4] px-3 py-2 text-[11px] text-[#E43136] dark:bg-[#2D1619]">
-          <span className="font-semibold truncate">
+        <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#E43136]/20 bg-[#FFF3F4] px-3 py-2 text-[11px] text-[#E43136] dark:bg-[#2D1619]">
+          <span className="truncate font-semibold">
             Replying to @{replyTarget.replyToUsername} ({replyTarget.replyToName})
           </span>
           <button
             type="button"
             onClick={() => setReplyTarget(null)}
-            className="p-0.5 hover:bg-[#E43136]/10 rounded cursor-pointer"
+            aria-label="Cancel reply"
+            className="rounded-lg p-0.5 transition-colors hover:bg-[#E43136]/10 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Inline Comment Input with Quick Emoji Bar */}
-      <form onSubmit={handleSubmit} className={`flex items-end gap-2 ${stickyComposer ? 'pb-[max(.5rem,env(safe-area-inset-bottom))]' : ''}`}>
-        <UserAvatar
-          user={{
-            displayName: currentUser?.displayName || 'Reader',
-            photoURL: currentUser?.photoURL || '',
-          }}
-          size="xs"
-        />
+      {/* Modern Adaptive Comment Composer */}
+      <form
+        onSubmit={handleSubmit}
+        className={stickyComposer ? 'pb-[max(.5rem,env(safe-area-inset-bottom))]' : ''}
+      >
+        <div className="flex items-end gap-2 rounded-2xl border border-[#E5E5EB] bg-[#F7F7F9] p-1.5 transition-all focus-within:border-[#E43136]/50 focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(228,49,54,0.08)] dark:border-[#2C2C35] dark:bg-[#0F0F12] dark:focus-within:bg-[#1A1A20]">
+          <div className="pb-1 pl-1">
+            <UserAvatar
+              user={{
+                displayName: currentUser?.displayName || 'Reader',
+                photoURL: currentUser?.photoURL || '',
+              }}
+              size="xs"
+            />
+          </div>
 
-        <div className="flex-1 relative">
-          <textarea
-            ref={inputRef}
-            value={commentText}
-            onFocus={() => setComposerFocused(true)}
-            onChange={(e) => {
-              setCommentText(e.target.value);
-              updateMentionQuery(e.target.value, e.target.selectionStart);
-            }}
-            onClick={(e) => updateMentionQuery(e.currentTarget.value, e.currentTarget.selectionStart)}
-            onKeyUp={(e) => {
-              if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) {
-                updateMentionQuery(e.currentTarget.value, e.currentTarget.selectionStart);
+          <div className="relative min-w-0 flex-1 py-1">
+            <textarea
+              ref={inputRef}
+              value={commentText}
+              onFocus={() => setComposerFocused(true)}
+              onChange={(e) => {
+                setCommentText(e.target.value);
+                updateMentionQuery(e.target.value, e.target.selectionStart);
+              }}
+              onClick={(e) => updateMentionQuery(e.currentTarget.value, e.currentTarget.selectionStart)}
+              onKeyUp={(e) => {
+                if (!['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) {
+                  updateMentionQuery(e.currentTarget.value, e.currentTarget.selectionStart);
+                }
+              }}
+              onKeyDown={handleCommentKeyDown}
+              maxLength={950}
+              rows={1}
+              aria-label={replyTarget ? `Reply to @${replyTarget.replyToUsername}` : 'Write a comment'}
+              aria-autocomplete="list"
+              aria-expanded={mentionSuggestions.length > 0}
+              aria-controls={mentionListId}
+              aria-activedescendant={
+                mentionSuggestions.length > 0
+                  ? `${mentionListId}-option-${activeMentionIndex}`
+                  : undefined
               }
-            }}
-            onKeyDown={handleCommentKeyDown}
-            maxLength={950}
-            rows={1}
-            aria-label={replyTarget ? `Reply to @${replyTarget.replyToUsername}` : 'Write a comment'}
-            aria-autocomplete="list"
-            aria-expanded={mentionSuggestions.length > 0}
-            aria-controls={mentionListId}
-            aria-activedescendant={
-              mentionSuggestions.length > 0
-                ? `${mentionListId}-option-${activeMentionIndex}`
-                : undefined
-            }
-            placeholder={
-              replyTarget
-                ? `Reply to @${replyTarget.replyToUsername}...`
-                : placeholder || `Add a comment for ${postAuthorName.split(' ')[0]}...`
-            }
-            className={`w-full ${stickyComposer ? 'min-h-11' : 'min-h-9'} max-h-[120px] resize-none overflow-y-auto py-2 pb-5 pl-3 pr-20 sm:pr-28 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] focus:border-[#E43136] focus:bg-white dark:focus:bg-[#16161A] focus:outline-none text-xs text-[#202020] dark:text-[#F4F4F6] transition-colors`}
-          />
+              placeholder={
+                replyTarget
+                  ? `Reply to @${replyTarget.replyToUsername}...`
+                  : placeholder || `Add a comment for ${postAuthorName.split(' ')[0]}...`
+              }
+              className="block min-h-[24px] max-h-[120px] w-full resize-none overflow-y-auto bg-transparent py-1 pr-1 text-[13px] leading-5 text-[#202020] placeholder:text-[#9E9EA9] focus:outline-none dark:text-[#F4F4F6]"
+            />
 
-          {mentionSuggestions.length > 0 && (
-            <div
-              id={mentionListId}
-              role="listbox"
-              aria-label="Mention suggestions"
-              className="absolute bottom-full left-0 z-20 mb-1 w-full max-h-48 overflow-y-auto rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#16161A] shadow-lg"
-            >
-              {mentionSuggestions.map((user, index) => (
-                <button
-                  key={user.uid}
-                  id={`${mentionListId}-option-${index}`}
-                  type="button"
-                  role="option"
-                  aria-selected={index === activeMentionIndex}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => insertMention(user.username)}
-                  className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs ${
-                    index === activeMentionIndex
-                      ? 'bg-[#FFF3F4] dark:bg-[#2D1619]'
-                      : 'hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26]'
-                  }`}
-                >
-                  <UserAvatar user={user} size="xs" />
-                  <span className="font-semibold text-[#202020] dark:text-[#F4F4F6]">
-                    {user.displayName}
-                  </span>
-                  <span className="text-[#777780]">@{user.username}</span>
-                </button>
-              ))}
-            </div>
-          )}
+            {mentionSuggestions.length > 0 && (
+              <div
+                id={mentionListId}
+                role="listbox"
+                aria-label="Mention suggestions"
+                className="absolute bottom-full left-0 z-20 mb-1 max-h-48 w-full overflow-y-auto rounded-xl border border-[#DDDDE3] bg-white shadow-lg dark:border-[#2C2C35] dark:bg-[#16161A]"
+              >
+                {mentionSuggestions.map((user, index) => (
+                  <button
+                    key={user.uid}
+                    id={`${mentionListId}-option-${index}`}
+                    type="button"
+                    role="option"
+                    aria-selected={index === activeMentionIndex}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => insertMention(user.username)}
+                    className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs ${
+                      index === activeMentionIndex
+                        ? 'bg-[#FFF3F4] dark:bg-[#2D1619]'
+                        : 'hover:bg-[#FAFAFB] dark:hover:bg-[#1F1F26]'
+                    }`}
+                  >
+                    <UserAvatar user={user} size="xs" />
+                    <span className="font-semibold text-[#202020] dark:text-[#F4F4F6]">
+                      {user.displayName}
+                    </span>
+                    <span className="text-[#777780]">@{user.username}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
-          {/* Quick Emoji Insertion Buttons inside Input */}
-          <div className="absolute right-2 top-1.5 flex items-center gap-0.5">
+          <button
+            type="submit"
+            disabled={submitting || !commentText.trim()}
+            aria-label={replyTarget ? 'Post reply' : 'Post comment'}
+            className="mb-0.5 inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E43136] px-3 text-xs font-semibold text-white transition-all hover:bg-[#B9272D] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer sm:px-4"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{replyTarget ? 'Reply' : 'Post'}</span>
+          </button>
+        </div>
+
+        <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-0.5">
             {QUICK_EMOJIS.slice(0, 4).map((emoji) => (
               <button
                 key={emoji}
                 type="button"
                 onClick={() => insertEmoji(emoji)}
-                className="p-1 text-xs hover:scale-125 transition-transform cursor-pointer"
+                className="rounded-lg p-1.5 text-sm leading-none transition-all hover:scale-110 hover:bg-[#FFF3F4] dark:hover:bg-[#2D1619] cursor-pointer"
                 title={`Insert ${emoji}`}
                 aria-label={`Insert ${emoji}`}
               >
@@ -1102,24 +1110,15 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
               </button>
             ))}
           </div>
-          <span className="absolute bottom-1 right-2 text-[9px] tabular-nums text-[#9E9EA9]" aria-live="polite">
+          <span className="text-[10px] tabular-nums text-[#9E9EA9]" aria-live="polite">
             {commentText.length}/950
           </span>
         </div>
 
-        <button
-          type="submit"
-          disabled={submitting || !commentText.trim()}
-          className={`shrink-0 rounded-xl bg-[#E43136] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#B9272D] disabled:opacity-40 cursor-pointer inline-flex items-center gap-1 ${stickyComposer ? 'min-h-11 sm:px-4' : 'py-1.5 sm:py-2'}`}
-        >
-          <Send className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-          <span>{replyTarget ? 'Reply' : 'Post'}</span>
-        </button>
+        <p className="sr-only" aria-live="polite">
+          {submitting ? 'Posting comment' : ''}
+        </p>
       </form>
-
-      <p className="sr-only" aria-live="polite">
-        {submitting ? 'Posting comment' : ''}
-      </p>
       </div>
     </div>
   );

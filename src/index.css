@@ -737,6 +737,44 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.like-pop {
+  animation: like-pop 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes like-pop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  35% {
+    transform: scale(1.45) rotate(-8deg);
+  }
+  70% {
+    transform: scale(0.9) rotate(4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.like-burst {
+  animation: like-burst 450ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@keyframes like-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  45% {
+    opacity: 0.95;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
 .pdf-page-turn {
   transform-origin: left center;
   transform-style: preserve-3d;
@@ -764,7 +802,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pdf-page-turn {
+  .pdf-page-turn,
+  .like-pop,
+  .like-burst {
     animation: none;
   }
 }
