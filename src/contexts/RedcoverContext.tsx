@@ -2552,15 +2552,22 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         addToast(
           bookInput.status === 'published'
-            ? `"${safeTitle}" published live to Firebase!`
-            : `Draft "${safeTitle}" saved to Firebase.`,
+            ? `"${safeTitle}" published live!`
+            : `Draft "${safeTitle}" saved!`,
           'success'
         );
         return bookId;
       } catch (error) {
-        addToast('Could not save book to Firebase. Please check your login and permissions.', 'error');
+        const errCode = (error as { code?: string } | null)?.code;
+        console.error('publishOrSaveBook failed:', errCode, error);
+        addToast(
+          errCode
+            ? `Could not save book (${errCode}).`
+            : 'Could not save book to Firebase. Please check your login and permissions.',
+          'error'
+        );
         handleFirestoreError(error, OperationType.WRITE, `books/${bookId}`);
-        return bookId;
+        throw error;
       }
     },
     [firebaseUser, currentUser, ensureUserProfile, addToast]

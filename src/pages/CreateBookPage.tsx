@@ -67,6 +67,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
   const editBookIdFromUrl = searchParams.get('edit') || undefined;
   const navigate = useNavigate();
   const {
+    firebaseUser,
     currentUser,
     books,
     likedBooks,
@@ -106,7 +107,8 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     savedAt: string;
   }
 
-  const studioDraftStorageKey = `rc_studio_draft_v1_${currentUser?.uid || 'anon'}_${uploadFirst ? 'upload' : 'new'}`;
+  const studioDraftOwnerId = firebaseUser?.uid || currentUser?.uid || 'anon';
+  const studioDraftStorageKey = `rc_studio_draft_v1_${studioDraftOwnerId}_${uploadFirst ? 'upload' : 'new'}`;
 
   const [studioTitle, setStudioTitle] = useState(prefillPdf?.title || '');
   const [studioDescription, setStudioDescription] = useState(prefillPdf?.description || '');
@@ -128,7 +130,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
   const [studioIsDragging, setStudioIsDragging] = useState(false);
   const [draftRestoredAt, setDraftRestoredAt] = useState<string | null>(null);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
-  const draftHydratedRef = useRef(false);
+  const lastHydratedKeyRef = useRef<string | null>(null);
   const studioPdfInputRef = useRef<HTMLInputElement | null>(null);
 
   const clearStudioDraft = () => {
@@ -156,10 +158,28 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     clearStudioDraft();
   };
 
-  // Restore saved Studio draft automatically after refresh or crash
+  // Load existing book/draft when opened via ?edit=<bookId> in Redcover Studio
+  const loadedEditIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!embedded || draftHydratedRef.current) return;
-    draftHydratedRef.current = true;
+    if (!embedded || !editBookIdFromUrl || loadedEditIdRef.current === editBookIdFromUrl) return;
+    const existing = books.find((b) => b.id === editBookIdFromUrl);
+    if (!existing) return;
+    loadedEditIdRef.current = editBookIdFromUrl;
+    lastHydratedKeyRef.current = studioDraftStorageKey;
+    setStudioTitle(existing.title || '');
+    setStudioDescription(existing.description || existing.shortDescription || '');
+    setStudioCategory(existing.category || STUDIO_CATEGORIES[0] || 'Fiction');
+    setStudioAgeRating((existing.ageRating === ('13+' as BookAgeRating) ? '12+' : existing.ageRating) || 'all');
+    setStudioContentType(existing.contentType || 'standard');
+    setStudioCoverURL(existing.coverURL || '');
+    setStudioFileURL(existing.fileURL || '');
+    setStudioFileName(existing.fileURL ? `${existing.title || 'Manuscript'}.pdf` : '');
+  }, [embedded, editBookIdFromUrl, books, studioDraftStorageKey]);
+
+  // Restore saved Studio draft automatically after refresh or crash (re-runs when user UID resolves)
+  useEffect(() => {
+    if (!embedded || editBookIdFromUrl || lastHydratedKeyRef.current === studioDraftStorageKey) return;
+    lastHydratedKeyRef.current = studioDraftStorageKey;
     if (prefillPdf?.file) return;
     try {
       const raw = localStorage.getItem(studioDraftStorageKey);
@@ -176,7 +196,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
       if (typeof saved.title === 'string') setStudioTitle(saved.title);
       if (typeof saved.description === 'string') setStudioDescription(saved.description);
       if (typeof saved.category === 'string' && saved.category) setStudioCategory(saved.category);
-      if (saved.ageRating) setStudioAgeRating(saved.ageRating);
+      if (saved.ageRating) setStudioAgeRating(saved.ageRating === ('13+' as BookAgeRating) ? '12+' : saved.ageRating);
       if (saved.contentType) setStudioContentType(saved.contentType);
       if (typeof saved.coverURL === 'string') setStudioCoverURL(saved.coverURL);
       if (typeof saved.fileURL === 'string') setStudioFileURL(saved.fileURL);
@@ -189,11 +209,11 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     } catch {
       // Ignore corrupt local draft
     }
-  }, [embedded, prefillPdf?.file, studioDraftStorageKey]);
+  }, [embedded, editBookIdFromUrl, prefillPdf?.file, studioDraftStorageKey]);
 
   // Persist Studio draft continuously to localStorage so crashes/refreshes never lose work
   useEffect(() => {
-    if (!embedded || !draftHydratedRef.current) return;
+    if (!embedded || editBookIdFromUrl || lastHydratedKeyRef.current !== studioDraftStorageKey) return;
     const hasContent = Boolean(
       studioTitle.trim() ||
       studioDescription.trim() ||
@@ -423,13 +443,14 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
             ];
       await publishOrSaveBook(
         {
+          ...(editBookIdFromUrl ? { id: editBookIdFromUrl } : {}),
           title: cleanTitle,
           shortDescription: studioDescription.trim().slice(0, 200),
           description: studioDescription.trim(),
           category: studioCategory,
           format: studioFileURL ? 'pdf' : 'story',
           contentType: studioContentType,
-          ageRating: studioAgeRating,
+          ageRating: studioAgeRating === ('13+' as BookAgeRating) ? '12+' : studioAgeRating,
           coverURL: studioCoverURL.trim(),
           fileURL: studioFileURL.trim(),
           availableModes: studioFileURL ? ['pdf', 'text', 'audio'] : ['text', 'audio'],
@@ -441,7 +462,6 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
         chaptersToSave
       );
       clearStudioDraft();
-      addToast(status === 'published' ? 'Book published successfully!' : 'Book saved as draft!', 'success');
       navigate(`${getStudioHref('/content')}`);
     } catch (err: any) {
       addToast(err?.message || 'Failed to save book. Your draft is still preserved locally.', 'error');
@@ -870,7 +890,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
                       className="w-full rounded-xl border border-[#E7E7EC] bg-white px-3.5 py-2.5 text-xs text-[#25252E] outline-none focus:border-[#E43136] dark:border-[#33333D] dark:bg-[#111116] dark:text-white"
                     >
                       <option value="all">All Ages</option>
-                      <option value="13+">13+ Teen</option>
+                      <option value="12+">12+ Teen</option>
                       <option value="16+">16+ Mature</option>
                       <option value="18+">18+ Adult</option>
                     </select>
@@ -1120,7 +1140,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
                 className="w-full rounded-xl border border-[#383844] bg-[#121216] px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#E43136]"
               >
                 <option value="all" className="bg-[#18181F] text-white">All Ages</option>
-                <option value="13+" className="bg-[#18181F] text-white">13+ Teen</option>
+                <option value="12+" className="bg-[#18181F] text-white">12+ Teen</option>
                 <option value="16+" className="bg-[#18181F] text-white">16+ Mature</option>
                 <option value="18+" className="bg-[#18181F] text-white">18+ Adult</option>
               </select>
