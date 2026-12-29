@@ -446,6 +446,7 @@ export const BookDetailsPage: React.FC = () => {
     books,
     booksLoading,
     users,
+    socialPosts,
     savedBooks,
     likedBooks,
     postLikes,
@@ -618,11 +619,28 @@ export const BookDetailsPage: React.FC = () => {
       paragraphIdx: number;
     }[] = [];
 
+    const linkedStoryPostKeySet = new Set(
+      socialPosts
+        .filter((p) => p.bookId === book.id && p.postType === 'story_publication')
+        .map((p) => `post_${p.id}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80))
+    );
+    const seenOverall = new Set<string>();
+
     postComments.forEach((c) => {
+      if (linkedStoryPostKeySet.has(c.postId)) {
+        if (!seenOverall.has(c.id)) {
+          seenOverall.add(c.id);
+          overall.push(c);
+        }
+        return;
+      }
       const parsed = parseBookScopedPostId(book.id, c.postId);
       if (!parsed) return;
       if (parsed.scope === 'book') {
-        overall.push(c);
+        if (!seenOverall.has(c.id)) {
+          seenOverall.add(c.id);
+          overall.push(c);
+        }
       } else if (parsed.scope === 'chapter') {
         chaps.push({ comment: c, chapterNumber: parsed.chapterNumber });
       } else if (parsed.scope === 'paragraph') {
@@ -645,7 +663,7 @@ export const BookDetailsPage: React.FC = () => {
       paragraphCommentsList: paras,
       totalBookCommentsCount: overall.length + chaps.length + paras.length,
     };
-  }, [book, postComments]);
+  }, [book, postComments, socialPosts]);
 
   if (!book) {
     if (booksLoading) return <BookDetailsSkeleton />;
@@ -664,12 +682,30 @@ export const BookDetailsPage: React.FC = () => {
   }
 
   const bookPubPostKey = getBookCommentPostId(book.id);
-  const bookPostLikes = postLikes.filter((l) => l.postId === bookPubPostKey);
+  const linkedStoryPosts = socialPosts.filter(
+    (p) => p.bookId === book.id && p.postType === 'story_publication'
+  );
+  const bookRelatedPostKeys = Array.from(
+    new Set([
+      bookPubPostKey,
+      ...linkedStoryPosts.map((p) => `post_${p.id}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80)),
+    ])
+  );
+  const bookRelatedPostKeySet = new Set(bookRelatedPostKeys);
+  const bookPostLikes = postLikes.filter((l) => bookRelatedPostKeySet.has(l.postId));
+  const uniqueBookLikerIds = new Set<string>();
+  bookPostLikes.forEach((l) => {
+    if (l.userId) uniqueBookLikerIds.add(l.userId);
+  });
+  likedBooks
+    .filter((l) => l.bookId === book.id && l.userId)
+    .forEach((l) => uniqueBookLikerIds.add(l.userId));
+  const maxLinkedPostLikes = linkedStoryPosts.reduce((max, p) => Math.max(max, p.likesCount || 0), 0);
   const isSaved = savedBooks.some((s) => s.bookId === book.id);
   const isLiked =
     likedBooks.some((l) => l.bookId === book.id) ||
     Boolean(firebaseUser && bookPostLikes.some((l) => l.userId === firebaseUser.uid));
-  const totalBookLikes = Math.max(book.likes, bookPostLikes.length, isLiked ? 1 : 0);
+  const totalBookLikes = Math.max(book.likes, maxLinkedPostLikes, uniqueBookLikerIds.size, isLiked ? 1 : 0);
 
   const handleShare = async () => {
     const shareUrl = window.location.href;
@@ -991,7 +1027,8 @@ export const BookDetailsPage: React.FC = () => {
             {/* Liked By Readers Bar */}
             <LikedByBar
               postId={bookPubPostKey}
-              baseLikesCount={book.likes}
+              extraPostIds={bookRelatedPostKeys}
+              baseLikesCount={totalBookLikes}
               bookForSync={book}
             />
           </div>
@@ -1173,6 +1210,7 @@ export const BookDetailsPage: React.FC = () => {
               {commentsModalTab === 'book' && (
                 <CommentThread
                   postId={bookPubPostKey}
+                  extraPostIds={bookRelatedPostKeys}
                   postAuthorId={book.authorId}
                   postAuthorName={book.authorName}
                   targetTitle={book.title}

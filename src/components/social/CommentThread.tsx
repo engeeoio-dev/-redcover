@@ -47,22 +47,31 @@ export interface LikedByBarProps {
   postId: string;
   baseLikesCount: number;
   bookForSync?: Book | null;
+  extraPostIds?: string[];
 }
 
 export const LikedByBar: React.FC<LikedByBarProps> = ({
   postId,
   baseLikesCount,
   bookForSync,
+  extraPostIds,
 }) => {
   const { postLikes, likedBooks, users, follows, firebaseUser, toggleFollowUser } = useRedcover();
   const [modalOpen, setModalOpen] = useState(false);
 
   const cleanPostKey = postId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+  const allPostKeys = useMemo(() => {
+    const keys = new Set<string>([cleanPostKey]);
+    (extraPostIds || []).forEach((id) => {
+      if (id) keys.add(id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80));
+    });
+    return keys;
+  }, [cleanPostKey, extraPostIds]);
 
   const likerUserIds = useMemo(() => {
     const ids = new Set<string>();
     postLikes
-      .filter((l) => l.postId === cleanPostKey)
+      .filter((l) => allPostKeys.has(l.postId))
       .forEach((l) => {
         if (l.userId) ids.add(l.userId);
       });
@@ -74,7 +83,7 @@ export const LikedByBar: React.FC<LikedByBarProps> = ({
         });
     }
     return Array.from(ids);
-  }, [postLikes, likedBooks, cleanPostKey, bookForSync]);
+  }, [postLikes, likedBooks, allPostKeys, bookForSync]);
 
   const likerProfiles = useMemo(() => {
     return likerUserIds.map((uid) => {
@@ -265,6 +274,7 @@ export interface CommentThreadProps {
   quickReactions?: string[];
   placeholder?: string;
   emptyMessage?: string;
+  extraPostIds?: string[];
 }
 
 type CommentSortMode = 'top' | 'newest' | 'oldest';
@@ -283,6 +293,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   quickReactions,
   placeholder,
   emptyMessage,
+  extraPostIds,
 }) => {
   const {
     firebaseUser,
@@ -331,12 +342,23 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   const [poppingCommentId, setPoppingCommentId] = useState<string | null>(null);
 
   const cleanPostKey = postId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+  const allCommentPostKeys = useMemo(() => {
+    const keys = new Set<string>([cleanPostKey]);
+    (extraPostIds || []).forEach((id) => {
+      if (id) keys.add(id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80));
+    });
+    return keys;
+  }, [cleanPostKey, extraPostIds]);
 
-  // All comments for this postId
-  const allItemComments = useMemo(
-    () => postComments.filter((c) => c.postId === cleanPostKey),
-    [postComments, cleanPostKey]
-  );
+  // All comments for this postId (and any linked canonical/legacy postIds)
+  const allItemComments = useMemo(() => {
+    const seen = new Set<string>();
+    return postComments.filter((c) => {
+      if (!allCommentPostKeys.has(c.postId) || seen.has(c.id)) return false;
+      seen.add(c.id);
+      return true;
+    });
+  }, [postComments, allCommentPostKeys]);
 
   // Map of commentId -> likes count & isLikedByMe
   const commentLikesMap = useMemo(() => {

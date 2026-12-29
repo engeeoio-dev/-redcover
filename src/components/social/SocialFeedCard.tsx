@@ -145,11 +145,33 @@ export const SocialFeedCard: React.FC<{
     [books, item.bookId, item.bookTitle, item.book]
   );
 
-  // Real likes & comments from Firestore for this feed item
+  // Unified keys so a book's feed post (`post_<id>`) and book page (`book_pub_<bookId>`) share exact counts & threads
+  const relatedPostKeys = useMemo(() => {
+    const keys = new Set<string>([cleanPostKey]);
+    if (item.activityType === 'story_publication' && liveBookFromCatalog?.id) {
+      keys.add(`book_pub_${liveBookFromCatalog.id}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80));
+    }
+    return Array.from(keys);
+  }, [cleanPostKey, item.activityType, liveBookFromCatalog?.id]);
+  const relatedPostKeySet = useMemo(() => new Set(relatedPostKeys), [relatedPostKeys]);
+
+  // Real likes & comments from Firestore for this feed item (deduped across related keys)
   const itemLikes = useMemo(
-    () => postLikes.filter((l) => l.postId === cleanPostKey),
-    [postLikes, cleanPostKey]
+    () => postLikes.filter((l) => relatedPostKeySet.has(l.postId)),
+    [postLikes, relatedPostKeySet]
   );
+  const uniqueLikerIds = useMemo(() => {
+    const ids = new Set<string>();
+    itemLikes.forEach((l) => {
+      if (l.userId) ids.add(l.userId);
+    });
+    if (item.activityType === 'story_publication' && liveBookFromCatalog) {
+      likedBooks
+        .filter((l) => l.bookId === liveBookFromCatalog.id && l.userId)
+        .forEach((l) => ids.add(l.userId));
+    }
+    return ids;
+  }, [itemLikes, item.activityType, liveBookFromCatalog, likedBooks]);
   const isLikedInPostLikes = Boolean(
     firebaseUser && itemLikes.some((l) => l.userId === firebaseUser.uid)
   );
@@ -160,16 +182,20 @@ export const SocialFeedCard: React.FC<{
   );
   const isLikedByMe = isLikedInPostLikes || isLikedInBookCatalog;
 
-  const effectiveLikesCount = item.backingPost
-    ? Math.max(item.backingPost.likesCount, itemLikes.length)
-    : item.activityType === 'story_publication' && liveBookFromCatalog
-    ? Math.max(liveBookFromCatalog.likes, itemLikes.length, isLikedByMe ? 1 : 0)
-    : Math.max(item.baseLikesCount, itemLikes.length, isLikedByMe ? 1 : 0);
+  const effectiveLikesCount = item.activityType === 'story_publication' && liveBookFromCatalog
+    ? Math.max(liveBookFromCatalog.likes, item.backingPost?.likesCount || 0, uniqueLikerIds.size, isLikedByMe ? 1 : 0)
+    : item.backingPost
+    ? Math.max(item.backingPost.likesCount, uniqueLikerIds.size, isLikedByMe ? 1 : 0)
+    : Math.max(item.baseLikesCount, uniqueLikerIds.size, isLikedByMe ? 1 : 0);
 
-  const itemComments: PostComment[] = useMemo(
-    () => postComments.filter((c) => c.postId === cleanPostKey),
-    [postComments, cleanPostKey]
-  );
+  const itemComments: PostComment[] = useMemo(() => {
+    const seen = new Set<string>();
+    return postComments.filter((c) => {
+      if (!relatedPostKeySet.has(c.postId) || seen.has(c.id)) return false;
+      seen.add(c.id);
+      return true;
+    });
+  }, [postComments, relatedPostKeySet]);
   const effectiveCommentsCount = itemComments.length;
 
   // Author profile lookup for Follow button & real avatar
@@ -1030,6 +1056,7 @@ export const SocialFeedCard: React.FC<{
       {/* ================================================================= */}
       <LikedByBar
         postId={item.id}
+        extraPostIds={relatedPostKeys}
         baseLikesCount={effectiveLikesCount}
         bookForSync={item.activityType === 'story_publication' ? liveBookFromCatalog : null}
       />
@@ -1073,6 +1100,7 @@ export const SocialFeedCard: React.FC<{
             <div className="min-h-0 flex-1 overflow-hidden px-3 pt-3 sm:px-5 sm:pt-4">
               <CommentThread
                 postId={item.id}
+                extraPostIds={relatedPostKeys}
                 postAuthorId={item.authorId}
                 postAuthorName={item.authorName}
                 backingPost={item.backingPost}
