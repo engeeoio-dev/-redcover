@@ -1079,7 +1079,9 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'title', 'description', 'shortDescription', 'authorName',
               'authorUsername', 'authorAvatar', 'coverURL', 'fileURL',
-              'format', 'availableModes', 'category', 'language', 'chaptersCount', 'status', 'updatedAt'
+              'format', 'availableModes', 'contentType', 'ageRating',
+              'seriesId', 'seriesTitle', 'seriesCoverURL', 'episodeNumber',
+              'category', 'language', 'chaptersCount', 'status', 'updatedAt'
             ])
           ) ||
           (
