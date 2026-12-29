@@ -170,9 +170,7 @@ export const SocialFeedCard: React.FC<{
     () => postComments.filter((c) => c.postId === cleanPostKey),
     [postComments, cleanPostKey]
   );
-  const effectiveCommentsCount = item.backingPost
-    ? Math.max(item.backingPost.commentsCount, itemComments.length)
-    : itemComments.length;
+  const effectiveCommentsCount = itemComments.length;
 
   // Author profile lookup for Follow button & real avatar
   const authorProfile: UserProfile = useMemo(
@@ -1082,6 +1080,7 @@ export const SocialFeedCard: React.FC<{
                 postLink={postTargetLink}
                 expanded
                 stickyComposer
+                emptyMessage="No comments yet. Be the first to comment!"
                 onToggleExpand={(expanded) => {
                   if (!expanded) setShowAllComments(false);
                 }}

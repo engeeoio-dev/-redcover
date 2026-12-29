@@ -1951,11 +1951,17 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       try {
         await ensureBookInFirestore(book);
-        if (existingLike) {
+        const likeDocRef = doc(db, 'likes', existingLike?.id || likeId);
+        const serverLikeSnap = await getDoc(likeDocRef).catch(() => null);
+        const actuallyLiked = Boolean(existingLike || serverLikeSnap?.exists());
+
+        if (actuallyLiked) {
           // Strictly toggle off: remove like
-          await deleteDoc(doc(db, 'likes', existingLike.id));
+          await deleteDoc(likeDocRef);
           if (existingFeedLike) {
             await deleteDoc(doc(db, 'postLikes', existingFeedLike.id)).catch(() => {});
+          } else {
+            await deleteDoc(doc(db, 'postLikes', feedPostLikeId)).catch(() => {});
           }
           const nextLikes = Math.max(0, Math.round(Number(book.likes) || 1) - 1);
           await updateDoc(bookRef, {
@@ -1969,7 +1975,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } else {
           // Strictly toggle on: 1 like per user
           const safeAuthorId = sanitizeId(book.authorId || firebaseUser.uid, 'author');
-          await setDoc(doc(db, 'likes', likeId), {
+          await setDoc(likeDocRef, {
             id: likeId,
             userId: firebaseUser.uid,
             bookId: safeBookId,
@@ -2014,7 +2020,14 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
           applyOptimisticLikeCount(-1);
         }
-        addToast('Could not like book. Please verify your account login.', 'error');
+        const errCode = (error as { code?: string } | null)?.code;
+        console.error('toggleLikeBook failed:', errCode, error);
+        addToast(
+          errCode
+            ? `Could not like book (${errCode}).`
+            : 'Could not like book. Please verify your account login.',
+          'error'
+        );
         handleFirestoreError(error, OperationType.WRITE, `likes/${likeId}`);
       }
     },
@@ -4459,9 +4472,13 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       applyOptimisticBookCount(wasLiked ? -1 : 1);
 
       try {
-        if (existingLike || existingBookLike) {
-          if (existingLike) {
-            await deleteDoc(doc(db, 'postLikes', existingLike.id));
+        const postLikeRef = doc(db, 'postLikes', existingLike?.id || likeId);
+        const serverPostLikeSnap = await getDoc(postLikeRef).catch(() => null);
+        const actuallyLiked = Boolean(existingLike || existingBookLike || serverPostLikeSnap?.exists());
+
+        if (actuallyLiked) {
+          if (existingLike || serverPostLikeSnap?.exists()) {
+            await deleteDoc(postLikeRef);
           }
           if (backingPost) {
             const nextCount = Math.max(0, Math.round(Number(backingPost.likesCount) || 1) - 1);
@@ -4472,9 +4489,12 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
           if (bookSync) {
             await ensureBookInFirestore(bookSync).catch(() => {});
-            if (existingBookLike) {
-              await deleteDoc(doc(db, 'likes', existingBookLike.id)).catch(() => {});
-            }
+            const bookLikeRef = doc(
+              db,
+              'likes',
+              existingBookLike?.id || sanitizeId(`${firebaseUser.uid}_${safeBookSyncId}`, 'like').slice(0, 128)
+            );
+            await deleteDoc(bookLikeRef).catch(() => {});
             const nextBookLikes = Math.max(0, Math.round(Number(bookSync.likes) || 1) - 1);
             await updateDoc(doc(db, 'books', safeBookSyncId), {
               likes: nextBookLikes,
@@ -4485,7 +4505,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             } catch {}
           }
         } else {
-          await setDoc(doc(db, 'postLikes', likeId), {
+          await setDoc(postLikeRef, {
             id: likeId,
             postId: cleanPostId,
             userId: firebaseUser.uid,
@@ -4567,7 +4587,14 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           applyOptimisticPostCount(-1);
           applyOptimisticBookCount(-1);
         }
-        addToast('Could not update like on post.', 'error');
+        const errCode = (error as { code?: string } | null)?.code;
+        console.error('toggleLikePost failed:', errCode, error);
+        addToast(
+          errCode
+            ? `Could not update like on post (${errCode}).`
+            : 'Could not update like on post.',
+          'error'
+        );
         handleFirestoreError(error, OperationType.WRITE, `postLikes/${likeId}`);
       }
     },

@@ -1262,17 +1262,8 @@ service cloud.firestore {
 
     // 9. Follows
     match /follows/{followId} {
-      allow get: if isSignedIn() && isValidId(followId) && (
-        resource == null ||
-        existing().followerId == request.auth.uid ||
-        existing().followingId == request.auth.uid ||
-        isAdmin()
-      );
-      allow list: if isSignedIn() && (
-        resource.data.followerId == request.auth.uid ||
-        resource.data.followingId == request.auth.uid ||
-        isAdmin()
-      );
+      allow get: if isSignedIn() && isValidId(followId);
+      allow list: if isSignedIn();
       allow create: if isVerified()
         && isValidId(followId)
         && isValidFollow(incoming())
@@ -1288,13 +1279,9 @@ service cloud.firestore {
 
     // 10. Friendships
     match /friendships/{friendshipId} {
-      allow get: if isSignedIn() && isValidId(friendshipId) && (
-        resource == null ||
-        existing().requesterId == request.auth.uid ||
-        existing().receiverId == request.auth.uid ||
-        isAdmin()
-      );
+      allow get: if isSignedIn() && isValidId(friendshipId);
       allow list: if isSignedIn() && (
+        resource.data.status == 'accepted' ||
         resource.data.requesterId == request.auth.uid ||
         resource.data.receiverId == request.auth.uid ||
         isAdmin()
@@ -2443,7 +2430,7 @@ service cloud.firestore {
         existing().postId is string ||
         isAdmin()
       );
-      allow list: if resource.data.postId is string || isTokenAdmin();
+      allow list: if isSignedIn() || resource.data.postId is string || isTokenAdmin();
       allow create: if isVerified()
         && communityEnabled()
         && (ownerClaim() || !hasAccountRestriction('community'))
@@ -2503,7 +2490,7 @@ service cloud.firestore {
         existing().postId is string ||
         isAdmin()
       );
-      allow list: if resource.data.postId is string || isTokenAdmin();
+      allow list: if isSignedIn() || resource.data.postId is string || isTokenAdmin();
       allow create: if isVerified()
         && communityEnabled()
         && (ownerClaim() || !hasAccountRestriction('community'))

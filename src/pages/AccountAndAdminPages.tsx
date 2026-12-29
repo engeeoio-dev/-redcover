@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, Navigate, useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { Book, UserProfile } from '../models/types';
+import { Book, Follow, Friendship, UserProfile } from '../models/types';
 import {
   Edit3,
   UserPlus,
@@ -141,6 +141,8 @@ export const ProfilePage: React.FC = () => {
   const [connectionsModal, setConnectionsModal] = useState<ProfileConnectionKind | null>(null);
   const [profilePhotoPreviewOpen, setProfilePhotoPreviewOpen] = useState(false);
   const [fetchedConnectionProfiles, setFetchedConnectionProfiles] = useState<Record<string, UserProfile>>({});
+  const [profileFollows, setProfileFollows] = useState<Follow[]>([]);
+  const [profileFriendships, setProfileFriendships] = useState<Friendship[]>([]);
   const avatarFileInputRef = useRef<HTMLInputElement>(null);
   const [livePresence, setLivePresence] = useState<UserPresenceState | null>(null);
   const [, setPresenceClock] = useState(0);
@@ -174,12 +176,105 @@ export const ProfilePage: React.FC = () => {
         friendsCount: profileUser?.friendsCount || 0,
       };
 
+  // Load public followers/following/friends directly for the viewed profile
+  useEffect(() => {
+    setProfileFollows([]);
+    setProfileFriendships([]);
+    if (!targetUid || !currentUser) return;
+    let followersDocs: Follow[] = [];
+    let followingDocs: Follow[] = [];
+    let reqFriendsDocs: Friendship[] = [];
+    let recFriendsDocs: Friendship[] = [];
+
+    const syncFollows = () => {
+      const map = new Map<string, Follow>();
+      [...followersDocs, ...followingDocs].forEach((f) => map.set(f.id, f));
+      setProfileFollows(Array.from(map.values()));
+    };
+    const syncFriends = () => {
+      const map = new Map<string, Friendship>();
+      [...reqFriendsDocs, ...recFriendsDocs].forEach((fr) => map.set(fr.id, fr));
+      setProfileFriendships(Array.from(map.values()));
+    };
+    const mapFollow = (id: string, data: Record<string, any>): Follow => ({
+      id,
+      followerId: String(data.followerId || ''),
+      followingId: String(data.followingId || ''),
+      followerName: String(data.followerName || ''),
+      followingName: String(data.followingName || ''),
+      createdAt: typeof data.createdAt?.toDate === 'function' ? data.createdAt.toDate().toISOString() : String(data.createdAt || ''),
+    });
+    const mapFriendship = (id: string, data: Record<string, any>): Friendship => ({
+      id,
+      requesterId: String(data.requesterId || ''),
+      receiverId: String(data.receiverId || ''),
+      requesterName: String(data.requesterName || ''),
+      receiverName: String(data.receiverName || ''),
+      requesterAvatar: String(data.requesterAvatar || ''),
+      receiverAvatar: String(data.receiverAvatar || ''),
+      status: data.status || 'accepted',
+      createdAt: typeof data.createdAt?.toDate === 'function' ? data.createdAt.toDate().toISOString() : String(data.createdAt || ''),
+      updatedAt: typeof data.updatedAt?.toDate === 'function' ? data.updatedAt.toDate().toISOString() : String(data.updatedAt || ''),
+    });
+
+    const unsubIn = onSnapshot(
+      query(collection(db, 'follows'), where('followingId', '==', targetUid)),
+      (snap) => {
+        followersDocs = snap.docs.map((d) => mapFollow(d.id, d.data()));
+        syncFollows();
+      },
+      (err) => console.warn('Could not list profile followers:', err)
+    );
+    const unsubOut = onSnapshot(
+      query(collection(db, 'follows'), where('followerId', '==', targetUid)),
+      (snap) => {
+        followingDocs = snap.docs.map((d) => mapFollow(d.id, d.data()));
+        syncFollows();
+      },
+      (err) => console.warn('Could not list profile following:', err)
+    );
+    const unsubFrReq = onSnapshot(
+      query(collection(db, 'friendships'), where('requesterId', '==', targetUid), where('status', '==', 'accepted')),
+      (snap) => {
+        reqFriendsDocs = snap.docs.map((d) => mapFriendship(d.id, d.data()));
+        syncFriends();
+      },
+      (err) => console.warn('Could not list profile friendships (req):', err)
+    );
+    const unsubFrRec = onSnapshot(
+      query(collection(db, 'friendships'), where('receiverId', '==', targetUid), where('status', '==', 'accepted')),
+      (snap) => {
+        recFriendsDocs = snap.docs.map((d) => mapFriendship(d.id, d.data()));
+        syncFriends();
+      },
+      (err) => console.warn('Could not list profile friendships (rec):', err)
+    );
+    return () => {
+      unsubIn();
+      unsubOut();
+      unsubFrReq();
+      unsubFrRec();
+    };
+  }, [targetUid, currentUser?.uid]);
+
+  const combinedFollows = useMemo(() => {
+    const map = new Map<string, Follow>();
+    [...follows, ...profileFollows].forEach((f) => map.set(f.id, f));
+    return Array.from(map.values());
+  }, [follows, profileFollows]);
+
+  const combinedFriendships = useMemo(() => {
+    const map = new Map<string, Friendship>();
+    [...friendships, ...profileFriendships].forEach((fr) => map.set(fr.id, fr));
+    return Array.from(map.values());
+  }, [friendships, profileFriendships]);
+
   // Resolve real user profiles for followers/following/friends missing from the directory listener
   useEffect(() => {
     if (!profileUser) return;
     const knownUids = new Set(users.map((u) => u.uid));
     const missing = new Set<string>();
-    follows.forEach((f) => {
+    combinedFollows.forEach((f) => {
       if (f.followingId === profileUser.uid && !knownUids.has(f.followerId) && !fetchedConnectionProfiles[f.followerId]) {
         missing.add(f.followerId);
       }
@@ -187,7 +282,7 @@ export const ProfilePage: React.FC = () => {
         missing.add(f.followingId);
       }
     });
-    friendships.forEach((fr) => {
+    combinedFriendships.forEach((fr) => {
       if (fr.status === 'accepted' && (fr.requesterId === profileUser.uid || fr.receiverId === profileUser.uid)) {
         const fid = fr.requesterId === profileUser.uid ? fr.receiverId : fr.requesterId;
         if (!knownUids.has(fid) && !fetchedConnectionProfiles[fid]) {
@@ -219,7 +314,7 @@ export const ProfilePage: React.FC = () => {
       }
     });
     return () => { active = false; };
-  }, [profileUser?.uid, follows, friendships, users, fetchedConnectionProfiles]);
+  }, [profileUser?.uid, combinedFollows, combinedFriendships, users, fetchedConnectionProfiles]);
 
   if (!profileUser) {
     if (!profileLookupReady) return <div className="mx-auto mt-12 max-w-lg rounded-2xl border border-[#333345] bg-[#121729] p-8 text-center text-sm text-[#BFC9E5]">Loading reader profile…</div>;
@@ -277,13 +372,13 @@ export const ProfilePage: React.FC = () => {
       updatedAt: now,
     };
   };
-  const followerUsers: UserProfile[] = follows
+  const followerUsers: UserProfile[] = combinedFollows
     .filter((follow) => follow.followingId === profileUser.uid)
     .map((follow) => resolveConnectionUser(follow.followerId, follow.followerName));
-  const followingUsers: UserProfile[] = follows
+  const followingUsers: UserProfile[] = combinedFollows
     .filter((follow) => follow.followerId === profileUser.uid)
     .map((follow) => resolveConnectionUser(follow.followingId, follow.followingName));
-  const friendUsers: UserProfile[] = friendships
+  const friendUsers: UserProfile[] = combinedFriendships
     .filter(
       (friendship) =>
         friendship.status === 'accepted' &&
@@ -308,7 +403,7 @@ export const ProfilePage: React.FC = () => {
       )
   );
   const targetFollowerIds = new Set(
-    follows.filter((follow) => follow.followingId === profileUser.uid).map((follow) => follow.followerId)
+    combinedFollows.filter((follow) => follow.followingId === profileUser.uid).map((follow) => follow.followerId)
   );
   const mutualFollowers = !isSelf && currentUser
     ? users.filter((user) => currentViewerFriendIds.has(user.uid) && targetFollowerIds.has(user.uid))
@@ -561,11 +656,6 @@ export const ProfilePage: React.FC = () => {
       {(activeTab === 'followers' || activeTab === 'following' || activeTab === 'friends') && (
         <section className="space-y-3">
           <h2 className="font-display text-lg font-semibold capitalize">{activeTab}</h2>
-          {!isSelf && profilePeople.length < (activeTab === 'followers' ? displayedConnectionCounts.followersCount : activeTab === 'following' ? displayedConnectionCounts.followingCount : displayedConnectionCounts.friendsCount) && (
-            <p className="rounded-xl border border-amber-500/25 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 dark:bg-amber-950/20 dark:text-amber-200">
-              For privacy, only connections you share with {profileUser.displayName} are listed here. Total count: {(activeTab === 'followers' ? displayedConnectionCounts.followersCount : activeTab === 'following' ? displayedConnectionCounts.followingCount : displayedConnectionCounts.friendsCount).toLocaleString()}.
-            </p>
-          )}
           {profilePeople.length > 0 ? (
             <div className="divide-y divide-[#F1F1F4] rounded-xl border border-[#DDDDE3] bg-white dark:divide-[#2C2C35] dark:border-[#2C2C35] dark:bg-[#16161A]">
               {profilePeople.map((person) => (
@@ -863,16 +953,6 @@ export const ProfilePage: React.FC = () => {
               ? friendUsers
               : undefined
           }
-          expectedCount={
-            connectionsModal === 'followers'
-              ? displayedConnectionCounts.followersCount
-              : connectionsModal === 'following'
-              ? displayedConnectionCounts.followingCount
-              : connectionsModal === 'friends'
-              ? displayedConnectionCounts.friendsCount
-              : undefined
-          }
-          isSelf={isSelf}
           books={connectionsModal === 'books' ? userPublishedBooks : undefined}
           onClose={() => setConnectionsModal(null)}
         />
