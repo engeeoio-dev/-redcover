@@ -59,6 +59,7 @@ export const ProfilePage: React.FC = () => {
     updateUserProfile,
     toggleSaveBook,
     toggleLikeBook,
+    deleteBook,
     addToast,
   } = useRedcover();
   const [searchParams] = useSearchParams();
@@ -206,11 +207,35 @@ export const ProfilePage: React.FC = () => {
     : 'Accept request';
   const followerUsers = follows
     .filter((follow) => follow.followingId === profileUser.uid)
-    .map((follow) => users.find((user) => user.uid === follow.followerId))
+    .map((follow) => users.find((user) => user.uid === follow.followerId) || {
+      uid: follow.followerId,
+      displayName: follow.followerName || 'Reader',
+      username: `user_${follow.followerId.slice(-6)}`,
+      photoURL: '',
+      followersCount: 0,
+      followingCount: 0,
+      booksCount: 0,
+      streakDays: 0,
+      points: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
     .filter((user): user is NonNullable<typeof user> => Boolean(user));
   const followingUsers = follows
     .filter((follow) => follow.followerId === profileUser.uid)
-    .map((follow) => users.find((user) => user.uid === follow.followingId))
+    .map((follow) => users.find((user) => user.uid === follow.followingId) || {
+      uid: follow.followingId,
+      displayName: 'Reader',
+      username: `user_${follow.followingId.slice(-6)}`,
+      photoURL: '',
+      followersCount: 0,
+      followingCount: 0,
+      booksCount: 0,
+      streakDays: 0,
+      points: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    })
     .filter((user): user is NonNullable<typeof user> => Boolean(user));
   const friendUsers = friendships
     .filter(
@@ -221,7 +246,19 @@ export const ProfilePage: React.FC = () => {
     .map((friendship) => {
       const friendId =
         friendship.requesterId === profileUser.uid ? friendship.receiverId : friendship.requesterId;
-      return users.find((user) => user.uid === friendId);
+      return users.find((user) => user.uid === friendId) || {
+        uid: friendId,
+        displayName: 'Reader',
+        username: `user_${friendId.slice(-6)}`,
+        photoURL: '',
+        followersCount: 0,
+        followingCount: 0,
+        booksCount: 0,
+        streakDays: 0,
+        points: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
     })
     .filter((user): user is NonNullable<typeof user> => Boolean(user));
   const currentViewerFriendIds = new Set(
@@ -522,14 +559,37 @@ export const ProfilePage: React.FC = () => {
           {userPublishedBooks.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-5">
               {userPublishedBooks.map((b) => (
-                <BookCard
-                  key={b.id}
-                  book={b}
-                  isSaved={savedSet.has(b.id)}
-                  isLiked={likedSet.has(b.id)}
-                  onToggleSave={toggleSaveBook}
-                  onToggleLike={toggleLikeBook}
-                />
+                <div key={b.id} className="relative group/book">
+                  <BookCard
+                    book={b}
+                    isSaved={savedSet.has(b.id)}
+                    isLiked={likedSet.has(b.id)}
+                    onToggleSave={toggleSaveBook}
+                    onToggleLike={toggleLikeBook}
+                  />
+                  {isSelf && deleteBook && (
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (window.confirm(`Delete book "${b.title}"? This cannot be undone.`)) {
+                          try {
+                            await deleteBook(b.id);
+                            addToast(`Deleted book "${b.title}".`, 'success');
+                          } catch (err) {
+                            console.error('Failed to delete book:', err);
+                            addToast('Could not delete that book.', 'error');
+                          }
+                        }
+                      }}
+                      title="Delete book"
+                      className="absolute top-2 left-2 p-1.5 rounded-lg bg-red-600/90 text-white shadow-md hover:bg-red-700 transition-colors cursor-pointer sm:opacity-0 sm:group-hover/book:opacity-100"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           ) : (
