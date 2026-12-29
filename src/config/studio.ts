@@ -1,4 +1,5 @@
 export const STUDIO_HOSTNAME = 'studio.redcover.app';
+export const STUDIO_ORIGIN = `https://${STUDIO_HOSTNAME}`;
 export const PUBLIC_SITE_ORIGIN = 'https://redcover.app';
 
 export function isStudioHost(): boolean {

@@ -435,12 +435,21 @@ export const EmptyState: React.FC<{
     <h3 className="text-base font-semibold text-[#202020] dark:text-[#F4F4F6] mb-1">{title}</h3>
     <p className="text-sm text-[#777780] dark:text-[#9E9EA9] mb-4">{description}</p>
     {actionLabel && actionTo && (
-      <Link
-        to={actionTo}
-        className="inline-flex items-center justify-center py-2 px-4 rounded-lg bg-[#E43136] text-white text-xs font-medium hover:bg-[#B9272D] transition-colors whitespace-nowrap"
-      >
-        {actionLabel}
-      </Link>
+      /^https?:\/\//i.test(actionTo) ? (
+        <a
+          href={actionTo}
+          className="inline-flex items-center justify-center py-2 px-4 rounded-lg bg-[#E43136] text-white text-xs font-medium hover:bg-[#B9272D] transition-colors whitespace-nowrap"
+        >
+          {actionLabel}
+        </a>
+      ) : (
+        <Link
+          to={actionTo}
+          className="inline-flex items-center justify-center py-2 px-4 rounded-lg bg-[#E43136] text-white text-xs font-medium hover:bg-[#B9272D] transition-colors whitespace-nowrap"
+        >
+          {actionLabel}
+        </Link>
+      )
     )}
     {actionLabel && onAction && !actionTo && (
       <button

@@ -72,6 +72,7 @@ import { CreateGroupModal } from '../components/groups/CreateGroupModal';
 import { SharedReadingSessionView } from '../components/reading/SharedReadingSessionView';
 import { TogetherServersView } from '../components/together/TogetherServersView';
 import { TOGETHER_SERVERS_ENABLED } from '../config/featureFlags';
+import { STUDIO_ORIGIN } from '../config/studio';
 
 interface ParsedAttachment {
   type: 'image' | 'file' | 'book' | 'moment';
@@ -1440,13 +1441,13 @@ const AuthenticatedHubPage: React.FC<{
         </div>
 
         {activeHubSection === 'books' && (
-          <Link
-            to="/create"
+          <a
+            href={STUDIO_ORIGIN}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E43136] hover:bg-[#C8282D] text-white text-xs font-semibold shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Create Book</span>
-          </Link>
+          </a>
         )}
       </div>
 

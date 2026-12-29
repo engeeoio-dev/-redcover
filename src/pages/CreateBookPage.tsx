@@ -40,7 +40,7 @@ import { uploadFileToRedcoverStorage } from '../services/firebase/storageService
 import { extractPdfTextAndCoverFromFile } from '../services/pdf/pdfExtractor';
 import { ImageCropModal } from '../components/common/ImageCropModal';
 import { BookCover, BookCard, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
-import { getStudioHref } from '../config/studio';
+import { getStudioHref, STUDIO_ORIGIN } from '../config/studio';
 import { db, defaultDb } from '../services/firebase/firebaseConfig';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 
@@ -587,7 +587,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
               </p>
             </div>
             <a
-              href={getStudioHref('/new')}
+              href={STUDIO_ORIGIN}
               className="inline-flex items-center gap-2 rounded-2xl bg-[#E43136] px-5 py-3 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-[#E43136]/25 transition-all hover:bg-[#C92B31] cursor-pointer"
             >
               <Upload className="h-4 w-4" /> Upload / Create a Book
@@ -723,7 +723,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
                   title="No books created yet"
                   description="Upload your first book manuscript or write a story in Redcover Studio."
                   actionLabel="Open Studio & Create Book"
-                  actionTo={getStudioHref('/new')}
+                  actionTo={STUDIO_ORIGIN}
                 />
               )}
             </div>
