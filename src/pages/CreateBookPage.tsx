@@ -663,12 +663,17 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
           {uploadFirst && (
             <div className="space-y-3">
               <label className="text-xs font-semibold text-white">Upload PDF Manuscript (.pdf)</label>
-              <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#383844] hover:border-[#E43136] rounded-2xl p-6 bg-[#121216] transition-all cursor-pointer">
+              <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#383844] hover:border-[#E43136] rounded-2xl p-6 bg-[#121216] transition-all cursor-pointer relative overflow-hidden">
                 <Upload className="w-8 h-8 text-[#E43136] mb-2" />
                 <span className="text-xs font-semibold text-white">
-                  {uploadingStudioPdf ? 'Processing PDF & Extracting Cover...' : 'Click to select or drop .pdf file'}
+                  {uploadingStudioPdf ? 'Processing PDF & Extracting Cover...' : studioFileURL ? 'PDF Attached (Click to replace)' : 'Click to select or drop .pdf file'}
                 </span>
                 <span className="text-[10px] text-[#9E9EA9] mt-1">Up to 25MB. Extracts text & page 1 cover.</span>
+                {uploadingStudioPdf && (
+                  <div className="w-full max-w-xs bg-[#2C2C35] rounded-full h-1.5 mt-3 overflow-hidden">
+                    <div className="bg-[#E43136] h-full animate-pulse w-3/4 rounded-full" />
+                  </div>
+                )}
                 <input
                   type="file"
                   accept=".pdf,application/pdf"
@@ -679,9 +684,23 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
                   className="hidden"
                 />
               </label>
-              {studioFileURL && (
-                <div className="flex items-center gap-2 text-xs text-emerald-400">
-                  <CheckCircle2 className="w-4 h-4" /> PDF successfully uploaded and ready.
+
+              {studioFileURL && !uploadingStudioPdf && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-400">
+                  <div className="flex items-center gap-2 truncate">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span className="truncate">PDF manuscript successfully attached</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudioFileURL('');
+                      addToast('PDF removed', 'info');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-red-500/20 px-2.5 py-1 text-[11px] font-semibold text-red-400 hover:bg-red-500/30 shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Remove
+                  </button>
                 </div>
               )}
             </div>
