@@ -1004,36 +1004,59 @@ export async function uploadFileToRedcoverStorage(
   for (let i = 0; i < candidatePaths.length; i++) {
     const path = candidatePaths[i];
     const storageRef = ref(storage, path);
-    try {
-      const task = uploadBytesResumable(storageRef, file);
-      const url = await new Promise<string>((resolve, reject) => {
-        task.on(
-          'state_changed',
-          (snap) => {
-            if (onProgress && snap.totalBytes > 0) {
-              onProgress(Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
+    const maxAttempts = folder === 'book_pdfs' || folder === 'book_covers' ? 2 : 1;
+    let stopAllPaths = false;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const task = uploadBytesResumable(storageRef, file);
+        const url = await new Promise<string>((resolve, reject) => {
+          task.on(
+            'state_changed',
+            (snap) => {
+              if (onProgress && snap.totalBytes > 0) {
+                onProgress(Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
+              }
+            },
+            (err) => reject(err),
+            async () => {
+              try {
+                const downloadUrl = await getDownloadURL(task.snapshot.ref);
+                resolve(downloadUrl);
+              } catch (dlErr) {
+                reject(dlErr);
+              }
             }
-          },
-          (err) => reject(err),
-          async () => {
-            const downloadUrl = await getDownloadURL(task.snapshot.ref);
-            resolve(downloadUrl);
-          }
-        );
-      });
-      return url;
-    } catch (err: unknown) {
-      lastUploadError = err;
-      const code = err instanceof Error ? `${err.name} ${err.message}` : String(err);
-      const isUnauthorized =
-        code.includes('storage/unauthorized') ||
-        code.includes('permission') ||
-        code.includes('403');
-      if (!isUnauthorized) {
-        // Non-permission error (e.g. network cancel), break early to fallback
-        break;
+          );
+        });
+        return url;
+      } catch (err: unknown) {
+        lastUploadError = err;
+        const code = err instanceof Error ? `${err.name} ${err.message}` : String(err);
+        const isUnauthorized =
+          code.includes('storage/unauthorized') ||
+          code.includes('permission') ||
+          code.includes('403');
+        const isCanceled = code.includes('storage/canceled');
+        if (isUnauthorized) {
+          // Try next candidate path
+          break;
+        }
+        if (isCanceled) {
+          stopAllPaths = true;
+          break;
+        }
+        if (attempt < maxAttempts) {
+          // Brief backoff before retrying transient network errors
+          await new Promise((resolve) => setTimeout(resolve, 800 * attempt));
+          continue;
+        }
+        stopAllPaths = true;
       }
-      // Continue trying next candidate path if unauthorized
+    }
+
+    if (stopAllPaths) {
+      break;
     }
   }
 

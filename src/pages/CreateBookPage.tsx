@@ -92,18 +92,169 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
   const [editCoverCropFile, setEditCoverCropFile] = useState<File | null>(null);
 
   // Studio Creator Form State (when embedded === true)
+  type StudioDraftChapter = { chapterNumber: number; title: string; content: string };
+  interface StudioDraftPayload {
+    title: string;
+    description: string;
+    category: string;
+    ageRating: BookAgeRating;
+    contentType: BookContentType;
+    coverURL: string;
+    fileURL: string;
+    fileName: string;
+    chapters: StudioDraftChapter[];
+    savedAt: string;
+  }
+
+  const studioDraftStorageKey = `rc_studio_draft_v1_${currentUser?.uid || 'anon'}_${uploadFirst ? 'upload' : 'new'}`;
+
   const [studioTitle, setStudioTitle] = useState(prefillPdf?.title || '');
   const [studioDescription, setStudioDescription] = useState(prefillPdf?.description || '');
   const [studioCategory, setStudioCategory] = useState<string>(STUDIO_CATEGORIES[0] || 'Fiction');
   const [studioAgeRating, setStudioAgeRating] = useState<BookAgeRating>('all');
   const [studioCoverURL, setStudioCoverURL] = useState('');
   const [studioFileURL, setStudioFileURL] = useState('');
+  const [studioFileName, setStudioFileName] = useState('');
+  const [studioChapters, setStudioChapters] = useState<StudioDraftChapter[]>([]);
   const [studioContentType, setStudioContentType] = useState<BookContentType>('standard');
   const [uploadingStudioCover, setUploadingStudioCover] = useState(false);
   const [uploadingStudioPdf, setUploadingStudioPdf] = useState(false);
   const [studioCoverCropFile, setStudioCoverCropFile] = useState<File | null>(null);
   const [extractingPdf, setExtractingPdf] = useState(false);
   const [publishingStudio, setPublishingStudio] = useState(false);
+  const [studioProgressPct, setStudioProgressPct] = useState(0);
+  const [studioProgressStage, setStudioProgressStage] = useState('');
+  const [studioUploadError, setStudioUploadError] = useState('');
+  const [studioIsDragging, setStudioIsDragging] = useState(false);
+  const [draftRestoredAt, setDraftRestoredAt] = useState<string | null>(null);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const draftHydratedRef = useRef(false);
+  const studioPdfInputRef = useRef<HTMLInputElement | null>(null);
+
+  const clearStudioDraft = () => {
+    try {
+      localStorage.removeItem(studioDraftStorageKey);
+    } catch {}
+    setDraftRestoredAt(null);
+    setDraftSavedAt(null);
+  };
+
+  const resetStudioForm = () => {
+    setStudioTitle('');
+    setStudioDescription('');
+    setStudioCategory(STUDIO_CATEGORIES[0] || 'Fiction');
+    setStudioAgeRating('all');
+    setStudioCoverURL('');
+    setStudioFileURL('');
+    setStudioFileName('');
+    setStudioChapters([]);
+    setStudioContentType('standard');
+    setStudioProgressPct(0);
+    setStudioProgressStage('');
+    setStudioUploadError('');
+    if (studioPdfInputRef.current) studioPdfInputRef.current.value = '';
+    clearStudioDraft();
+  };
+
+  // Restore saved Studio draft automatically after refresh or crash
+  useEffect(() => {
+    if (!embedded || draftHydratedRef.current) return;
+    draftHydratedRef.current = true;
+    if (prefillPdf?.file) return;
+    try {
+      const raw = localStorage.getItem(studioDraftStorageKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as Partial<StudioDraftPayload>;
+      const hasContent = Boolean(
+        saved.title?.trim() ||
+        saved.description?.trim() ||
+        saved.coverURL ||
+        saved.fileURL ||
+        (Array.isArray(saved.chapters) && saved.chapters.length > 0)
+      );
+      if (!hasContent) return;
+      if (typeof saved.title === 'string') setStudioTitle(saved.title);
+      if (typeof saved.description === 'string') setStudioDescription(saved.description);
+      if (typeof saved.category === 'string' && saved.category) setStudioCategory(saved.category);
+      if (saved.ageRating) setStudioAgeRating(saved.ageRating);
+      if (saved.contentType) setStudioContentType(saved.contentType);
+      if (typeof saved.coverURL === 'string') setStudioCoverURL(saved.coverURL);
+      if (typeof saved.fileURL === 'string') setStudioFileURL(saved.fileURL);
+      if (typeof saved.fileName === 'string') setStudioFileName(saved.fileName);
+      if (Array.isArray(saved.chapters)) setStudioChapters(saved.chapters);
+      if (typeof saved.savedAt === 'string') {
+        setDraftRestoredAt(saved.savedAt);
+        setDraftSavedAt(saved.savedAt);
+      }
+    } catch {
+      // Ignore corrupt local draft
+    }
+  }, [embedded, prefillPdf?.file, studioDraftStorageKey]);
+
+  // Persist Studio draft continuously to localStorage so crashes/refreshes never lose work
+  useEffect(() => {
+    if (!embedded || !draftHydratedRef.current) return;
+    const hasContent = Boolean(
+      studioTitle.trim() ||
+      studioDescription.trim() ||
+      studioCoverURL ||
+      studioFileURL ||
+      studioChapters.length > 0
+    );
+    if (!hasContent) return;
+    const timer = window.setTimeout(() => {
+      const nowIso = new Date().toISOString();
+      const payload: StudioDraftPayload = {
+        title: studioTitle,
+        description: studioDescription,
+        category: studioCategory,
+        ageRating: studioAgeRating,
+        contentType: studioContentType,
+        coverURL: studioCoverURL,
+        fileURL: studioFileURL,
+        fileName: studioFileName,
+        chapters: studioChapters.slice(0, 80),
+        savedAt: nowIso,
+      };
+      try {
+        localStorage.setItem(studioDraftStorageKey, JSON.stringify(payload));
+        setDraftSavedAt(nowIso);
+      } catch {
+        // If extracted chapters exceed localStorage quota, keep metadata + URLs safely
+        try {
+          localStorage.setItem(
+            studioDraftStorageKey,
+            JSON.stringify({ ...payload, chapters: [] })
+          );
+          setDraftSavedAt(nowIso);
+        } catch {}
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [
+    embedded,
+    studioTitle,
+    studioDescription,
+    studioCategory,
+    studioAgeRating,
+    studioContentType,
+    studioCoverURL,
+    studioFileURL,
+    studioFileName,
+    studioChapters,
+    studioDraftStorageKey,
+  ]);
+
+  // Warn before accidental tab close while uploading/processing
+  useEffect(() => {
+    if (!embedded || (!uploadingStudioPdf && !extractingPdf && !publishingStudio)) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [embedded, uploadingStudioPdf, extractingPdf, publishingStudio]);
 
   useEffect(() => {
     if (prefillPdf?.file) {
@@ -115,53 +266,164 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
   }, [prefillPdf]);
 
   const handleStudioPdfFile = async (file: File) => {
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (!isPdf) {
+      setStudioUploadError('Please select a valid .pdf file.');
+      addToast('Please select a valid .pdf file.', 'error');
+      return;
+    }
     if (file.size > 25 * 1024 * 1024) {
+      setStudioUploadError('PDF file size must be under 25MB.');
       addToast('PDF file size must be under 25MB', 'error');
       return;
     }
-    setExtractingPdf(true);
+
+    const fallbackTitle = file.name
+      .replace(/\.pdf$/i, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    setStudioUploadError('');
+    setStudioFileName(file.name);
+    if (!studioTitle.trim() && fallbackTitle) {
+      setStudioTitle(fallbackTitle);
+    }
+
     setUploadingStudioPdf(true);
+    setStudioProgressPct(5);
+    setStudioProgressStage('Uploading PDF manuscript...');
+
     try {
+      // 1. Upload the original PDF with live progress % & automatic retry
       const pdfUrl = await uploadFileToRedcoverStorage(
         'book_pdfs',
         currentUser?.uid || 'anon',
-        file
+        file,
+        (pct) => {
+          setStudioProgressPct(Math.max(5, Math.min(55, Math.round(pct * 0.55))));
+          setStudioProgressStage(`Uploading PDF manuscript... ${pct}%`);
+        }
       );
       setStudioFileURL(pdfUrl);
 
-      const extracted = await extractPdfTextAndCoverFromFile(file, (stage) => {});
-      if (extracted.title && !studioTitle) setStudioTitle(extracted.title);
-      if (extracted.coverDataUrl && !studioCoverURL) {
-        // Upload extracted cover
-        const res = await fetch(extracted.coverDataUrl);
-        const blob = await res.blob();
-        const coverFile = new File([blob], 'extracted_cover.jpg', { type: 'image/jpeg' });
-        const coverUrl = await uploadFileToRedcoverStorage(
-          'book_covers',
-          currentUser?.uid || 'anon',
-          coverFile
+      // Save PDF URL right away so even a crash during extraction keeps the uploaded file!
+      const nowIso = new Date().toISOString();
+      try {
+        localStorage.setItem(
+          studioDraftStorageKey,
+          JSON.stringify({
+            title: studioTitle.trim() || fallbackTitle,
+            description: studioDescription,
+            category: studioCategory,
+            ageRating: studioAgeRating,
+            contentType: studioContentType,
+            coverURL: studioCoverURL,
+            fileURL: pdfUrl,
+            fileName: file.name,
+            chapters: studioChapters.slice(0, 80),
+            savedAt: nowIso,
+          })
         );
-        setStudioCoverURL(coverUrl);
+        setDraftSavedAt(nowIso);
+      } catch {}
+
+      // 2. Extract chapters & Page 1 cover (never fails the uploaded PDF if extraction hits a low-memory quirk)
+      setExtractingPdf(true);
+      try {
+        const extracted = await extractPdfTextAndCoverFromFile(file, (stage, pct) => {
+          setStudioProgressStage(stage);
+          setStudioProgressPct(Math.max(55, Math.min(98, 55 + Math.round(pct * 0.43))));
+        });
+
+        if (extracted.title && !studioTitle.trim()) setStudioTitle(extracted.title);
+        if (extracted.summaryPreview && !studioDescription.trim()) {
+          setStudioDescription(extracted.summaryPreview);
+        }
+        if (Array.isArray(extracted.chapters) && extracted.chapters.length > 0) {
+          setStudioChapters(
+            extracted.chapters.map((ch) => ({
+              chapterNumber: ch.chapterNumber,
+              title: ch.title,
+              content: ch.content,
+            }))
+          );
+        }
+
+        if ((extracted.coverBlob || extracted.coverDataUrl) && !studioCoverURL) {
+          try {
+            let coverFile: File | null = null;
+            if (extracted.coverBlob) {
+              coverFile = new File([extracted.coverBlob], 'extracted_cover.jpg', { type: 'image/jpeg' });
+            } else if (extracted.coverDataUrl) {
+              const res = await fetch(extracted.coverDataUrl);
+              const blob = await res.blob();
+              coverFile = new File([blob], 'extracted_cover.jpg', { type: 'image/jpeg' });
+            }
+            if (coverFile) {
+              const coverUrl = await uploadFileToRedcoverStorage(
+                'book_covers',
+                currentUser?.uid || 'anon',
+                coverFile
+              );
+              setStudioCoverURL(coverUrl);
+            } else if (extracted.coverDataUrl) {
+              setStudioCoverURL(extracted.coverDataUrl);
+            }
+          } catch (coverErr) {
+            console.warn('Cover auto-upload fallback:', coverErr);
+            if (extracted.coverDataUrl) {
+              setStudioCoverURL(extracted.coverDataUrl);
+            }
+          }
+        }
+      } catch (extractErr) {
+        console.warn('PDF text extraction warning (PDF remains safely attached):', extractErr);
+        addToast(
+          'PDF uploaded! Auto-extraction was skipped on this device, you can still publish directly.',
+          'info'
+        );
       }
-      addToast('PDF uploaded and processed successfully!', 'success');
+
+      setStudioProgressPct(100);
+      setStudioProgressStage('Ready to publish');
+      addToast('PDF uploaded and saved to draft!', 'success');
     } catch (err: any) {
-      addToast(err?.message || 'Failed to process PDF file', 'error');
+      const msg = err?.message || 'Failed to upload PDF file. Please try again.';
+      setStudioUploadError(msg);
+      addToast(msg, 'error');
     } finally {
       setExtractingPdf(false);
       setUploadingStudioPdf(false);
+      if (studioPdfInputRef.current) studioPdfInputRef.current.value = '';
     }
   };
 
   const handleStudioPublish = async (status: 'draft' | 'published') => {
-    if (!studioTitle.trim()) {
+    const cleanTitle = studioTitle.trim();
+    if (!cleanTitle) {
       addToast('Please enter a book title', 'error');
+      return;
+    }
+    if (uploadingStudioPdf || extractingPdf) {
+      addToast('Please wait for PDF processing to finish.', 'info');
       return;
     }
     setPublishingStudio(true);
     try {
+      const chaptersToSave =
+        studioChapters.length > 0
+          ? studioChapters
+          : [
+              {
+                chapterNumber: 1,
+                title: cleanTitle || 'Chapter 1',
+                content: studioDescription.trim() || 'Book content...',
+              },
+            ];
       await publishOrSaveBook(
         {
-          title: studioTitle.trim(),
+          title: cleanTitle,
           shortDescription: studioDescription.trim().slice(0, 200),
           description: studioDescription.trim(),
           category: studioCategory,
@@ -174,20 +436,15 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
           language: 'English',
           status,
           featured: false,
-          chaptersCount: 1,
+          chaptersCount: chaptersToSave.length,
         },
-        [
-          {
-            chapterNumber: 1,
-            title: studioTitle.trim() || 'Chapter 1',
-            content: studioDescription.trim() || 'Book content...',
-          },
-        ]
+        chaptersToSave
       );
+      clearStudioDraft();
       addToast(status === 'published' ? 'Book published successfully!' : 'Book saved as draft!', 'success');
       navigate(`${getStudioHref('/content')}`);
     } catch (err: any) {
-      addToast(err?.message || 'Failed to publish book', 'error');
+      addToast(err?.message || 'Failed to save book. Your draft is still preserved locally.', 'error');
     } finally {
       setPublishingStudio(false);
     }
@@ -676,24 +933,75 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
         </div>
 
         <div className="space-y-5 bg-[#18181F] rounded-2xl border border-[#2C2C35] p-5 sm:p-6">
+          {(draftRestoredAt || draftSavedAt) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-amber-400" />
+                <span className="truncate">
+                  {draftRestoredAt
+                    ? `Draft restored from ${new Date(draftRestoredAt).toLocaleString()}.`
+                    : `Auto-saved as draft at ${new Date(draftSavedAt!).toLocaleTimeString()}.`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={resetStudioForm}
+                className="rounded-lg border border-amber-400/30 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20 shrink-0 cursor-pointer"
+              >
+                Discard Draft
+              </button>
+            </div>
+          )}
+
           {/* PDF Uploader section if upload mode */}
           {uploadFirst && (
             <div className="space-y-3">
               <label className="text-xs font-semibold text-white">Upload PDF Manuscript (.pdf)</label>
-              <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#383844] hover:border-[#E43136] rounded-2xl p-6 bg-[#121216] transition-all cursor-pointer relative overflow-hidden">
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setStudioIsDragging(true);
+                }}
+                onDragLeave={() => setStudioIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setStudioIsDragging(false);
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) void handleStudioPdfFile(f);
+                }}
+                className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-6 bg-[#121216] transition-all cursor-pointer relative overflow-hidden ${
+                  studioIsDragging
+                    ? 'border-[#E43136] bg-[#E43136]/10'
+                    : 'border-[#383844] hover:border-[#E43136]'
+                }`}
+              >
                 <Upload className="w-8 h-8 text-[#E43136] mb-2" />
-                <span className="text-xs font-semibold text-white">
-                  {uploadingStudioPdf ? 'Processing PDF & Extracting Cover...' : studioFileURL ? 'PDF Attached (Click to replace)' : 'Click to select or drop .pdf file'}
+                <span className="text-xs font-semibold text-white text-center">
+                  {uploadingStudioPdf || extractingPdf
+                    ? studioProgressStage || 'Processing PDF...'
+                    : studioFileURL
+                    ? `${studioFileName || 'PDF Attached'} (Click or drop to replace)`
+                    : 'Click to select or drop .pdf file'}
                 </span>
-                <span className="text-[10px] text-[#9E9EA9] mt-1">Up to 25MB. Extracts text & page 1 cover.</span>
-                {uploadingStudioPdf && (
-                  <div className="w-full max-w-xs bg-[#2C2C35] rounded-full h-1.5 mt-3 overflow-hidden">
-                    <div className="bg-[#E43136] h-full animate-pulse w-3/4 rounded-full" />
+                <span className="text-[10px] text-[#9E9EA9] mt-1">Up to 25MB. Auto-saves draft, extracts chapters & page 1 cover.</span>
+                {(uploadingStudioPdf || extractingPdf) && (
+                  <div className="w-full max-w-xs mt-3 space-y-1">
+                    <div className="w-full bg-[#2C2C35] rounded-full h-2 overflow-hidden">
+                      <div
+                        className="bg-[#E43136] h-full rounded-full transition-all duration-300"
+                        style={{ width: `${Math.max(5, Math.min(100, studioProgressPct))}%` }}
+                      />
+                    </div>
+                    <p className="text-center text-[10px] font-semibold text-[#F5F5F7] tabular-nums">
+                      {studioProgressPct}%
+                    </p>
                   </div>
                 )}
                 <input
+                  ref={studioPdfInputRef}
                   type="file"
                   accept=".pdf,application/pdf"
+                  disabled={uploadingStudioPdf || extractingPdf}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
                     if (f) void handleStudioPdfFile(f);
@@ -702,16 +1010,30 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
                 />
               </label>
 
-              {studioFileURL && !uploadingStudioPdf && (
+              {studioUploadError && (
+                <div className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                  <span>{studioUploadError}</span>
+                </div>
+              )}
+
+              {studioFileURL && !uploadingStudioPdf && !extractingPdf && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-400">
                   <div className="flex items-center gap-2 truncate">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span className="truncate">PDF manuscript successfully attached</span>
+                    <span className="truncate">
+                      {studioFileName ? `Attached: ${studioFileName}` : 'PDF manuscript successfully attached'}
+                      {studioChapters.length > 0 ? ` · ${studioChapters.length} sections ready` : ''}
+                    </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
                       setStudioFileURL('');
+                      setStudioFileName('');
+                      setStudioChapters([]);
+                      setStudioProgressPct(0);
+                      setStudioProgressStage('');
                       addToast('PDF removed', 'info');
                     }}
                     className="inline-flex items-center gap-1 rounded-lg bg-red-500/20 px-2.5 py-1 text-[11px] font-semibold text-red-400 hover:bg-red-500/30 shrink-0 cursor-pointer"

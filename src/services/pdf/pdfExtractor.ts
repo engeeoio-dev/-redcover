@@ -294,78 +294,90 @@ export async function extractPdfTextAndCoverFromFile(
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const pdfDoc = await loadingTask.promise;
 
-  const numPages = pdfDoc.numPages;
-  const fallbackTitle = file.name
-    .replace(/\.pdf$/i, '')
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  let metaTitle = fallbackTitle;
-  let metaAuthor = '';
-  let metaSubject = '';
-
   try {
-    const meta = await pdfDoc.getMetadata();
-    const info = (meta?.info || {}) as Record<string, any>;
-    if (typeof info.Title === 'string' && info.Title.trim() && !/untitled|microsoft|word/i.test(info.Title)) {
-      metaTitle = info.Title.trim();
-    }
-    if (typeof info.Author === 'string' && info.Author.trim()) {
-      metaAuthor = info.Author.trim();
-    }
-    if (typeof info.Subject === 'string' && info.Subject.trim()) {
-      metaSubject = info.Subject.trim();
-    }
-  } catch {
-    // Ignore metadata error
-  }
+    const numPages = pdfDoc.numPages;
+    const fallbackTitle = file.name
+      .replace(/\.pdf$/i, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
-  onProgress?.('Rendering cover preview from Page 1...', 20);
-  const { blob: coverBlob, dataUrl: coverDataUrl } = await renderFirstPageCover(pdfDoc);
+    let metaTitle = fallbackTitle;
+    let metaAuthor = '';
+    let metaSubject = '';
 
-  const pageTexts: { pageNumber: number; text: string }[] = [];
-  for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-    const pct = 20 + Math.round((pageNum / numPages) * 70);
-    onProgress?.(`Extracting text from page ${pageNum} of ${numPages}...`, pct);
     try {
-      const page = await pdfDoc.getPage(pageNum);
-      const textContent = await page.getTextContent();
-      const pageStr = buildPageParagraphs(textContent.items as any[]);
-      pageTexts.push({ pageNumber: pageNum, text: pageStr });
+      const meta = await pdfDoc.getMetadata();
+      const info = (meta?.info || {}) as Record<string, any>;
+      if (typeof info.Title === 'string' && info.Title.trim() && !/untitled|microsoft|word/i.test(info.Title)) {
+        metaTitle = info.Title.trim();
+      }
+      if (typeof info.Author === 'string' && info.Author.trim()) {
+        metaAuthor = info.Author.trim();
+      }
+      if (typeof info.Subject === 'string' && info.Subject.trim()) {
+        metaSubject = info.Subject.trim();
+      }
     } catch {
-      pageTexts.push({ pageNumber: pageNum, text: '' });
+      // Ignore metadata error
+    }
+
+    onProgress?.('Rendering cover preview from Page 1...', 20);
+    const { blob: coverBlob, dataUrl: coverDataUrl } = await renderFirstPageCover(pdfDoc);
+
+    const pageTexts: { pageNumber: number; text: string }[] = [];
+    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+      const pct = 20 + Math.round((pageNum / numPages) * 70);
+      onProgress?.(`Extracting text from page ${pageNum} of ${numPages}...`, pct);
+      try {
+        const page = await pdfDoc.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        const pageStr = buildPageParagraphs(textContent.items as any[]);
+        pageTexts.push({ pageNumber: pageNum, text: pageStr });
+      } catch {
+        pageTexts.push({ pageNumber: pageNum, text: '' });
+      }
+      // Yield to keep mobile UI responsive during large PDF extraction
+      if (pageNum % 3 === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+
+    onProgress?.('Structuring chapters for Text & Audio Reader...', 95);
+    const chapters = groupPagesIntoChapters(pageTexts, metaTitle || fallbackTitle);
+    const fullCombinedText = chapters.map((c) => c.content).join('\n\n');
+    const totalWords = fullCombinedText.trim()
+      ? fullCombinedText.trim().split(/\s+/).length
+      : 0;
+
+    const firstCleanParagraphs = fullCombinedText
+      .split(/\n\s*\n/)
+      .map((p) => p.replace(/^#+\s*/, '').trim())
+      .filter((p) => p.length > 40)
+      .slice(0, 2)
+      .join(' ');
+
+    const summaryPreview = (metaSubject || firstCleanParagraphs || '').slice(0, 600);
+
+    onProgress?.('PDF converted to Text & Audio format!', 100);
+    return {
+      title: metaTitle || fallbackTitle || 'Untitled Book',
+      author: metaAuthor,
+      subject: metaSubject,
+      numPages,
+      totalWords,
+      chapters,
+      coverBlob,
+      coverDataUrl,
+      summaryPreview,
+    };
+  } finally {
+    try {
+      await loadingTask.destroy();
+    } catch {
+      // Ignore cleanup error
     }
   }
-
-  onProgress?.('Structuring chapters for Text & Audio Reader...', 95);
-  const chapters = groupPagesIntoChapters(pageTexts, metaTitle || fallbackTitle);
-  const fullCombinedText = chapters.map((c) => c.content).join('\n\n');
-  const totalWords = fullCombinedText.trim()
-    ? fullCombinedText.trim().split(/\s+/).length
-    : 0;
-
-  const firstCleanParagraphs = fullCombinedText
-    .split(/\n\s*\n/)
-    .map((p) => p.replace(/^#+\s*/, '').trim())
-    .filter((p) => p.length > 40)
-    .slice(0, 2)
-    .join(' ');
-
-  const summaryPreview = (metaSubject || firstCleanParagraphs || '').slice(0, 600);
-
-  onProgress?.('PDF converted to Text & Audio format!', 100);
-  return {
-    title: metaTitle || fallbackTitle || 'Untitled Book',
-    author: metaAuthor,
-    subject: metaSubject,
-    numPages,
-    totalWords,
-    chapters,
-    coverBlob,
-    coverDataUrl,
-    summaryPreview,
-  };
 }
 
 /**
