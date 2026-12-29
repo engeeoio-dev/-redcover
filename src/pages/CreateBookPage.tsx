@@ -44,47 +44,6 @@ import { getStudioHref } from '../config/studio';
 import { db, defaultDb } from '../services/firebase/firebaseConfig';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 
-interface EditableChapter {
-  id?: string;
-  chapterNumber: number;
-  title: string;
-  content: string;
-  notes?: string;
-  status?: 'draft' | 'revised' | 'final';
-}
-
-interface CharacterNote {
-  id: string;
-  name: string;
-  role: string;
-  traits: string;
-}
-
-interface WorldNote {
-  id: string;
-  title: string;
-  category: string;
-  details: string;
-}
-
-interface MediaAsset {
-  id: string;
-  url: string;
-  name: string;
-  caption: string;
-  createdAt: string;
-}
-
-type StudioScreen =
-  | 'overview'
-  | 'details'
-  | 'chapters'
-  | 'editor'
-  | 'bible'
-  | 'media'
-  | 'preview'
-  | 'publishing';
-
 type DashboardTab = 'all' | 'drafts' | 'published' | 'new' | 'upload';
 type BooksTabSection = 'my_books' | 'liked' | 'saved' | 'history';
 
@@ -113,9 +72,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     likedBooks,
     savedBooks,
     readingProgress,
-    getBookChapters,
     publishOrSaveBook,
-    deleteBook,
     toggleSaveBook,
     toggleLikeBook,
     addToast,
@@ -132,6 +89,108 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
   const [uploadingEditCover, setUploadingEditCover] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editCoverCropFile, setEditCoverCropFile] = useState<File | null>(null);
+
+  // Studio Creator Form State (when embedded === true)
+  const [studioTitle, setStudioTitle] = useState(prefillPdf?.title || '');
+  const [studioDescription, setStudioDescription] = useState(prefillPdf?.description || '');
+  const [studioCategory, setStudioCategory] = useState<string>(STUDIO_CATEGORIES[0] || 'Fiction');
+  const [studioAgeRating, setStudioAgeRating] = useState<BookAgeRating>('all');
+  const [studioCoverURL, setStudioCoverURL] = useState('');
+  const [studioFileURL, setStudioFileURL] = useState('');
+  const [studioContentType, setStudioContentType] = useState<BookContentType>('standard');
+  const [uploadingStudioCover, setUploadingStudioCover] = useState(false);
+  const [uploadingStudioPdf, setUploadingStudioPdf] = useState(false);
+  const [studioCoverCropFile, setStudioCoverCropFile] = useState<File | null>(null);
+  const [extractingPdf, setExtractingPdf] = useState(false);
+  const [publishingStudio, setPublishingStudio] = useState(false);
+
+  useEffect(() => {
+    if (prefillPdf?.file) {
+      void handleStudioPdfFile(prefillPdf.file);
+      if (prefillPdf.title) setStudioTitle(prefillPdf.title);
+      if (prefillPdf.description) setStudioDescription(prefillPdf.description);
+      onPrefillPdfConsumed?.();
+    }
+  }, [prefillPdf]);
+
+  const handleStudioPdfFile = async (file: File) => {
+    if (file.size > 25 * 1024 * 1024) {
+      addToast('PDF file size must be under 25MB', 'error');
+      return;
+    }
+    setExtractingPdf(true);
+    setUploadingStudioPdf(true);
+    try {
+      const pdfUrl = await uploadFileToRedcoverStorage(
+        'book_pdfs',
+        currentUser?.uid || 'anon',
+        file
+      );
+      setStudioFileURL(pdfUrl);
+
+      const extracted = await extractPdfTextAndCoverFromFile(file, (stage) => {});
+      if (extracted.title && !studioTitle) setStudioTitle(extracted.title);
+      if (extracted.coverDataUrl && !studioCoverURL) {
+        // Upload extracted cover
+        const res = await fetch(extracted.coverDataUrl);
+        const blob = await res.blob();
+        const coverFile = new File([blob], 'extracted_cover.jpg', { type: 'image/jpeg' });
+        const coverUrl = await uploadFileToRedcoverStorage(
+          'book_covers',
+          currentUser?.uid || 'anon',
+          coverFile
+        );
+        setStudioCoverURL(coverUrl);
+      }
+      addToast('PDF uploaded and processed successfully!', 'success');
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to process PDF file', 'error');
+    } finally {
+      setExtractingPdf(false);
+      setUploadingStudioPdf(false);
+    }
+  };
+
+  const handleStudioPublish = async (status: 'draft' | 'published') => {
+    if (!studioTitle.trim()) {
+      addToast('Please enter a book title', 'error');
+      return;
+    }
+    setPublishingStudio(true);
+    try {
+      await publishOrSaveBook(
+        {
+          title: studioTitle.trim(),
+          shortDescription: studioDescription.trim().slice(0, 200),
+          description: studioDescription.trim(),
+          category: studioCategory,
+          format: studioFileURL ? 'pdf' : 'story',
+          contentType: studioContentType,
+          ageRating: studioAgeRating,
+          coverURL: studioCoverURL.trim(),
+          fileURL: studioFileURL.trim(),
+          availableModes: studioFileURL ? ['pdf', 'text', 'audio'] : ['text', 'audio'],
+          language: 'English',
+          status,
+          featured: false,
+          chaptersCount: 1,
+        },
+        [
+          {
+            chapterNumber: 1,
+            title: studioTitle.trim() || 'Chapter 1',
+            content: studioDescription.trim() || 'Book content...',
+          },
+        ]
+      );
+      addToast(status === 'published' ? 'Book published successfully!' : 'Book saved as draft!', 'success');
+      navigate(`${getStudioHref('/content')}`);
+    } catch (err: any) {
+      addToast(err?.message || 'Failed to publish book', 'error');
+    } finally {
+      setPublishingStudio(false);
+    }
+  };
 
   // Filter current user's books
   const myBooks = useMemo(() => {
@@ -582,19 +641,181 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     );
   }
 
-  // If embedded (when used inside Redcover Studio), render streamlined creator/uploader form
+  // If embedded (when used inside Redcover Studio), render the full Creator & PDF Uploader form
   return (
-    <div className="min-h-[80vh] flex items-center justify-center p-6 text-center">
-      <div className="space-y-4 max-w-md">
-        <h2 className="font-display text-xl font-bold text-[#25252E] dark:text-white">Redcover Studio Creator</h2>
-        <p className="text-xs text-[#777782] dark:text-[#A4A4AE]">Manage and publish your books directly in Redcover Studio.</p>
-        <a
-          href={getStudioHref('/new')}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#E43136] px-5 py-2.5 text-xs font-semibold text-white"
-        >
-          Open Studio Dashboard →
-        </a>
+    <div className="h-full min-h-[100dvh] w-full overflow-y-auto bg-[#121216] text-[#F5F5F7] p-4 sm:p-8 pb-32">
+      <div className="max-w-3xl mx-auto space-y-6">
+        <div className="flex items-center justify-between pb-4 border-b border-[#2C2C35]">
+          <div>
+            <h1 className="font-display text-2xl font-bold">
+              {uploadFirst ? 'Upload PDF Book Manuscript' : 'Create Original Book'}
+            </h1>
+            <p className="text-xs text-[#9E9EA9] mt-1">
+              {uploadFirst
+                ? 'Upload your .pdf manuscript. Redcover Studio extracts text and page 1 cover automatically.'
+                : 'Publish your original story or book directly to Redcover.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-5 bg-[#18181F] rounded-2xl border border-[#2C2C35] p-5 sm:p-6">
+          {/* PDF Uploader section if upload mode */}
+          {uploadFirst && (
+            <div className="space-y-3">
+              <label className="text-xs font-semibold text-white">Upload PDF Manuscript (.pdf)</label>
+              <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#383844] hover:border-[#E43136] rounded-2xl p-6 bg-[#121216] transition-all cursor-pointer">
+                <Upload className="w-8 h-8 text-[#E43136] mb-2" />
+                <span className="text-xs font-semibold text-white">
+                  {uploadingStudioPdf ? 'Processing PDF & Extracting Cover...' : 'Click to select or drop .pdf file'}
+                </span>
+                <span className="text-[10px] text-[#9E9EA9] mt-1">Up to 25MB. Extracts text & page 1 cover.</span>
+                <input
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleStudioPdfFile(f);
+                  }}
+                  className="hidden"
+                />
+              </label>
+              {studioFileURL && (
+                <div className="flex items-center gap-2 text-xs text-emerald-400">
+                  <CheckCircle2 className="w-4 h-4" /> PDF successfully uploaded and ready.
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Title */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-white">Book Title *</label>
+            <input
+              type="text"
+              value={studioTitle}
+              onChange={(e) => setStudioTitle(e.target.value)}
+              placeholder="Enter book title..."
+              className="w-full rounded-xl border border-[#383844] bg-[#121216] px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#E43136]"
+            />
+          </div>
+
+          {/* Cover Image Upload */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-white">Cover Image</label>
+            <div className="flex items-center gap-4">
+              <div className="w-20 h-28 rounded-xl overflow-hidden bg-[#121216] shrink-0 border border-[#383844]">
+                <BookCover coverURL={studioCoverURL} title={studioTitle || 'Cover'} className="w-full h-full object-cover" />
+              </div>
+              <div className="flex-1 space-y-2">
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#383844] bg-[#1E1E26] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#25252F] cursor-pointer">
+                  <Upload className="w-4 h-4 text-[#E43136]" />
+                  <span>{uploadingStudioCover ? 'Uploading...' : 'Upload Cover Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) setStudioCoverCropFile(f);
+                    }}
+                    className="hidden"
+                  />
+                </label>
+                <p className="text-[10px] text-[#9E9EA9]">Recommended 600x900px portrait ratio.</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Description */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-white">Description / Summary</label>
+            <textarea
+              rows={5}
+              value={studioDescription}
+              onChange={(e) => setStudioDescription(e.target.value)}
+              placeholder="Enter book description or summary..."
+              className="w-full rounded-xl border border-[#383844] bg-[#121216] px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#E43136]"
+            />
+          </div>
+
+          {/* Category & Age Rating */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-white">Category / Genre</label>
+              <select
+                value={studioCategory}
+                onChange={(e) => setStudioCategory(e.target.value)}
+                className="w-full rounded-xl border border-[#383844] bg-[#121216] px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#E43136]"
+              >
+                {STUDIO_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat} className="bg-[#18181F] text-white">
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-white">Age Restriction</label>
+              <select
+                value={studioAgeRating}
+                onChange={(e) => setStudioAgeRating(e.target.value as BookAgeRating)}
+                className="w-full rounded-xl border border-[#383844] bg-[#121216] px-3.5 py-2.5 text-xs text-white outline-none focus:border-[#E43136]"
+              >
+                <option value="all" className="bg-[#18181F] text-white">All Ages</option>
+                <option value="13+" className="bg-[#18181F] text-white">13+ Teen</option>
+                <option value="16+" className="bg-[#18181F] text-white">16+ Mature</option>
+                <option value="18+" className="bg-[#18181F] text-white">18+ Adult</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#2C2C35]">
+            <button
+              type="button"
+              disabled={publishingStudio}
+              onClick={() => handleStudioPublish('draft')}
+              className="rounded-xl px-4 py-2.5 text-xs font-semibold border border-[#383844] hover:bg-[#25252F] text-white"
+            >
+              Save as Draft
+            </button>
+            <button
+              type="button"
+              disabled={publishingStudio}
+              onClick={() => handleStudioPublish('published')}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#E43136] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#C92B31] shadow-lg shadow-[#E43136]/30 disabled:opacity-50"
+            >
+              {publishingStudio ? 'Publishing...' : 'Publish Book Now'}
+            </button>
+          </div>
+        </div>
       </div>
+
+      {/* Cover Crop Modal */}
+      {studioCoverCropFile && (
+        <ImageCropModal
+          file={studioCoverCropFile}
+          kind="book-cover"
+          onCancel={() => setStudioCoverCropFile(null)}
+          onSave={async (croppedFile) => {
+            setUploadingStudioCover(true);
+            try {
+              const url = await uploadFileToRedcoverStorage(
+                'book_covers',
+                currentUser?.uid || 'anon',
+                croppedFile
+              );
+              setStudioCoverURL(url);
+              addToast('Cover uploaded successfully', 'success');
+            } catch (err: any) {
+              addToast(err?.message || 'Failed to upload cover', 'error');
+            } finally {
+              setUploadingStudioCover(false);
+              setStudioCoverCropFile(null);
+            }
+          }}
+        />
+      )}
     </div>
   );
 };
