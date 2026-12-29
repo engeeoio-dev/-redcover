@@ -759,7 +759,7 @@ export const BookDetailsPage: React.FC = () => {
               </span>
             </Link>
 
-            <div className="grid w-48 grid-cols-3 gap-1.5 sm:w-60 sm:gap-2 md:w-full md:max-w-[260px]">
+            <div className="grid w-48 grid-cols-3 gap-2 sm:w-60 sm:gap-2.5 md:w-full md:max-w-[260px]">
               <button
                 type="button"
                 onClick={() => {
@@ -768,7 +768,7 @@ export const BookDetailsPage: React.FC = () => {
                 }}
                 aria-pressed={isLiked}
                 aria-label={isLiked ? 'Unlike book' : 'Like book'}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-2 text-[10px] font-semibold leading-none transition-all active:scale-95 cursor-pointer sm:gap-1 ${
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2.5 text-[11px] font-semibold leading-none transition-all active:scale-95 cursor-pointer ${
                   isLiked
                     ? 'bg-[#FFF3F4] dark:bg-[#2D1619] border-[#E43136] text-[#E43136]'
                     : 'border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136]'
@@ -776,12 +776,12 @@ export const BookDetailsPage: React.FC = () => {
               >
                 <Heart
                   key={likeAnimKey}
-                  className={`h-4 w-4 ${isLiked ? 'fill-[#E43136]' : ''} ${
+                  className={`h-4 w-4 sm:h-5 sm:w-5 ${isLiked ? 'fill-[#E43136]' : ''} ${
                     likeAnimKey > 0 ? 'like-pop' : ''
                   }`}
                 />
                 <span>{isLiked ? 'Liked' : 'Like'}</span>
-                <span className="text-[9px] font-medium tabular-nums opacity-70">
+                <span className="text-xs sm:text-sm font-bold tabular-nums leading-tight">
                   {totalBookLikes.toLocaleString()}
                 </span>
               </button>
@@ -799,11 +799,11 @@ export const BookDetailsPage: React.FC = () => {
                   setShowCommentsModal(true);
                 }}
                 aria-label={`Open comments (${totalBookCommentsCount})`}
-                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] px-1 py-2 text-[10px] font-semibold leading-none text-[#202020] dark:text-[#F4F4F6] transition-all hover:border-[#E43136] hover:text-[#E43136] active:scale-95 cursor-pointer sm:gap-1"
+                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] px-1.5 py-2.5 text-[11px] font-semibold leading-none text-[#202020] dark:text-[#F4F4F6] transition-all hover:border-[#E43136] hover:text-[#E43136] active:scale-95 cursor-pointer"
               >
-                <MessageCircle className="h-4 w-4 text-[#E43136]" />
+                <MessageCircle className="h-4 w-4 sm:h-5 sm:w-5 text-[#E43136]" />
                 <span>Comment</span>
-                <span className="text-[9px] font-medium tabular-nums opacity-70">
+                <span className="text-xs sm:text-sm font-bold tabular-nums leading-tight">
                   {totalBookCommentsCount.toLocaleString()}
                 </span>
               </button>
@@ -813,15 +813,15 @@ export const BookDetailsPage: React.FC = () => {
                 onClick={() => toggleSaveBook(book)}
                 aria-pressed={isSaved}
                 aria-label={isSaved ? 'Remove book from saved' : 'Save book'}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-2 text-[10px] font-semibold leading-none transition-all active:scale-95 cursor-pointer sm:gap-1 ${
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2.5 text-[11px] font-semibold leading-none transition-all active:scale-95 cursor-pointer ${
                   isSaved
                     ? 'bg-[#FFF3F4] dark:bg-[#2D1619] border-[#E43136] text-[#E43136]'
                     : 'border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136]'
                 }`}
               >
-                <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-[#E43136]' : ''}`} />
+                <Bookmark className={`h-4 w-4 sm:h-5 sm:w-5 ${isSaved ? 'fill-[#E43136]' : ''}`} />
                 <span>{isSaved ? 'Saved' : 'Save'}</span>
-                <span className="text-[9px] font-medium tabular-nums opacity-70">
+                <span className="text-xs sm:text-sm font-bold tabular-nums leading-tight">
                   {book.saves.toLocaleString()}
                 </span>
               </button>
@@ -887,9 +887,9 @@ export const BookDetailsPage: React.FC = () => {
               </p>
             )}
 
-            {/* Author Channel Strip */}
+            {/* Author Channel Row (flat, no card or bio) */}
             {authorProfile && (
-              <div className="rounded-2xl border border-[#EAEAEF] bg-[#FAFAFB] p-3.5 dark:border-[#262630] dark:bg-[#111116] sm:p-4">
+              <div className="border-y border-[#EAEAEF] py-3.5 dark:border-[#262630]">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-center gap-3">
                     <Link to={`/profile/${authorProfile.uid}`} className="relative shrink-0">
@@ -947,12 +947,6 @@ export const BookDetailsPage: React.FC = () => {
                     </Link>
                   </div>
                 </div>
-
-                {authorProfile.bio && (
-                  <p className="mt-3 line-clamp-2 border-t border-[#EAEAEF] pt-3 text-xs leading-relaxed text-[#555560] dark:border-[#1E1E28] dark:text-[#B0B0BC] sm:line-clamp-3">
-                    {authorProfile.bio}
-                  </p>
-                )}
               </div>
             )}
 
@@ -962,8 +956,8 @@ export const BookDetailsPage: React.FC = () => {
               {book.views.toLocaleString()} views
             </div>
 
-            {/* Story Description */}
-            <div className="rounded-2xl border border-[#F1F1F4] bg-[#FAFAFB] p-4 dark:border-[#262630] dark:bg-[#111116] sm:p-5">
+            {/* Story Description (flat, no card) */}
+            <div className="pt-1">
               <h2 className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#777780] dark:text-[#9E9EA9]">
                 About this book
               </h2>
