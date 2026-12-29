@@ -41,6 +41,7 @@ import { extractPdfTextAndCoverFromFile } from '../services/pdf/pdfExtractor';
 import { ImageCropModal } from '../components/common/ImageCropModal';
 import { BookCover, BookCard, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
 import { getStudioHref, STUDIO_ORIGIN } from '../config/studio';
+import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey, getGraphicNovelSeriesPath } from '../utils/graphicNovelSeries';
 import { db, defaultDb } from '../services/firebase/firebaseConfig';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 
@@ -94,12 +95,17 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
 
   // Studio Creator Form State (when embedded === true)
   type StudioDraftChapter = { chapterNumber: number; title: string; content: string };
+  type StudioBookViewType = 'comic' | 'audio' | 'text' | 'original';
   interface StudioDraftPayload {
     title: string;
     description: string;
     category: string;
     ageRating: BookAgeRating;
     contentType: BookContentType;
+    bookViewType?: StudioBookViewType;
+    seriesId?: string;
+    seriesTitle?: string;
+    episodeNumber?: number;
     coverURL: string;
     fileURL: string;
     fileName: string;
@@ -119,6 +125,10 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
   const [studioFileName, setStudioFileName] = useState('');
   const [studioChapters, setStudioChapters] = useState<StudioDraftChapter[]>([]);
   const [studioContentType, setStudioContentType] = useState<BookContentType>('standard');
+  const [studioBookViewType, setStudioBookViewType] = useState<StudioBookViewType>(uploadFirst ? 'original' : 'text');
+  const [studioSeriesId, setStudioSeriesId] = useState('');
+  const [studioSeriesTitle, setStudioSeriesTitle] = useState('');
+  const [studioEpisodeNumber, setStudioEpisodeNumber] = useState(1);
   const [uploadingStudioCover, setUploadingStudioCover] = useState(false);
   const [uploadingStudioPdf, setUploadingStudioPdf] = useState(false);
   const [studioCoverCropFile, setStudioCoverCropFile] = useState<File | null>(null);
@@ -151,6 +161,10 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     setStudioFileName('');
     setStudioChapters([]);
     setStudioContentType('standard');
+    setStudioBookViewType(uploadFirst ? 'original' : 'text');
+    setStudioSeriesId('');
+    setStudioSeriesTitle('');
+    setStudioEpisodeNumber(1);
     setStudioProgressPct(0);
     setStudioProgressStage('');
     setStudioUploadError('');
@@ -171,6 +185,17 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     setStudioCategory(existing.category || STUDIO_CATEGORIES[0] || 'Fiction');
     setStudioAgeRating((existing.ageRating === ('13+' as BookAgeRating) ? '12+' : existing.ageRating) || 'all');
     setStudioContentType(existing.contentType || 'standard');
+    if (existing.contentType === 'graphic_novel') {
+      setStudioBookViewType('comic');
+      setStudioSeriesId(existing.seriesId || '');
+      setStudioSeriesTitle(existing.seriesTitle || existing.title || '');
+      setStudioEpisodeNumber(existing.episodeNumber || 1);
+    } else if (existing.availableModes?.length === 1) {
+      const only = existing.availableModes[0];
+      setStudioBookViewType(only === 'audio' ? 'audio' : only === 'text' ? 'text' : 'original');
+    } else {
+      setStudioBookViewType(existing.format === 'pdf' ? 'original' : 'text');
+    }
     setStudioCoverURL(existing.coverURL || '');
     setStudioFileURL(existing.fileURL || '');
     setStudioFileName(existing.fileURL ? `${existing.title || 'Manuscript'}.pdf` : '');
@@ -198,6 +223,10 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
       if (typeof saved.category === 'string' && saved.category) setStudioCategory(saved.category);
       if (saved.ageRating) setStudioAgeRating(saved.ageRating === ('13+' as BookAgeRating) ? '12+' : saved.ageRating);
       if (saved.contentType) setStudioContentType(saved.contentType);
+      if (saved.bookViewType) setStudioBookViewType(saved.bookViewType);
+      if (typeof saved.seriesId === 'string') setStudioSeriesId(saved.seriesId);
+      if (typeof saved.seriesTitle === 'string') setStudioSeriesTitle(saved.seriesTitle);
+      if (typeof saved.episodeNumber === 'number' && saved.episodeNumber >= 1) setStudioEpisodeNumber(saved.episodeNumber);
       if (typeof saved.coverURL === 'string') setStudioCoverURL(saved.coverURL);
       if (typeof saved.fileURL === 'string') setStudioFileURL(saved.fileURL);
       if (typeof saved.fileName === 'string') setStudioFileName(saved.fileName);
@@ -230,6 +259,10 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
         category: studioCategory,
         ageRating: studioAgeRating,
         contentType: studioContentType,
+        bookViewType: studioBookViewType,
+        seriesId: studioSeriesId,
+        seriesTitle: studioSeriesTitle,
+        episodeNumber: studioEpisodeNumber,
         coverURL: studioCoverURL,
         fileURL: studioFileURL,
         fileName: studioFileName,
@@ -258,6 +291,10 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     studioCategory,
     studioAgeRating,
     studioContentType,
+    studioBookViewType,
+    studioSeriesId,
+    studioSeriesTitle,
+    studioEpisodeNumber,
     studioCoverURL,
     studioFileURL,
     studioFileName,
@@ -431,8 +468,22 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     }
     setPublishingStudio(true);
     try {
+      const isComic = studioBookViewType === 'comic';
+      const resolvedContentType: BookContentType = isComic ? 'graphic_novel' : 'standard';
+      const resolvedModes: BookReadingMode[] =
+        studioBookViewType === 'comic'
+          ? ['pdf']
+          : studioBookViewType === 'audio'
+          ? ['audio']
+          : studioBookViewType === 'text'
+          ? ['text']
+          : ['pdf'];
+      const cleanSeriesTitle = (studioSeriesTitle.trim() || cleanTitle).slice(0, 200);
+      const cleanSeriesId = isComic
+        ? (studioSeriesId.trim() || cleanSeriesTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || `series-${Date.now()}`)
+        : '';
       const chaptersToSave =
-        studioChapters.length > 0
+        !isComic && studioChapters.length > 0
           ? studioChapters
           : [
               {
@@ -448,12 +499,20 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
           shortDescription: studioDescription.trim().slice(0, 200),
           description: studioDescription.trim(),
           category: studioCategory,
-          format: studioFileURL ? 'pdf' : 'story',
-          contentType: studioContentType,
+          format: studioFileURL || isComic || studioBookViewType === 'original' ? 'pdf' : 'story',
+          contentType: resolvedContentType,
+          ...(isComic
+            ? {
+                seriesId: cleanSeriesId,
+                seriesTitle: cleanSeriesTitle,
+                seriesCoverURL: studioCoverURL.trim(),
+                episodeNumber: Math.max(1, Math.min(9999, Math.round(Number(studioEpisodeNumber) || 1))),
+              }
+            : {}),
           ageRating: studioAgeRating === ('13+' as BookAgeRating) ? '12+' : studioAgeRating,
           coverURL: studioCoverURL.trim(),
           fileURL: studioFileURL.trim(),
-          availableModes: studioFileURL ? ['pdf', 'text', 'audio'] : ['text', 'audio'],
+          availableModes: resolvedModes,
           language: 'English',
           status,
           featured: false,
@@ -470,13 +529,34 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     }
   };
 
-  // Filter current user's books
+  // Filter current user's books & compute existing comic series for optional selector
   const myBooks = useMemo(() => {
     if (!currentUser) return [];
     return books
       .filter((b) => b.authorId === currentUser.uid)
       .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
   }, [books, currentUser]);
+
+  const myGroupedBooks = useMemo(() => collapseGraphicNovelSeries(myBooks), [myBooks]);
+
+  const existingComicSeries = useMemo(() => {
+    const map = new Map<string, { seriesId: string; seriesTitle: string; maxEpisode: number; count: number }>();
+    myBooks
+      .filter((b) => b.contentType === 'graphic_novel')
+      .forEach((b) => {
+        const key = getGraphicNovelSeriesKey(b);
+        const title = b.seriesTitle?.trim() || b.title;
+        const sid = b.seriesId?.trim() || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
+        const prev = map.get(key);
+        const ep = Math.max(1, Number(b.episodeNumber) || 1);
+        if (!prev) {
+          map.set(key, { seriesId: sid, seriesTitle: title, maxEpisode: ep, count: 1 });
+        } else {
+          map.set(key, { ...prev, maxEpisode: Math.max(prev.maxEpisode, ep), count: prev.count + 1 });
+        }
+      });
+    return Array.from(map.values());
+  }, [myBooks]);
 
   const publishedMyBooksCount = myBooks.filter((b) => b.status === 'published').length;
 
@@ -644,26 +724,47 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
           {/* Section Content */}
           {booksSectionTab === 'my_books' && (
             <div className="space-y-4">
-              {myBooks.length > 0 ? (
+              {myGroupedBooks.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {myBooks.map((book) => (
+                  {myGroupedBooks.map((book) => {
+                    const isSeries = book.contentType === 'graphic_novel';
+                    const partCount = Math.max(1, book.seriesPartsCount || 1);
+                    return (
                     <div
                       key={book.id}
                       className="flex flex-col justify-between rounded-2xl border border-[#E7E7EC] bg-white p-4 shadow-sm transition-all hover:shadow-md dark:border-[#22222A] dark:bg-[#16161C]"
                     >
                       <div className="space-y-3">
                         <div className="flex items-start gap-3">
-                          <div className="w-16 h-24 shrink-0 overflow-hidden rounded-xl bg-[#F0F0F3] dark:bg-[#22222A] shadow-inner">
-                            <BookCover coverURL={book.coverURL} title={book.title} className="w-full h-full object-cover" />
-                          </div>
+                          <Link
+                            to={getGraphicNovelSeriesPath(book)}
+                            className={`relative shrink-0 ${isSeries ? 'pt-1.5 pr-1.5' : ''}`}
+                          >
+                            {isSeries && (
+                              <>
+                                <div className="pointer-events-none absolute top-0 right-0 bottom-2 left-2 rounded-xl border border-[#D4D4DC] bg-[#EAEAEF] dark:border-[#343440] dark:bg-[#22222C]" />
+                                <div className="pointer-events-none absolute top-[3px] right-[3px] bottom-1 left-1 rounded-xl border border-[#DCDCE4] bg-[#F3F3F7] dark:border-[#2E2E38] dark:bg-[#1B1B24]" />
+                              </>
+                            )}
+                            <div className="relative w-16 h-24 overflow-hidden rounded-xl bg-[#F0F0F3] dark:bg-[#22222A] shadow-inner">
+                              <BookCover coverURL={book.coverURL} title={book.title} className="w-full h-full object-cover" />
+                              {isSeries && (
+                                <span className="absolute top-1 left-1 rounded bg-[#E43136] px-1 py-0.5 text-[7px] font-bold uppercase text-white">
+                                  {partCount > 1 ? `${partCount} pts` : 'Series'}
+                                </span>
+                              )}
+                            </div>
+                          </Link>
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex items-center justify-between gap-2">
                               <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${book.status === 'published' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'}`}>
-                                {book.status}
+                                {isSeries ? `${partCount} ${partCount === 1 ? 'part' : 'parts'}` : book.status}
                               </span>
                               <span className="text-[10px] text-[#858590] capitalize">{book.category}</span>
                             </div>
-                            <h3 className="font-display text-sm font-bold text-[#25252E] dark:text-white truncate">{book.title}</h3>
+                            <Link to={getGraphicNovelSeriesPath(book)} className="block font-display text-sm font-bold text-[#25252E] dark:text-white truncate hover:text-[#E43136]">
+                              {book.title}
+                            </Link>
                             <p className="text-xs text-[#777782] dark:text-[#A4A4AE] line-clamp-2">{book.description || book.shortDescription || 'No description provided.'}</p>
                           </div>
                         </div>
@@ -686,10 +787,10 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
 
                       <div className="flex items-center gap-2 mt-4 pt-3 border-t border-[#E7E7EC] dark:border-[#22222A]">
                         <Link
-                          to={`/book/${book.id}`}
+                          to={getGraphicNovelSeriesPath(book)}
                           className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#FAFAFB] px-3 py-2 text-xs font-semibold text-[#303039] hover:bg-[#EFEFF3] dark:bg-[#22222A] dark:text-white dark:hover:bg-[#2C2C35] transition-colors"
                         >
-                          <Eye className="h-3.5 w-3.5" /> View
+                          <Eye className="h-3.5 w-3.5" /> {isSeries && partCount > 1 ? 'View Series' : 'View'}
                         </Link>
                         <button
                           type="button"
@@ -716,7 +817,8 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
                         </button>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               ) : (
                 <EmptyState
@@ -1064,6 +1166,124 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
               )}
             </div>
           )}
+
+          {/* Book Type / Reader View Selector */}
+          <div className="space-y-2">
+            <label className="text-xs font-semibold text-white">Book Format &amp; Reader View *</label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {([
+                {
+                  id: 'comic' as const,
+                  label: 'Comic / Graphic Novel',
+                  desc: 'Dedicated comic view. Hides text & audio.',
+                  icon: Layers,
+                },
+                {
+                  id: 'audio' as const,
+                  label: 'Audio Book',
+                  desc: 'Only Audio view shown.',
+                  icon: Headphones,
+                },
+                {
+                  id: 'text' as const,
+                  label: 'Text Book',
+                  desc: 'Only clean Text view shown.',
+                  icon: FileText,
+                },
+                {
+                  id: 'original' as const,
+                  label: 'Original PDF',
+                  desc: 'Only Original PDF pages.',
+                  icon: BookOpen,
+                },
+              ]).map((opt) => {
+                const Icon = opt.icon;
+                const active = studioBookViewType === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setStudioBookViewType(opt.id);
+                      setStudioContentType(opt.id === 'comic' ? 'graphic_novel' : 'standard');
+                    }}
+                    className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                      active
+                        ? 'border-[#E43136] bg-[#E43136]/15 text-white ring-1 ring-[#E43136]'
+                        : 'border-[#383844] bg-[#121216] text-[#B8B8C4] hover:border-[#555566]'
+                    }`}
+                  >
+                    <Icon className={`h-4 w-4 mb-1.5 ${active ? 'text-[#FF5B60]' : 'text-[#9E9EA9]'}`} />
+                    <div className="text-[11px] font-bold leading-snug">{opt.label}</div>
+                    <div className="mt-0.5 text-[10px] leading-tight text-[#9E9EA9]">{opt.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+            {studioBookViewType === 'comic' && (
+              <div className="space-y-3 rounded-xl border border-[#E43136]/30 bg-[#E43136]/5 p-3 mt-2">
+                {existingComicSeries.length > 0 && (
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-white">Add to Existing Series (optional)</label>
+                    <select
+                      value={studioSeriesId}
+                      onChange={(e) => {
+                        const chosenId = e.target.value;
+                        if (!chosenId) {
+                          setStudioSeriesId('');
+                          setStudioSeriesTitle('');
+                          setStudioEpisodeNumber(1);
+                          return;
+                        }
+                        const match = existingComicSeries.find((s) => s.seriesId === chosenId);
+                        if (match) {
+                          setStudioSeriesId(match.seriesId);
+                          setStudioSeriesTitle(match.seriesTitle);
+                          setStudioEpisodeNumber(match.maxEpisode + 1);
+                        }
+                      }}
+                      className="w-full rounded-lg border border-[#383844] bg-[#121216] px-3 py-2 text-xs text-white outline-none focus:border-[#E43136]"
+                    >
+                      <option value="" className="bg-[#18181F] text-white">+ Create new series</option>
+                      {existingComicSeries.map((s) => (
+                        <option key={s.seriesId} value={s.seriesId} className="bg-[#18181F] text-white">
+                          {s.seriesTitle} ({s.count} {s.count === 1 ? 'part' : 'parts'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2 space-y-1">
+                    <label className="text-[11px] font-semibold text-white">Series Name (optional)</label>
+                    <input
+                      type="text"
+                      value={studioSeriesTitle}
+                      onChange={(e) => {
+                        setStudioSeriesTitle(e.target.value);
+                        if (!existingComicSeries.some((s) => s.seriesTitle === e.target.value)) {
+                          setStudioSeriesId('');
+                        }
+                      }}
+                      placeholder={studioTitle || 'Same as book title if blank'}
+                      className="w-full rounded-lg border border-[#383844] bg-[#121216] px-3 py-2 text-xs text-white outline-none focus:border-[#E43136]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-white">Episode / Part #</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={9999}
+                      value={studioEpisodeNumber}
+                      onChange={(e) => setStudioEpisodeNumber(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-full rounded-lg border border-[#383844] bg-[#121216] px-3 py-2 text-xs text-white outline-none focus:border-[#E43136]"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Title */}
           <div className="space-y-1.5">

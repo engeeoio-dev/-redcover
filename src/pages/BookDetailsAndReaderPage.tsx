@@ -882,9 +882,25 @@ export const BookDetailsPage: React.FC = () => {
               )}
             </div>
             {book.contentType === 'graphic_novel' && (
-              <p className="-mt-2 text-xs font-medium text-[#777780] dark:text-[#A4A4AE]">
-                {book.episodeNumber ? `Part ${book.episodeNumber} - ` : ''}{book.title} &middot; {book.ageRating === '18+' ? 'Adults only - 18+' : book.ageRating === 'all' || !book.ageRating ? 'All ages' : book.ageRating}
-              </p>
+              <Link
+                to={`/graphic-novel-series/${book.id}`}
+                className="group -mt-1 inline-flex items-center gap-3 rounded-xl border border-[#E43136]/25 bg-[#FFF3F4]/70 px-3 py-2 transition hover:border-[#E43136] dark:bg-[#2D1619]/60"
+              >
+                <span className="relative pt-1 pr-1 shrink-0">
+                  <span className="pointer-events-none absolute top-0 right-0 bottom-1.5 left-1.5 rounded bg-[#E43136]/20" />
+                  <span className="relative block h-10 w-7 overflow-hidden rounded border border-[#E43136]/30">
+                    <BookCover book={{ ...book, coverURL: book.seriesCoverURL || book.coverURL }} size="xs" className="h-full w-full" />
+                  </span>
+                </span>
+                <span className="min-w-0 text-left">
+                  <span className="block text-[9px] font-bold uppercase tracking-wider text-[#E43136]">
+                    Series · {Math.max(1, graphicNovelParts.length)} {Math.max(1, graphicNovelParts.length) === 1 ? 'part' : 'parts'}
+                  </span>
+                  <span className="block truncate text-xs font-bold text-[#202020] group-hover:text-[#E43136] dark:text-white">
+                    {book.seriesTitle || book.title} — View all parts →
+                  </span>
+                </span>
+              </Link>
             )}
 
             {/* Author Channel Row (flat, no card or bio) */}
@@ -1464,9 +1480,14 @@ export const ReaderPage: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!book || availableModes.includes(readingMode)) return;
+    if (!book) return;
+    if (book.contentType === 'graphic_novel') {
+      navigate(`/graphic-novel/${book.id}`, { replace: true });
+      return;
+    }
+    if (availableModes.includes(readingMode)) return;
     setReadingMode((availableModes[0] as ReadingMode) || 'text');
-  }, [book?.id, availableModes, readingMode]);
+  }, [book?.id, book?.contentType, availableModes, readingMode, navigate]);
 
   // Load persisted user reading preferences
   const prefsStorageKey = `rc_reader_prefs_${currentUser?.uid || 'guest'}`;

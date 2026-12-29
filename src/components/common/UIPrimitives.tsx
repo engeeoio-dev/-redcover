@@ -153,44 +153,61 @@ export const BookCard: React.FC<{
   const displayTitle =
     book.contentType === 'graphic_novel' && book.seriesTitle ? book.seriesTitle : book.title;
 
+  const isSeriesCard = book.contentType === 'graphic_novel';
+  const seriesPartsCount = Math.max(1, book.seriesPartsCount || 1);
+
   if (compact) {
     return (
       <div className="group flex flex-col h-full">
-        <div className="relative aspect-[3/4] rounded-lg overflow-hidden border border-[#E8E8ED] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] shadow-[0_1px_2px_rgba(16,24,40,0.06)] transition-all duration-300 group-hover:-translate-y-1 group-hover:border-[#E43136]/50 group-hover:shadow-[0_12px_26px_-10px_rgba(228,49,54,0.4)]">
-          <Link to={getGraphicNovelSeriesPath(book)} className="block w-full h-full">
-            <BookCover
-              book={book}
-              size="sm"
-              className="w-full h-full transition-transform duration-500 ease-out group-hover:scale-[1.06]"
-            />
-          </Link>
-
-          <span
-            className="pointer-events-none absolute bottom-0.5 left-0.5 inline-flex items-center gap-0.5 rounded bg-black/55 px-1 py-0.5 text-[8px] font-semibold text-white backdrop-blur-sm tabular-nums"
-            title="Total reads"
-          >
-            <Eye className="w-2 h-2" />
-            {book.views.toLocaleString()}
-          </span>
-
-          {onToggleSave && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onToggleSave(book);
-              }}
-              aria-label={isSaved ? 'Remove from library' : 'Save book to library'}
-              className={`absolute top-0.5 right-0.5 p-1 rounded-md backdrop-blur-md border transition-all cursor-pointer ${
-                isSaved
-                  ? 'bg-[#E43136] border-[#E43136] text-white shadow-sm'
-                  : 'bg-white/90 dark:bg-[#16161A]/90 border-black/10 dark:border-white/15 text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136] hover:bg-white sm:opacity-0 sm:group-hover:opacity-100'
-              }`}
-            >
-              <Bookmark className={`w-2.5 h-2.5 ${isSaved ? 'fill-white' : ''}`} />
-            </button>
+        <div className={`relative ${isSeriesCard ? 'pt-1.5 pr-1.5' : ''}`}>
+          {isSeriesCard && (
+            <>
+              <div className="pointer-events-none absolute top-0 right-0 bottom-2 left-2 rounded-lg border border-[#D4D4DC] bg-[#EAEAEF] dark:border-[#343440] dark:bg-[#22222C]" />
+              <div className="pointer-events-none absolute top-[3px] right-[3px] bottom-1 left-1 rounded-lg border border-[#DCDCE4] bg-[#F3F3F7] dark:border-[#2E2E38] dark:bg-[#1B1B24]" />
+            </>
           )}
+          <div className="relative aspect-[3/4] rounded-lg overflow-hidden border border-[#E8E8ED] dark:border-[#2C2C35] bg-[#FAFAFB] dark:bg-[#0F0F12] shadow-[0_1px_2px_rgba(16,24,40,0.06)] transition-all duration-300 group-hover:-translate-y-1 group-hover:border-[#E43136]/50 group-hover:shadow-[0_12px_26px_-10px_rgba(228,49,54,0.4)]">
+            <Link to={getGraphicNovelSeriesPath(book)} className="block w-full h-full">
+              <BookCover
+                book={book}
+                size="sm"
+                className="w-full h-full transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+              />
+            </Link>
+
+            {isSeriesCard && (
+              <span className="pointer-events-none absolute top-1 left-1 rounded bg-[#E43136] px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow-sm">
+                {seriesPartsCount > 1 ? `${seriesPartsCount} Parts` : 'Series'}
+              </span>
+            )}
+
+            <span
+              className="pointer-events-none absolute bottom-0.5 left-0.5 inline-flex items-center gap-0.5 rounded bg-black/55 px-1 py-0.5 text-[8px] font-semibold text-white backdrop-blur-sm tabular-nums"
+              title="Total reads"
+            >
+              <Eye className="w-2 h-2" />
+              {book.views.toLocaleString()}
+            </span>
+
+            {onToggleSave && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onToggleSave(book);
+                }}
+                aria-label={isSaved ? 'Remove from library' : 'Save book to library'}
+                className={`absolute top-0.5 right-0.5 p-1 rounded-md backdrop-blur-md border transition-all cursor-pointer ${
+                  isSaved
+                    ? 'bg-[#E43136] border-[#E43136] text-white shadow-sm'
+                    : 'bg-white/90 dark:bg-[#16161A]/90 border-black/10 dark:border-white/15 text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136] hover:bg-white sm:opacity-0 sm:group-hover:opacity-100'
+                }`}
+              >
+                <Bookmark className={`w-2.5 h-2.5 ${isSaved ? 'fill-white' : ''}`} />
+              </button>
+            )}
+          </div>
         </div>
 
         <Link
@@ -207,30 +224,44 @@ export const BookCard: React.FC<{
   return (
     <div className="group bg-white dark:bg-[#16161A] rounded-xl sm:rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-2.5 sm:p-4 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-[#E43136]/40 hover:shadow-sm h-full">
       <div>
-        {/* Book Cover with Quick Save Overlay */}
-        <div className="relative aspect-[3/4] mb-2 sm:mb-3.5 rounded-lg sm:rounded-xl overflow-hidden">
-          <Link to={getGraphicNovelSeriesPath(book)} className="block w-full h-full">
-            <BookCover book={book} size="md" className="w-full h-full" />
-          </Link>
-
-          {onToggleSave && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onToggleSave(book);
-              }}
-              aria-label={isSaved ? 'Remove from library' : 'Save book to library'}
-              className={`absolute top-2 right-2 p-1.5 sm:p-2 rounded-lg sm:rounded-xl backdrop-blur-md border transition-colors cursor-pointer ${
-                isSaved
-                  ? 'bg-[#E43136] border-[#E43136] text-white shadow-xs'
-                  : 'bg-white/90 dark:bg-[#16161A]/90 border-black/10 dark:border-white/15 text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136]'
-              }`}
-            >
-              <Bookmark className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${isSaved ? 'fill-white' : ''}`} />
-            </button>
+        {/* Book Cover with Stacked Multi-Layer Effect for Series */}
+        <div className={`relative mb-2 sm:mb-3.5 ${isSeriesCard ? 'pt-2 pr-2' : ''}`}>
+          {isSeriesCard && (
+            <>
+              <div className="pointer-events-none absolute top-0 right-0 bottom-3 left-3 rounded-lg sm:rounded-xl border border-[#D4D4DC] bg-[#E8E8EE] shadow-xs dark:border-[#343440] dark:bg-[#23232E]" />
+              <div className="pointer-events-none absolute top-1 right-1 bottom-1.5 left-1.5 rounded-lg sm:rounded-xl border border-[#DCDCE4] bg-[#F2F2F7] shadow-xs dark:border-[#2E2E38] dark:bg-[#1B1B24]" />
+            </>
           )}
+          <div className="relative aspect-[3/4] rounded-lg sm:rounded-xl overflow-hidden">
+            <Link to={getGraphicNovelSeriesPath(book)} className="block w-full h-full">
+              <BookCover book={book} size="md" className="w-full h-full" />
+            </Link>
+
+            {isSeriesCard && (
+              <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-[#E43136] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white shadow-md">
+                {seriesPartsCount > 1 ? `${seriesPartsCount} Parts` : 'Series'}
+              </span>
+            )}
+
+            {onToggleSave && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onToggleSave(book);
+                }}
+                aria-label={isSaved ? 'Remove from library' : 'Save book to library'}
+                className={`absolute top-2 right-2 p-1.5 sm:p-2 rounded-lg sm:rounded-xl backdrop-blur-md border transition-colors cursor-pointer ${
+                  isSaved
+                    ? 'bg-[#E43136] border-[#E43136] text-white shadow-xs'
+                    : 'bg-white/90 dark:bg-[#16161A]/90 border-black/10 dark:border-white/15 text-[#202020] dark:text-[#F4F4F6] hover:text-[#E43136]'
+                }`}
+              >
+                <Bookmark className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${isSaved ? 'fill-white' : ''}`} />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Category & Rating Row */}
