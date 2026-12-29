@@ -1,5 +1,5 @@
-export const STUDIO_HOSTNAME = 'redcover-studio.pages.dev';
-export const PUBLIC_SITE_ORIGIN = 'https://redcover.pages.dev';
+export const STUDIO_HOSTNAME = 'studio.redcover.app';
+export const PUBLIC_SITE_ORIGIN = 'https://redcover.app';
 
 export function isStudioHost(): boolean {
   if (typeof window === 'undefined') return false;
