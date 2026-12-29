@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, Navigate, useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { Book } from '../models/types';
+import { Book, UserProfile } from '../models/types';
 import {
   Edit3,
   UserPlus,
@@ -140,6 +140,7 @@ export const ProfilePage: React.FC = () => {
   const [relationshipBusy, setRelationshipBusy] = useState<'follow' | 'friend' | ''>('');
   const [connectionsModal, setConnectionsModal] = useState<ProfileConnectionKind | null>(null);
   const [profilePhotoPreviewOpen, setProfilePhotoPreviewOpen] = useState(false);
+  const [fetchedConnectionProfiles, setFetchedConnectionProfiles] = useState<Record<string, UserProfile>>({});
   const avatarFileInputRef = useRef<HTMLInputElement>(null);
   const [livePresence, setLivePresence] = useState<UserPresenceState | null>(null);
   const [, setPresenceClock] = useState(0);
@@ -173,6 +174,53 @@ export const ProfilePage: React.FC = () => {
         friendsCount: profileUser?.friendsCount || 0,
       };
 
+  // Resolve real user profiles for followers/following/friends missing from the directory listener
+  useEffect(() => {
+    if (!profileUser) return;
+    const knownUids = new Set(users.map((u) => u.uid));
+    const missing = new Set<string>();
+    follows.forEach((f) => {
+      if (f.followingId === profileUser.uid && !knownUids.has(f.followerId) && !fetchedConnectionProfiles[f.followerId]) {
+        missing.add(f.followerId);
+      }
+      if (f.followerId === profileUser.uid && !knownUids.has(f.followingId) && !fetchedConnectionProfiles[f.followingId]) {
+        missing.add(f.followingId);
+      }
+    });
+    friendships.forEach((fr) => {
+      if (fr.status === 'accepted' && (fr.requesterId === profileUser.uid || fr.receiverId === profileUser.uid)) {
+        const fid = fr.requesterId === profileUser.uid ? fr.receiverId : fr.requesterId;
+        if (!knownUids.has(fid) && !fetchedConnectionProfiles[fid]) {
+          missing.add(fid);
+        }
+      }
+    });
+    if (missing.size === 0) return;
+    let active = true;
+    const ids = Array.from(missing).slice(0, 30);
+    void Promise.all(
+      ids.map(async (uid) => {
+        try {
+          const snap = await getDoc(doc(db, 'users', uid));
+          if (snap.exists()) return normalizeUserDoc(snap.id, snap.data());
+          const defSnap = await getDoc(doc(defaultDb, 'users', uid));
+          if (defSnap.exists()) return normalizeUserDoc(defSnap.id, defSnap.data());
+        } catch {}
+        return null;
+      })
+    ).then((results) => {
+      if (!active) return;
+      const found: Record<string, UserProfile> = {};
+      results.forEach((profile) => {
+        if (profile) found[profile.uid] = profile;
+      });
+      if (Object.keys(found).length > 0) {
+        setFetchedConnectionProfiles((prev) => ({ ...prev, ...found }));
+      }
+    });
+    return () => { active = false; };
+  }, [profileUser?.uid, follows, friendships, users, fetchedConnectionProfiles]);
+
   if (!profileUser) {
     if (!profileLookupReady) return <div className="mx-auto mt-12 max-w-lg rounded-2xl border border-[#333345] bg-[#121729] p-8 text-center text-sm text-[#BFC9E5]">Loading reader profile…</div>;
     return (
@@ -205,62 +253,49 @@ export const ProfilePage: React.FC = () => {
     : profileFriendship.requesterId === currentUser?.uid
     ? 'Request sent'
     : 'Accept request';
-  const followerUsers = follows
+  const resolveConnectionUser = (uid: string, fallbackName?: string, fallbackAvatar?: string): UserProfile => {
+    const existing = users.find((user) => user.uid === uid) || fetchedConnectionProfiles[uid];
+    if (existing) return existing;
+    const now = new Date().toISOString();
+    return {
+      uid,
+      displayName: fallbackName || 'Reader',
+      username: `user_${uid.slice(-6)}`,
+      photoURL: fallbackAvatar || '',
+      coverURL: '',
+      bio: '',
+      followersCount: 0,
+      followingCount: 0,
+      booksCount: 0,
+      streakDays: 0,
+      points: 0,
+      isOnline: false,
+      showOnlineStatus: true,
+      publicActivity: true,
+      role: 'user',
+      createdAt: now,
+      updatedAt: now,
+    };
+  };
+  const followerUsers: UserProfile[] = follows
     .filter((follow) => follow.followingId === profileUser.uid)
-    .map((follow) => users.find((user) => user.uid === follow.followerId) || {
-      uid: follow.followerId,
-      displayName: follow.followerName || 'Reader',
-      username: `user_${follow.followerId.slice(-6)}`,
-      photoURL: '',
-      followersCount: 0,
-      followingCount: 0,
-      booksCount: 0,
-      streakDays: 0,
-      points: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    })
-    .filter((user): user is NonNullable<typeof user> => Boolean(user));
-  const followingUsers = follows
+    .map((follow) => resolveConnectionUser(follow.followerId, follow.followerName));
+  const followingUsers: UserProfile[] = follows
     .filter((follow) => follow.followerId === profileUser.uid)
-    .map((follow) => users.find((user) => user.uid === follow.followingId) || {
-      uid: follow.followingId,
-      displayName: 'Reader',
-      username: `user_${follow.followingId.slice(-6)}`,
-      photoURL: '',
-      followersCount: 0,
-      followingCount: 0,
-      booksCount: 0,
-      streakDays: 0,
-      points: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    })
-    .filter((user): user is NonNullable<typeof user> => Boolean(user));
-  const friendUsers = friendships
+    .map((follow) => resolveConnectionUser(follow.followingId, follow.followingName));
+  const friendUsers: UserProfile[] = friendships
     .filter(
       (friendship) =>
         friendship.status === 'accepted' &&
         (friendship.requesterId === profileUser.uid || friendship.receiverId === profileUser.uid)
     )
     .map((friendship) => {
-      const friendId =
-        friendship.requesterId === profileUser.uid ? friendship.receiverId : friendship.requesterId;
-      return users.find((user) => user.uid === friendId) || {
-        uid: friendId,
-        displayName: 'Reader',
-        username: `user_${friendId.slice(-6)}`,
-        photoURL: '',
-        followersCount: 0,
-        followingCount: 0,
-        booksCount: 0,
-        streakDays: 0,
-        points: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-    })
-    .filter((user): user is NonNullable<typeof user> => Boolean(user));
+      const isRequester = friendship.requesterId === profileUser.uid;
+      const friendId = isRequester ? friendship.receiverId : friendship.requesterId;
+      const friendName = isRequester ? friendship.receiverName : friendship.requesterName;
+      const friendAvatar = isRequester ? friendship.receiverAvatar : friendship.requesterAvatar;
+      return resolveConnectionUser(friendId, friendName, friendAvatar);
+    });
   const currentViewerFriendIds = new Set(
     friendships
       .filter(
@@ -526,6 +561,11 @@ export const ProfilePage: React.FC = () => {
       {(activeTab === 'followers' || activeTab === 'following' || activeTab === 'friends') && (
         <section className="space-y-3">
           <h2 className="font-display text-lg font-semibold capitalize">{activeTab}</h2>
+          {!isSelf && profilePeople.length < (activeTab === 'followers' ? displayedConnectionCounts.followersCount : activeTab === 'following' ? displayedConnectionCounts.followingCount : displayedConnectionCounts.friendsCount) && (
+            <p className="rounded-xl border border-amber-500/25 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 dark:bg-amber-950/20 dark:text-amber-200">
+              For privacy, only connections you share with {profileUser.displayName} are listed here. Total count: {(activeTab === 'followers' ? displayedConnectionCounts.followersCount : activeTab === 'following' ? displayedConnectionCounts.followingCount : displayedConnectionCounts.friendsCount).toLocaleString()}.
+            </p>
+          )}
           {profilePeople.length > 0 ? (
             <div className="divide-y divide-[#F1F1F4] rounded-xl border border-[#DDDDE3] bg-white dark:divide-[#2C2C35] dark:border-[#2C2C35] dark:bg-[#16161A]">
               {profilePeople.map((person) => (
@@ -555,7 +595,17 @@ export const ProfilePage: React.FC = () => {
 
       {(activeTab === 'overview' || activeTab === 'books') && (
         <section className="space-y-4">
-          <h2 className="font-display text-lg font-semibold">Published Books</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-semibold">Published Books</h2>
+            {isSelf && (
+              <Link
+                to="/create"
+                className="text-xs font-semibold text-[#E43136] hover:underline"
+              >
+                Manage My Books
+              </Link>
+            )}
+          </div>
           {userPublishedBooks.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-5">
               {userPublishedBooks.map((b) => (
@@ -576,15 +626,14 @@ export const ProfilePage: React.FC = () => {
                         if (window.confirm(`Delete book "${b.title}"? This cannot be undone.`)) {
                           try {
                             await deleteBook(b.id);
-                            addToast(`Deleted book "${b.title}".`, 'success');
                           } catch (err) {
                             console.error('Failed to delete book:', err);
-                            addToast('Could not delete that book.', 'error');
                           }
                         }
                       }}
                       title="Delete book"
-                      className="absolute top-2 left-2 p-1.5 rounded-lg bg-red-600/90 text-white shadow-md hover:bg-red-700 transition-colors cursor-pointer sm:opacity-0 sm:group-hover/book:opacity-100"
+                      aria-label={`Delete ${b.title}`}
+                      className="absolute top-2 left-2 z-10 p-1.5 rounded-lg bg-red-600/95 text-white shadow-md hover:bg-red-700 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -814,6 +863,16 @@ export const ProfilePage: React.FC = () => {
               ? friendUsers
               : undefined
           }
+          expectedCount={
+            connectionsModal === 'followers'
+              ? displayedConnectionCounts.followersCount
+              : connectionsModal === 'following'
+              ? displayedConnectionCounts.followingCount
+              : connectionsModal === 'friends'
+              ? displayedConnectionCounts.friendsCount
+              : undefined
+          }
+          isSelf={isSelf}
           books={connectionsModal === 'books' ? userPublishedBooks : undefined}
           onClose={() => setConnectionsModal(null)}
         />

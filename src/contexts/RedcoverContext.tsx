@@ -456,6 +456,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           booksCount: Math.max(0, Math.round(Number(mappedAndroid?.booksCount) || 0)),
           streakDays: Math.max(0, Math.round(Number(mappedAndroid?.streakDays) || 0)),
           points: Math.max(0, Math.round(Number(mappedAndroid?.points) || 0)),
+          membershipPlan: 'free' as const,
           isOnline: true,
           showOnlineStatus: true,
           publicActivity: true,
@@ -630,7 +631,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           bumpSync();
         }
       },
-      () => {}
+      (err) => {
+        console.warn('privateInfo listener warning:', err);
+      }
     );
 
     return () => {
@@ -705,7 +708,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setPublicReadingProgress(list);
         bumpSync();
       },
-      () => {}
+      (err) => {
+        console.warn('publicReadingProgress listener warning:', err);
+      }
     );
 
     const qPosts = query(collection(db, 'posts'), where('visibility', '==', 'public'));
@@ -737,7 +742,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         );
         bumpSync();
       },
-      () => {}
+      (err) => {
+        console.warn('postLikes listener warning:', err);
+      }
     );
 
     const qPostComments = query(collection(db, 'postComments'));
@@ -1672,7 +1679,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           coverURL: book.coverURL && book.coverURL.length <= 5000 ? book.coverURL : '',
           fileURL: book.fileURL && book.fileURL.length <= 5000 ? book.fileURL : '',
           format: book.format === 'pdf' ? ('pdf' as const) : ('story' as const),
-          availableModes: book.availableModes,
+          ...(Array.isArray(book.availableModes) && book.availableModes.length > 0
+            ? { availableModes: book.availableModes.slice(0, 3) }
+            : {}),
           category: safeCategory,
           language: safeLanguage,
           rating: safeRating,
@@ -1755,6 +1764,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           booksCount: 0,
           streakDays: 0,
           points: 0,
+          membershipPlan: 'free' as const,
           isOnline: true,
           showOnlineStatus: true,
           publicActivity: true,
@@ -1884,7 +1894,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
       const safeBookId = sanitizeId(book.id, 'book');
-      const likeId = sanitizeId(`${firebaseUser.uid}_${safeBookId}`, 'like');
+      const likeId = sanitizeId(`${firebaseUser.uid}_${safeBookId}`, 'like').slice(0, 128);
       const existingLike = likedBooks.find(
         (l) => (l.userId === firebaseUser.uid && (l.bookId === safeBookId || l.bookId === book.id)) || l.id === likeId
       );
@@ -1949,11 +1959,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
           const nextLikes = Math.max(0, Math.round(Number(book.likes) || 1) - 1);
           await updateDoc(bookRef, {
-            likes: increment(-1),
+            likes: nextLikes,
             updatedAt: serverTimestamp(),
-          }).catch(async () => {
-            await updateDoc(bookRef, { likes: nextLikes, updatedAt: serverTimestamp() });
-          });
+          }).catch(() => {});
           try {
             await updateDoc(doc(defaultDb, 'books', book.id), { likes: nextLikes });
           } catch {}
@@ -1981,7 +1989,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             likes: increment(1),
             updatedAt: serverTimestamp(),
           }).catch(async () => {
-            await updateDoc(bookRef, { likes: nextLikes, updatedAt: serverTimestamp() });
+            await updateDoc(bookRef, { likes: nextLikes, updatedAt: serverTimestamp() }).catch(() => {});
           });
           try {
             await updateDoc(doc(defaultDb, 'books', book.id), { likes: nextLikes });
@@ -2399,7 +2407,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           episodeNumber: bookInput.contentType === 'graphic_novel'
             ? Math.max(1, Math.min(9999, Math.round(Number(bookInput.episodeNumber) || 1)))
             : 0,
-          availableModes: bookInput.availableModes,
+          ...(Array.isArray(bookInput.availableModes) && bookInput.availableModes.length > 0
+            ? { availableModes: bookInput.availableModes.slice(0, 3) }
+            : {}),
           category: safeCategory,
           language: safeLanguage,
           chaptersCount: persistedChapterCount,
@@ -2545,18 +2555,58 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const deleteBook = useCallback(
     async (bookId: string) => {
-      if (!firebaseUser) return;
-      try {
-        await deleteDoc(doc(db, 'books', bookId));
-        try {
-          await deleteDoc(doc(defaultDb, 'books', bookId));
-        } catch {}
-        addToast('Book deleted from Firebase.', 'info');
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, `books/${bookId}`);
+      if (!firebaseUser) {
+        addToast('Please sign in to delete your book.', 'error');
+        throw new Error('Authentication required to delete a book.');
       }
+      const targetBook = books.find((b) => b.id === bookId);
+      const safeBookId = sanitizeId(bookId, 'book');
+      let deletedAnywhere = false;
+      let lastError: unknown = null;
+
+      // Attempt deletion from named Redcover database
+      try {
+        await deleteDoc(doc(db, 'books', safeBookId));
+        deletedAnywhere = true;
+      } catch (err) {
+        lastError = err;
+        if (bookId !== safeBookId) {
+          try {
+            await deleteDoc(doc(db, 'books', bookId));
+            deletedAnywhere = true;
+            lastError = null;
+          } catch (err2) {
+            lastError = err2;
+          }
+        }
+      }
+
+      // Also attempt deletion from legacy (default) database if present
+      try {
+        await deleteDoc(doc(defaultDb, 'books', bookId));
+        deletedAnywhere = true;
+      } catch {
+        // Optional legacy database
+      }
+
+      if (!deletedAnywhere && lastError) {
+        addToast('Could not delete this book. You can only delete books you own.', 'error');
+        handleFirestoreError(lastError, OperationType.DELETE, `books/${bookId}`);
+        throw lastError;
+      }
+
+      // Immediately reflect deletion across all local book caches
+      const removeBook = (list: Book[]) => list.filter((b) => b.id !== bookId && b.id !== safeBookId);
+      setFirestoreBooks(removeBook);
+      setDefaultDbBooks(removeBook);
+      setRtdbBooks(removeBook);
+      setMyAuthoredBooks(removeBook);
+      setSavedBooks((prev) => prev.filter((s) => s.bookId !== bookId && s.bookId !== safeBookId));
+      setLikedBooks((prev) => prev.filter((l) => l.bookId !== bookId && l.bookId !== safeBookId));
+
+      addToast(`Deleted "${targetBook?.title || 'book'}".`, 'success');
     },
-    [firebaseUser, addToast]
+    [firebaseUser, books, sanitizeId, addToast]
   );
 
   const updateBookStatusAdmin = useCallback(
@@ -2731,6 +2781,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           booksCount: Math.max(0, Math.round(Number(targetUser.booksCount) || 0)),
           streakDays: Math.max(0, Math.round(Number(targetUser.streakDays) || 0)),
           points: Math.max(0, Math.round(Number(targetUser.points) || 0)),
+          membershipPlan: 'free' as const,
           isOnline: Boolean(targetUser.isOnline ?? true),
           showOnlineStatus: Boolean(targetUser.showOnlineStatus ?? true),
           publicActivity: Boolean(targetUser.publicActivity ?? true),
@@ -4413,23 +4464,24 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             await deleteDoc(doc(db, 'postLikes', existingLike.id));
           }
           if (backingPost) {
-            await setDoc(doc(db, 'posts', backingPost.id), {
-              ...backingPost,
-              likesCount: increment(-1),
+            const nextCount = Math.max(0, Math.round(Number(backingPost.likesCount) || 1) - 1);
+            await updateDoc(doc(db, 'posts', backingPost.id), {
+              likesCount: nextCount,
               updatedAt: serverTimestamp(),
-            }, { merge: true }).catch(() => {});
+            }).catch(() => {});
           }
           if (bookSync) {
-            await ensureBookInFirestore(bookSync);
+            await ensureBookInFirestore(bookSync).catch(() => {});
             if (existingBookLike) {
               await deleteDoc(doc(db, 'likes', existingBookLike.id)).catch(() => {});
             }
+            const nextBookLikes = Math.max(0, Math.round(Number(bookSync.likes) || 1) - 1);
             await updateDoc(doc(db, 'books', safeBookSyncId), {
-              likes: increment(-1),
+              likes: nextBookLikes,
               updatedAt: serverTimestamp(),
             }).catch(() => {});
             try {
-              await updateDoc(doc(defaultDb, 'books', bookSync.id), { likes: increment(-1) });
+              await updateDoc(doc(defaultDb, 'books', bookSync.id), { likes: nextBookLikes });
             } catch {}
           }
         } else {
@@ -4440,15 +4492,14 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             createdAt: serverTimestamp(),
           });
           if (backingPost) {
-            await setDoc(doc(db, 'posts', backingPost.id), {
-              ...backingPost,
+            await updateDoc(doc(db, 'posts', backingPost.id), {
               likesCount: increment(1),
               updatedAt: serverTimestamp(),
-            }, { merge: true }).catch(() => {});
+            }).catch(() => {});
           }
           if (bookSync) {
-            await ensureBookInFirestore(bookSync);
-            const bookLikeId = sanitizeId(`${firebaseUser.uid}_${safeBookSyncId}`, 'like');
+            await ensureBookInFirestore(bookSync).catch(() => {});
+            const bookLikeId = sanitizeId(`${firebaseUser.uid}_${safeBookSyncId}`, 'like').slice(0, 128);
             await setDoc(doc(db, 'likes', bookLikeId), {
               id: bookLikeId,
               userId: firebaseUser.uid,
@@ -4456,12 +4507,18 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               targetAuthorId: sanitizeId(bookSync.authorId || firebaseUser.uid, 'author'),
               createdAt: serverTimestamp(),
             }).catch(() => {});
+            const nextBookLikes = Math.max(0, Math.round(Number(bookSync.likes) || 0)) + 1;
             await updateDoc(doc(db, 'books', safeBookSyncId), {
               likes: increment(1),
               updatedAt: serverTimestamp(),
-            }).catch(() => {});
+            }).catch(async () => {
+              await updateDoc(doc(db, 'books', safeBookSyncId), {
+                likes: nextBookLikes,
+                updatedAt: serverTimestamp(),
+              }).catch(() => {});
+            });
             try {
-              await updateDoc(doc(defaultDb, 'books', bookSync.id), { likes: increment(1) });
+              await updateDoc(doc(defaultDb, 'books', bookSync.id), { likes: nextBookLikes });
             } catch {}
           }
 
@@ -4641,6 +4698,11 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updatedAt: nowIso,
       });
 
+      if (!firebaseUser) {
+        addToast('Please sign in to post a comment.', 'info');
+        throw new Error('Please sign in to post a comment.');
+      }
+
       setLocalPostComments((prev) => {
         const next = [...prev.filter((c) => c.id !== commentId), optimisticComment];
         try {
@@ -4648,11 +4710,6 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } catch {}
         return next;
       });
-      addToast('Comment posted!', 'success');
-
-      if (!firebaseUser) {
-        return;
-      }
 
       try {
         await ensureUserProfile(firebaseUser);
@@ -4673,16 +4730,17 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } catch {}
 
         if (backingPost) {
-          await setDoc(doc(db, 'posts', backingPost.id), {
-            ...backingPost,
+          await updateDoc(doc(db, 'posts', backingPost.id), {
             commentsCount: increment(1),
             updatedAt: serverTimestamp(),
-          }, { merge: true }).catch(() => {});
+          }).catch(() => {});
         }
+
+        addToast('Comment posted!', 'success');
 
         // Send real-time notification to post/comment author
         const recipientUid = options?.targetAuthorId || backingPost?.authorId;
-        if (firebaseUser && recipientUid && recipientUid !== firebaseUser.uid) {
+        if (recipientUid && recipientUid !== firebaseUser.uid) {
           const safeRecip = sanitizeId(recipientUid, 'user');
           const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
           const isReply = Boolean(options?.parentId);
@@ -4704,7 +4762,15 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }).catch(() => {});
         }
       } catch (error) {
-        console.warn('Firestore comment sync warning (kept in local cache):', error);
+        setLocalPostComments((prev) => {
+          const next = prev.filter((c) => c.id !== commentId);
+          try {
+            localStorage.setItem('rc_local_post_comments_v1', JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+        handleFirestoreError(error, OperationType.CREATE, `postComments/${commentId}`);
+        throw new Error('Could not save your comment. Please make sure you are signed in and try again.');
       }
     },
     [firebaseUser, currentUser, ensureUserProfile, sanitizeId, addToast]
@@ -4790,11 +4856,11 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
         if (backingPost) {
           const dec = 1 + childReplies.length;
-          await setDoc(doc(db, 'posts', backingPost.id), {
-            ...backingPost,
-            commentsCount: increment(-dec),
+          const nextCount = Math.max(0, Math.round(Number(backingPost.commentsCount) || dec) - dec);
+          await updateDoc(doc(db, 'posts', backingPost.id), {
+            commentsCount: nextCount,
             updatedAt: serverTimestamp(),
-          }, { merge: true }).catch(() => {});
+          }).catch(() => {});
         }
       } catch (error) {
         console.warn('Comment delete sync warning:', error);

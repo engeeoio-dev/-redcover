@@ -457,6 +457,7 @@ export const BookDetailsPage: React.FC = () => {
     shareBookToFriends,
     toggleSaveBook,
     toggleLikeBook,
+    deleteBook,
     toggleFollowUser,
     submitReport,
     incrementBookView,
@@ -567,6 +568,7 @@ export const BookDetailsPage: React.FC = () => {
   const [showShareModal, setShowShareModal] = useState(false);
   const [showSendModal, setShowSendModal] = useState(false);
   const [showCommentsModal, setShowCommentsModal] = useState(false);
+  const [commentsModalTab, setCommentsModalTab] = useState<'book' | 'chapters' | 'paragraphs'>('book');
   const [likeAnimKey, setLikeAnimKey] = useState(0);
   const [followAuthorBusy, setFollowAuthorBusy] = useState(false);
 
@@ -750,7 +752,16 @@ export const BookDetailsPage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setShowCommentsModal(true)}
+                onClick={() => {
+                  if (bookOverallComments.length === 0) {
+                    if (chapterCommentsList.length > 0) setCommentsModalTab('chapters');
+                    else if (paragraphCommentsList.length > 0) setCommentsModalTab('paragraphs');
+                    else setCommentsModalTab('book');
+                  } else {
+                    setCommentsModalTab('book');
+                  }
+                  setShowCommentsModal(true);
+                }}
                 aria-label={`Open comments (${totalBookCommentsCount})`}
                 className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#181820] px-1 py-2 text-[10px] font-semibold leading-none text-[#202020] dark:text-[#F4F4F6] transition-all hover:border-[#E43136] hover:text-[#E43136] active:scale-95 cursor-pointer sm:gap-1"
               >
@@ -946,6 +957,26 @@ export const BookDetailsPage: React.FC = () => {
                 <span>Share</span>
               </button>
 
+              {currentUser && book.authorId === currentUser.uid && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!window.confirm(`Delete "${book.title}"? This cannot be undone.`)) return;
+                    try {
+                      await deleteBook(book.id);
+                      navigate('/create');
+                    } catch (err) {
+                      console.error('Failed to delete book:', err);
+                    }
+                  }}
+                  title="Delete your book"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-[11px] font-semibold text-red-600 transition-colors hover:bg-red-100 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-400 cursor-pointer sm:text-xs"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setReportModalOpen(true)}
@@ -1116,19 +1147,85 @@ export const BookDetailsPage: React.FC = () => {
                 <X className="h-5 w-5" />
               </button>
             </header>
+            {(chapterCommentsList.length > 0 || paragraphCommentsList.length > 0) && (
+              <div className="flex shrink-0 items-center gap-1 border-b border-[#ECECF0] px-3 py-2 dark:border-[#2C2C35] sm:px-5">
+                {([
+                  { id: 'book' as const, label: `Book (${bookOverallComments.length})` },
+                  { id: 'chapters' as const, label: `Chapters (${chapterCommentsList.length})` },
+                  { id: 'paragraphs' as const, label: `Paragraphs (${paragraphCommentsList.length})` },
+                ]).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setCommentsModalTab(tab.id)}
+                    className={`rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      commentsModalTab === tab.id
+                        ? 'bg-[#E43136] text-white'
+                        : 'text-[#777780] hover:bg-[#F1F1F4] hover:text-[#202020] dark:text-[#A4A4AE] dark:hover:bg-[#25252D]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="min-h-0 flex-1 overflow-hidden px-3 pt-3 sm:px-5 sm:pt-4">
-              <CommentThread
-                postId={bookPubPostKey}
-                postAuthorId={book.authorId}
-                postAuthorName={book.authorName}
-                targetTitle={book.title}
-                postLink={`/book/${book.id}`}
-                expanded
-                stickyComposer
-                onToggleExpand={(expanded) => {
-                  if (!expanded) setShowCommentsModal(false);
-                }}
-              />
+              {commentsModalTab === 'book' && (
+                <CommentThread
+                  postId={bookPubPostKey}
+                  postAuthorId={book.authorId}
+                  postAuthorName={book.authorName}
+                  targetTitle={book.title}
+                  postLink={`/book/${book.id}`}
+                  expanded
+                  stickyComposer
+                  onToggleExpand={(expanded) => {
+                    if (!expanded) setShowCommentsModal(false);
+                  }}
+                />
+              )}
+              {commentsModalTab === 'chapters' && (
+                <div className="h-full overflow-y-auto space-y-2.5 pb-4">
+                  {chapterCommentsList.length > 0 ? chapterCommentsList.map(({ comment, chapterNumber }) => (
+                    <div key={comment.id} className="rounded-xl border border-[#ECECF0] bg-[#FAFAFB] p-3 dark:border-[#2C2C35] dark:bg-[#1B1B22]">
+                      <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-[#202020] dark:text-[#F4F4F6]">{comment.userName}</span>
+                        <Link
+                          to={`/read/${book.id}?mode=text&ch=${chapterNumber}`}
+                          onClick={() => setShowCommentsModal(false)}
+                          className="rounded-full bg-[#E43136]/10 px-2 py-0.5 text-[10px] font-bold text-[#E43136] hover:underline"
+                        >
+                          Ch. {chapterNumber}
+                        </Link>
+                      </div>
+                      <p className="text-xs text-[#303038] dark:text-[#DDDDE6]">{comment.text}</p>
+                    </div>
+                  )) : (
+                    <p className="py-8 text-center text-xs text-[#777780]">No chapter comments yet.</p>
+                  )}
+                </div>
+              )}
+              {commentsModalTab === 'paragraphs' && (
+                <div className="h-full overflow-y-auto space-y-2.5 pb-4">
+                  {paragraphCommentsList.length > 0 ? paragraphCommentsList.map(({ comment, chapterNumber, paragraphIdx }) => (
+                    <div key={comment.id} className="rounded-xl border border-[#ECECF0] bg-[#FAFAFB] p-3 dark:border-[#2C2C35] dark:bg-[#1B1B22]">
+                      <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-[#202020] dark:text-[#F4F4F6]">{comment.userName}</span>
+                        <Link
+                          to={`/read/${book.id}?mode=text&ch=${chapterNumber}`}
+                          onClick={() => setShowCommentsModal(false)}
+                          className="rounded-full bg-[#E43136]/10 px-2 py-0.5 text-[10px] font-bold text-[#E43136] hover:underline"
+                        >
+                          Ch. {chapterNumber} · ¶{paragraphIdx + 1}
+                        </Link>
+                      </div>
+                      <p className="text-xs text-[#303038] dark:text-[#DDDDE6]">{comment.text}</p>
+                    </div>
+                  )) : (
+                    <p className="py-8 text-center text-xs text-[#777780]">No paragraph comments yet.</p>
+                  )}
+                </div>
+              )}
             </div>
           </section>
         </div>

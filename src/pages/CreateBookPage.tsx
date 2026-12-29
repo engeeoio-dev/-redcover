@@ -73,6 +73,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     savedBooks,
     readingProgress,
     publishOrSaveBook,
+    deleteBook,
     toggleSaveBook,
     toggleLikeBook,
     addToast,
@@ -419,6 +420,22 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
                           className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#E43136]/10 px-3 py-2 text-xs font-semibold text-[#E43136] hover:bg-[#E43136]/20 transition-colors cursor-pointer"
                         >
                           <Edit3 className="h-3.5 w-3.5" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!window.confirm(`Delete "${book.title}"? This cannot be undone.`)) return;
+                            try {
+                              await deleteBook(book.id);
+                            } catch (err) {
+                              console.error('Failed to delete book:', err);
+                            }
+                          }}
+                          title="Delete book"
+                          aria-label={`Delete ${book.title}`}
+                          className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-100 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-400 dark:hover:bg-red-950/50 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>

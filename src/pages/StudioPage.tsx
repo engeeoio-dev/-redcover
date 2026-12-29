@@ -1161,10 +1161,8 @@ export const StudioPage: React.FC = () => {
     if (!window.confirm(`Delete "${book.title}"? This cannot be undone.`)) return;
     try {
       await deleteBook(book.id);
-      addToast(`Deleted "${book.title}".`, 'success');
     } catch (error) {
       console.error('Failed to delete book:', error);
-      addToast('Could not delete that book.', 'error');
     }
   };
 

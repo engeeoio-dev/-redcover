@@ -10,6 +10,8 @@ interface ProfileConnectionsModalProps {
   kind: ProfileConnectionKind;
   profileName: string;
   people?: UserProfile[];
+  expectedCount?: number;
+  isSelf?: boolean;
   books?: Book[];
   canRemovePeople?: boolean;
   onRemovePerson?: (person: UserProfile) => Promise<void>;
@@ -28,6 +30,8 @@ export const ProfileConnectionsModal: React.FC<ProfileConnectionsModalProps> = (
   kind,
   profileName,
   people = [],
+  expectedCount,
+  isSelf = false,
   books = [],
   canRemovePeople = false,
   onRemovePerson,
@@ -83,6 +87,11 @@ export const ProfileConnectionsModal: React.FC<ProfileConnectionsModalProps> = (
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+          {!isBookList && !isSelf && typeof expectedCount === 'number' && expectedCount > people.length && (
+            <p className="mb-3 rounded-xl border border-amber-500/25 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:bg-amber-950/20 dark:text-amber-200">
+              Showing {people.length} shared {people.length === 1 ? 'connection' : 'connections'} out of {expectedCount.toLocaleString()} total. Other users&apos; full lists are private.
+            </p>
+          )}
           {isEmpty ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#DDDEE5] px-5 py-12 text-center dark:border-[#34343E]">
               {isBookList ? <BookOpen className="mb-3 h-7 w-7 text-[#E43136]" /> : <Users className="mb-3 h-7 w-7 text-[#E43136]" />}
