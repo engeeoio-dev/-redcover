@@ -22,11 +22,15 @@ const RTC_CONFIG: RTCConfiguration = {
         'stun:stun2.l.google.com:19302',
         'stun:stun3.l.google.com:19302',
         'stun:stun4.l.google.com:19302',
+        'stun:stun.services.mozilla.com',
+        'stun:stun.stunprotocol.org:3478',
       ],
     },
     { urls: ['stun:global.stun.twilio.com:3478'] },
   ],
   iceCandidatePoolSize: 10,
+  bundlePolicy: 'max-bundle',
+  rtcpMuxPolicy: 'require',
 };
 
 const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
@@ -78,6 +82,8 @@ interface SignalDocData {
   calleeId?: string;
   offer?: RTCSessionDescriptionInit;
   answer?: RTCSessionDescriptionInit;
+  iceRestartId?: number;
+  answerRestartId?: number;
   startedAt?: number;
   connectedAt?: number;
 }
@@ -108,7 +114,18 @@ export function useCoReadingVoiceCall(params: {
   const connectedAtRef = useRef<number | null>(null);
   const statusRef = useRef<VoiceCallStatus>('idle');
   const activeRoleRef = useRef<'caller' | 'callee' | null>(null);
+  const iceRestartAttemptsRef = useRef(0);
+  const iceRecoveryTimerRef = useRef<number | null>(null);
+  const lastIceRestartIdRef = useRef<number>(0);
+  const lastAnswerRestartIdRef = useRef<number>(0);
   const signalRef = doc(db, 'readingSessions', sessionId, 'call', 'signal');
+
+  const clearRecoveryTimer = useCallback(() => {
+    if (iceRecoveryTimerRef.current !== null) {
+      window.clearTimeout(iceRecoveryTimerRef.current);
+      iceRecoveryTimerRef.current = null;
+    }
+  }, []);
 
   const playRemoteAudio = useCallback(async () => {
     const el = remoteAudioRef.current;
@@ -136,6 +153,29 @@ export function useCoReadingVoiceCall(params: {
     }
   }, []);
 
+  const triggerIceRestart = useCallback(async () => {
+    const pc = pcRef.current;
+    if (!pc || statusRef.current !== 'connected') return;
+    if (activeRoleRef.current !== 'caller') return;
+    if (iceRestartAttemptsRef.current >= 2) {
+      setErrorMsg('Audio route blocked by network (strict NAT/firewall). Try Wi-Fi or restart call.');
+      return;
+    }
+    iceRestartAttemptsRef.current += 1;
+    try {
+      const restartId = Date.now();
+      lastIceRestartIdRef.current = restartId;
+      const offer = await pc.createOffer({ iceRestart: true, offerToReceiveAudio: true });
+      await pc.setLocalDescription(offer);
+      await updateDoc(signalRef, {
+        offer: { type: offer.type, sdp: offer.sdp },
+        iceRestartId: restartId,
+      });
+    } catch (err) {
+      console.warn('Automatic ICE restart failed:', err);
+    }
+  }, [signalRef]);
+
   const attachPeerHandlers = useCallback(
     (pc: RTCPeerConnection) => {
       const remoteStream = new MediaStream();
@@ -160,16 +200,42 @@ export function useCoReadingVoiceCall(params: {
       };
 
       pc.oniceconnectionstatechange = () => {
-        setIceState(pc.iceConnectionState);
-        if (pc.iceConnectionState === 'failed') {
-          setErrorMsg('Audio route blocked by network (strict NAT/firewall). Try Wi-Fi or restart call.');
-        } else if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        const state = pc.iceConnectionState;
+        setIceState(state);
+        clearRecoveryTimer();
+
+        if (state === 'connected' || state === 'completed') {
+          iceRestartAttemptsRef.current = 0;
           setErrorMsg('');
           void playRemoteAudio();
+          return;
+        }
+
+        if (state === 'failed') {
+          if (activeRoleRef.current === 'caller' && iceRestartAttemptsRef.current < 2) {
+            void triggerIceRestart();
+          } else {
+            setErrorMsg('Audio route blocked by network (strict NAT/firewall). Try Wi-Fi or restart call.');
+          }
+          return;
+        }
+
+        if (state === 'disconnected' || state === 'checking') {
+          const delayMs = state === 'disconnected' ? 4000 : 12000;
+          iceRecoveryTimerRef.current = window.setTimeout(() => {
+            if (!pcRef.current || statusRef.current !== 'connected') return;
+            const cur = pcRef.current.iceConnectionState;
+            if (cur === 'connected' || cur === 'completed') return;
+            if (activeRoleRef.current === 'caller' && iceRestartAttemptsRef.current < 2) {
+              void triggerIceRestart();
+            } else if (iceRestartAttemptsRef.current >= 2) {
+              setErrorMsg('Audio route timed out. Check network or restart call.');
+            }
+          }, delayMs);
         }
       };
     },
-    [playRemoteAudio]
+    [playRemoteAudio, clearRecoveryTimer, triggerIceRestart]
   );
 
   useEffect(() => {
@@ -177,6 +243,7 @@ export function useCoReadingVoiceCall(params: {
   }, [status]);
 
   const cleanupPeer = useCallback(() => {
+    clearRecoveryTimer();
     if (unsubCandidatesRef.current) {
       unsubCandidatesRef.current();
       unsubCandidatesRef.current = null;
@@ -184,6 +251,7 @@ export function useCoReadingVoiceCall(params: {
     if (pcRef.current) {
       pcRef.current.ontrack = null;
       pcRef.current.onicecandidate = null;
+      pcRef.current.oniceconnectionstatechange = null;
       pcRef.current.close();
       pcRef.current = null;
     }
@@ -198,13 +266,16 @@ export function useCoReadingVoiceCall(params: {
     pendingCandidatesRef.current = [];
     activeRoleRef.current = null;
     connectedAtRef.current = null;
+    iceRestartAttemptsRef.current = 0;
+    lastIceRestartIdRef.current = 0;
+    lastAnswerRestartIdRef.current = 0;
     setMuted(false);
     setSpeakerMuted(false);
     setAudioBlocked(false);
     setIceState('new');
     setDurationSec(0);
     setStatus('idle');
-  }, []);
+  }, [clearRecoveryTimer]);
 
   // Live timer tick when call is connected
   useEffect(() => {
@@ -218,6 +289,24 @@ export function useCoReadingVoiceCall(params: {
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
   }, [status]);
+
+  // Auto-cancel outgoing call if unanswered after 45 seconds
+  useEffect(() => {
+    if (status !== 'calling') return;
+    const timer = window.setTimeout(() => {
+      if (statusRef.current !== 'calling') return;
+      void (async () => {
+        try {
+          await updateDoc(signalRef, { status: 'ended' }).catch(() => {});
+          await onLogCallEvent(`📞 Call unanswered · ${formatTimeStamp()}`);
+        } finally {
+          cleanupPeer();
+          void deleteSessionCallData(sessionId);
+        }
+      })();
+    }, 45000);
+    return () => window.clearTimeout(timer);
+  }, [status, sessionId, signalRef, cleanupPeer, onLogCallEvent]);
 
   // Listen to Firestore call signaling doc
   useEffect(() => {
@@ -248,6 +337,44 @@ export function useCoReadingVoiceCall(params: {
             void playRemoteAudio();
           } catch (err) {
             console.error('Failed to set remote answer:', err);
+          }
+        } else if (
+          pc &&
+          data.answerRestartId &&
+          data.answerRestartId !== lastAnswerRestartIdRef.current
+        ) {
+          lastAnswerRestartIdRef.current = data.answerRestartId;
+          try {
+            await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+            await flushPendingCandidates();
+          } catch (err) {
+            console.warn('Failed to apply restarted remote answer:', err);
+          }
+        }
+        return;
+      }
+
+      if (
+        data.status === 'connected' &&
+        data.offer &&
+        data.iceRestartId &&
+        data.iceRestartId !== lastIceRestartIdRef.current &&
+        activeRoleRef.current === 'callee'
+      ) {
+        const pc = pcRef.current;
+        if (pc) {
+          lastIceRestartIdRef.current = data.iceRestartId;
+          try {
+            await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+            await flushPendingCandidates();
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            await updateDoc(signalRef, {
+              answer: { type: answer.type, sdp: answer.sdp },
+              answerRestartId: data.iceRestartId,
+            });
+          } catch (err) {
+            console.warn('Failed to respond to ICE restart offer:', err);
           }
         }
         return;
