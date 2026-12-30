@@ -158,6 +158,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
     inChat: boolean;
     lastSeenAt: number;
   }>({ inChat: false, lastSeenAt: 0 });
+  const [eyesVisible, setEyesVisible] = useState(false);
+  const [eyesExiting, setEyesExiting] = useState(false);
+
+  useEffect(() => {
+    if (partnerChatPresence.inChat) {
+      setEyesExiting(false);
+      setEyesVisible(true);
+      return;
+    }
+    if (!eyesVisible) return;
+    setEyesExiting(true);
+    const t = window.setTimeout(() => {
+      setEyesVisible(false);
+      setEyesExiting(false);
+    }, 220);
+    return () => window.clearTimeout(t);
+  }, [partnerChatPresence.inChat, eyesVisible]);
   const [contactDetailsOpen, setContactDetailsOpen] = useState(false);
   const [profilePreviewOpen, setProfilePreviewOpen] = useState(false);
   const [profileSearchOpen, setProfileSearchOpen] = useState(false);
@@ -803,6 +820,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
               })
             )}
             <div ref={messagesEndRef} />
+            {otherIsTyping && (
+              <div className="flex items-end justify-start px-1 pt-1">
+                <div className="inline-flex items-center gap-1 rounded-2xl rounded-bl-xs border border-[#E5E5EB] bg-white px-3.5 py-2.5 shadow-2xs dark:border-[#2C2C3A] dark:bg-[#1E1E28]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#777780] dark:bg-[#A4A4AE] animate-bounce" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#777780] dark:bg-[#A4A4AE] animate-bounce [animation-delay:140ms]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#777780] dark:bg-[#A4A4AE] animate-bounce [animation-delay:280ms]" />
+                </div>
+              </div>
+            )}
             {(() => {
               const lastVisible = [...messages]
                 .reverse()
@@ -824,11 +850,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 return `Seen ${days} ${days === 1 ? 'day' : 'days'} ago`;
               };
 
-              if (partnerChatPresence.inChat) {
+              if (eyesVisible) {
                 return (
-                  <div className="flex items-center justify-start px-1 pt-0.5">
+                  <div className="flex items-center justify-start overflow-hidden px-1 pt-1">
                     <span
-                      className="inline-flex items-center gap-1 text-sm leading-none select-none"
+                      className={`inline-flex items-center text-xl sm:text-2xl leading-none select-none ${
+                        eyesExiting ? 'rc-eyes-exit' : 'rc-eyes-watch'
+                      }`}
                       title={`${otherName} is viewing this chat`}
                     >
                       👀
