@@ -105,6 +105,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     bookViewType?: StudioBookViewType;
     seriesId?: string;
     seriesTitle?: string;
+    seriesCoverURL?: string;
     episodeNumber?: number;
     coverURL: string;
     fileURL: string;
@@ -128,8 +129,11 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
   const [studioBookViewType, setStudioBookViewType] = useState<StudioBookViewType>(uploadFirst ? 'original' : 'text');
   const [studioSeriesId, setStudioSeriesId] = useState('');
   const [studioSeriesTitle, setStudioSeriesTitle] = useState('');
+  const [studioSeriesCoverURL, setStudioSeriesCoverURL] = useState('');
   const [studioEpisodeNumber, setStudioEpisodeNumber] = useState(1);
   const [uploadingStudioCover, setUploadingStudioCover] = useState(false);
+  const [uploadingSeriesPoster, setUploadingSeriesPoster] = useState(false);
+  const [seriesPosterCropFile, setSeriesPosterCropFile] = useState<File | null>(null);
   const [uploadingStudioPdf, setUploadingStudioPdf] = useState(false);
   const [studioCoverCropFile, setStudioCoverCropFile] = useState<File | null>(null);
   const [extractingPdf, setExtractingPdf] = useState(false);
@@ -164,6 +168,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     setStudioBookViewType(uploadFirst ? 'original' : 'text');
     setStudioSeriesId('');
     setStudioSeriesTitle('');
+    setStudioSeriesCoverURL('');
     setStudioEpisodeNumber(1);
     setStudioProgressPct(0);
     setStudioProgressStage('');
@@ -189,6 +194,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
       setStudioBookViewType('comic');
       setStudioSeriesId(existing.seriesId || '');
       setStudioSeriesTitle(existing.seriesTitle || existing.title || '');
+      setStudioSeriesCoverURL(existing.seriesCoverURL || '');
       setStudioEpisodeNumber(existing.episodeNumber || 1);
     } else if (existing.availableModes?.length === 1) {
       const only = existing.availableModes[0];
@@ -226,6 +232,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
       if (saved.bookViewType) setStudioBookViewType(saved.bookViewType);
       if (typeof saved.seriesId === 'string') setStudioSeriesId(saved.seriesId);
       if (typeof saved.seriesTitle === 'string') setStudioSeriesTitle(saved.seriesTitle);
+      if (typeof saved.seriesCoverURL === 'string') setStudioSeriesCoverURL(saved.seriesCoverURL);
       if (typeof saved.episodeNumber === 'number' && saved.episodeNumber >= 1) setStudioEpisodeNumber(saved.episodeNumber);
       if (typeof saved.coverURL === 'string') setStudioCoverURL(saved.coverURL);
       if (typeof saved.fileURL === 'string') setStudioFileURL(saved.fileURL);
@@ -262,6 +269,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
         bookViewType: studioBookViewType,
         seriesId: studioSeriesId,
         seriesTitle: studioSeriesTitle,
+        seriesCoverURL: studioSeriesCoverURL,
         episodeNumber: studioEpisodeNumber,
         coverURL: studioCoverURL,
         fileURL: studioFileURL,
@@ -294,6 +302,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
     studioBookViewType,
     studioSeriesId,
     studioSeriesTitle,
+    studioSeriesCoverURL,
     studioEpisodeNumber,
     studioCoverURL,
     studioFileURL,
@@ -505,7 +514,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
             ? {
                 seriesId: cleanSeriesId,
                 seriesTitle: cleanSeriesTitle,
-                seriesCoverURL: studioCoverURL.trim(),
+                seriesCoverURL: studioSeriesCoverURL.trim() || studioCoverURL.trim(),
                 episodeNumber: Math.max(1, Math.min(9999, Math.round(Number(studioEpisodeNumber) || 1))),
               }
             : {}),
@@ -540,19 +549,25 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
   const myGroupedBooks = useMemo(() => collapseGraphicNovelSeries(myBooks), [myBooks]);
 
   const existingComicSeries = useMemo(() => {
-    const map = new Map<string, { seriesId: string; seriesTitle: string; maxEpisode: number; count: number }>();
+    const map = new Map<string, { seriesId: string; seriesTitle: string; seriesCoverURL: string; maxEpisode: number; count: number }>();
     myBooks
       .filter((b) => b.contentType === 'graphic_novel')
       .forEach((b) => {
         const key = getGraphicNovelSeriesKey(b);
         const title = b.seriesTitle?.trim() || b.title;
         const sid = b.seriesId?.trim() || title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
+        const poster = b.seriesCoverURL || '';
         const prev = map.get(key);
         const ep = Math.max(1, Number(b.episodeNumber) || 1);
         if (!prev) {
-          map.set(key, { seriesId: sid, seriesTitle: title, maxEpisode: ep, count: 1 });
+          map.set(key, { seriesId: sid, seriesTitle: title, seriesCoverURL: poster, maxEpisode: ep, count: 1 });
         } else {
-          map.set(key, { ...prev, maxEpisode: Math.max(prev.maxEpisode, ep), count: prev.count + 1 });
+          map.set(key, {
+            ...prev,
+            seriesCoverURL: prev.seriesCoverURL || poster,
+            maxEpisode: Math.max(prev.maxEpisode, ep),
+            count: prev.count + 1,
+          });
         }
       });
     return Array.from(map.values());
@@ -1232,6 +1247,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
                         if (!chosenId) {
                           setStudioSeriesId('');
                           setStudioSeriesTitle('');
+                          setStudioSeriesCoverURL('');
                           setStudioEpisodeNumber(1);
                           return;
                         }
@@ -1239,6 +1255,7 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
                         if (match) {
                           setStudioSeriesId(match.seriesId);
                           setStudioSeriesTitle(match.seriesTitle);
+                          setStudioSeriesCoverURL(match.seriesCoverURL || '');
                           setStudioEpisodeNumber(match.maxEpisode + 1);
                         }
                       }}
@@ -1279,6 +1296,50 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
                       onChange={(e) => setStudioEpisodeNumber(Math.max(1, Number(e.target.value) || 1))}
                       className="w-full rounded-lg border border-[#383844] bg-[#121216] px-3 py-2 text-xs text-white outline-none focus:border-[#E43136]"
                     />
+                  </div>
+                </div>
+
+                {/* Dedicated Series Poster Upload */}
+                <div className="space-y-1.5 border-t border-[#E43136]/20 pt-3">
+                  <label className="text-[11px] font-semibold text-white">Series Poster (optional)</label>
+                  <div className="flex items-center gap-3">
+                    <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-lg border border-[#383844] bg-[#121216]">
+                      <BookCover
+                        coverURL={studioSeriesCoverURL || studioCoverURL}
+                        title={studioSeriesTitle || studioTitle || 'Series Poster'}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#383844] bg-[#1E1E26] px-3 py-2 text-[11px] font-semibold text-white hover:bg-[#25252F] cursor-pointer">
+                          <Upload className="h-3.5 w-3.5 text-[#E43136]" />
+                          <span>{uploadingSeriesPoster ? 'Uploading...' : studioSeriesCoverURL ? 'Change Series Poster' : 'Upload Series Poster'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) setSeriesPosterCropFile(f);
+                              e.target.value = '';
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                        {studioSeriesCoverURL && (
+                          <button
+                            type="button"
+                            onClick={() => setStudioSeriesCoverURL('')}
+                            className="inline-flex items-center gap-1 rounded-lg bg-red-500/20 px-2.5 py-2 text-[11px] font-semibold text-red-400 hover:bg-red-500/30 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" /> Remove
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-[#9E9EA9]">
+                        Shown on the main stacked series card. If blank, this part&apos;s cover image is used.
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1410,6 +1471,32 @@ export const CreateBookPage: React.FC<CreateBookPageProps> = ({
             } finally {
               setUploadingStudioCover(false);
               setStudioCoverCropFile(null);
+            }
+          }}
+        />
+      )}
+
+      {/* Series Poster Crop Modal */}
+      {seriesPosterCropFile && (
+        <ImageCropModal
+          file={seriesPosterCropFile}
+          kind="book-cover"
+          onCancel={() => setSeriesPosterCropFile(null)}
+          onSave={async (croppedFile) => {
+            setUploadingSeriesPoster(true);
+            try {
+              const url = await uploadFileToRedcoverStorage(
+                'book_covers',
+                currentUser?.uid || 'anon',
+                croppedFile
+              );
+              setStudioSeriesCoverURL(url);
+              addToast('Series poster uploaded successfully', 'success');
+            } catch (err: any) {
+              addToast(err?.message || 'Failed to upload series poster', 'error');
+            } finally {
+              setUploadingSeriesPoster(false);
+              setSeriesPosterCropFile(null);
             }
           }}
         />
