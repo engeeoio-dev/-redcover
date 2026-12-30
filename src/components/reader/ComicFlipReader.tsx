@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import { PageFlip } from 'page-flip';
-import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Minus, Plus, RotateCcw } from 'lucide-react';
 import { getBookPdfAccessUrl } from '../../services/firebase/storageAccessService';
 
 try {
@@ -48,9 +48,10 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
   const [aspectRatio, setAspectRatio] = useState(0.7);
   const [pageImages, setPageImages] = useState<string[]>([]);
 
-  // Two-finger pinch-to-zoom & pan state
+  // Two-finger pinch-to-zoom, desktop mouse wheel zoom & grab-to-pan state
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isGrabbing, setIsGrabbing] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const bookHostRef = useRef<HTMLDivElement | null>(null);
@@ -63,6 +64,7 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
   const lastTapRef = useRef(0);
   const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
   const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number; time: number } | null>(null);
+  const mouseDragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
 
   // 1. Load PDF and progressively render pages into data URLs
   useEffect(() => {
@@ -405,11 +407,46 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (!e.ctrlKey && zoom <= 1) return;
     e.preventDefault();
-    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom + (e.deltaY < 0 ? 0.25 : -0.25)));
+    const delta = e.deltaY < 0 ? 0.3 : -0.3;
+    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number((zoom + delta).toFixed(2))));
     setZoom(nextZoom);
-    setPan((prev) => clampPan(prev.x, prev.y, nextZoom));
+    if (nextZoom <= 1.02) {
+      setPan({ x: 0, y: 0 });
+    } else {
+      setPan((prev) => clampPan(prev.x, prev.y, nextZoom));
+    }
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || zoom <= 1.05) return;
+    if ((e.target as HTMLElement)?.closest('button')) return;
+    e.preventDefault();
+    mouseDragRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+    setIsGrabbing(true);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!mouseDragRef.current || zoom <= 1.05) return;
+    const dx = e.clientX - mouseDragRef.current.x;
+    const dy = e.clientY - mouseDragRef.current.y;
+    setPan(clampPan(mouseDragRef.current.panX + dx, mouseDragRef.current.panY + dy, zoom));
+  };
+
+  const handleMouseUp = () => {
+    if (!mouseDragRef.current) return;
+    mouseDragRef.current = null;
+    setIsGrabbing(false);
+  };
+
+  const adjustZoom = (step: number) => {
+    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number((zoom + step).toFixed(2))));
+    setZoom(nextZoom);
+    if (nextZoom <= 1.02) {
+      setPan({ x: 0, y: 0 });
+    } else {
+      setPan((prev) => clampPan(prev.x, prev.y, nextZoom));
+    }
   };
 
   if (loading) {
@@ -443,12 +480,19 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onWheel={handleWheel}
-      onDoubleClick={() => {
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={handleMouseUp}
+      onMouseLeave={handleMouseUp}
+      onDoubleClick={(e) => {
+        if ((e.target as HTMLElement)?.closest('button')) return;
         const nextZoom = zoom > 1.1 ? 1 : 2.2;
         setZoom(nextZoom);
         setPan({ x: 0, y: 0 });
       }}
-      className="relative flex h-full w-full select-none items-center justify-center overflow-hidden bg-[#09090D] touch-none"
+      className={`relative flex h-full w-full select-none items-center justify-center overflow-hidden bg-[#09090D] touch-none ${
+        zoom > 1.05 ? (isGrabbing ? 'cursor-grabbing' : 'cursor-grab') : ''
+      }`}
     >
       {/* Subtle desktop side buttons */}
       {zoom <= 1.05 && currentPage > 1 && (
@@ -477,7 +521,7 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
         className="flex h-full w-full items-center justify-center"
         style={{
           transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-          transition: pinchStartRef.current ? 'none' : 'transform 160ms ease-out',
+          transition: pinchStartRef.current || isGrabbing ? 'none' : 'transform 160ms ease-out',
         }}
       >
         <div
@@ -491,7 +535,46 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
         <div className="pointer-events-none fixed right-5 top-0 z-10 h-7 w-4 rounded-b-md bg-[#E43136] shadow-lg" />
       )}
 
-      {/* Subtle zoom reset pill */}
+      {/* Desktop Zoom + Grab Controls (minimal floating pill) */}
+      <div className="hidden md:flex fixed bottom-12 right-4 z-30 items-center gap-1 rounded-full border border-white/15 bg-black/75 p-1 text-white backdrop-blur-sm shadow-lg">
+        <button
+          type="button"
+          onClick={() => adjustZoom(-0.4)}
+          disabled={zoom <= MIN_ZOOM + 0.01}
+          aria-label="Zoom out"
+          className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35 cursor-pointer"
+        >
+          <Minus className="h-3.5 w-3.5" />
+        </button>
+        <span className="min-w-[42px] text-center text-[11px] font-semibold tabular-nums">
+          {Math.round(zoom * 100)}%
+        </span>
+        <button
+          type="button"
+          onClick={() => adjustZoom(0.4)}
+          disabled={zoom >= MAX_ZOOM - 0.01}
+          aria-label="Zoom in"
+          className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35 cursor-pointer"
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
+        {zoom > 1.05 && (
+          <button
+            type="button"
+            onClick={() => {
+              setZoom(1);
+              setPan({ x: 0, y: 0 });
+            }}
+            aria-label="Reset zoom"
+            title="Reset zoom"
+            className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white/15 text-[#FF7A7E] cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Mobile zoom reset pill */}
       {zoom > 1.08 && (
         <button
           type="button"
@@ -499,7 +582,7 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
             setZoom(1);
             setPan({ x: 0, y: 0 });
           }}
-          className="fixed bottom-12 right-4 z-30 rounded-full bg-black/75 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm cursor-pointer"
+          className="md:hidden fixed bottom-12 right-4 z-30 rounded-full bg-black/75 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-sm cursor-pointer"
         >
           {Math.round(zoom * 100)}% · Reset
         </button>
