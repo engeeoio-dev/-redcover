@@ -17,6 +17,7 @@ const BookDetailsPage = React.lazy(() => import('./pages/BookDetailsAndReaderPag
 const ReaderPage = React.lazy(() => import('./pages/BookDetailsAndReaderPage').then((m) => ({ default: m.ReaderPage })));
 const GraphicNovelReaderPage = React.lazy(() => import('./pages/GraphicNovelReaderPage').then((m) => ({ default: m.GraphicNovelReaderPage })));
 const GraphicNovelSeriesPage = React.lazy(() => import('./pages/GraphicNovelSeriesPage').then((m) => ({ default: m.GraphicNovelSeriesPage })));
+const CoReadingRoomPage = React.lazy(() => import('./pages/CoReadingRoomPage').then((m) => ({ default: m.CoReadingRoomPage })));
 const HubPage = React.lazy(() => import('./pages/HubPage').then((m) => ({ default: m.HubPage })));
 const CreateBookPage = React.lazy(() => import('./pages/CreateBookPage').then((m) => ({ default: m.CreateBookPage })));
 const StudioPage = React.lazy(() => import('./pages/StudioPage').then((m) => ({ default: m.StudioPage })));
@@ -81,6 +82,14 @@ const RouteContent: React.FC = () => {
       <Route path="/read/:bookId" element={<ReaderPage />} />
       <Route path="/graphic-novel-series/:bookId" element={<GraphicNovelSeriesPage />} />
       <Route path="/graphic-novel/:bookId" element={<GraphicNovelReaderPage />} />
+      <Route
+        path="/co-reading/:sessionId"
+        element={
+          <RequireAuth>
+            <CoReadingRoomPage />
+          </RequireAuth>
+        }
+      />
       <Route path="/rooms/*" element={<Navigate to="/hub/for-you" replace />} />
       <Route path="/hub/group-rooms" element={<Navigate to="/hub/for-you" replace />} />
       <Route path="/hub" element={<Navigate to="/hub/for-you" replace />} />

@@ -1880,21 +1880,26 @@ service cloud.firestore {
         && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isVerified() && isValidReadingSession(incoming())
         && incoming().id == existing().id && incoming().hostId == existing().hostId
-        && incoming().bookId == existing().bookId && incoming().createdAt == existing().createdAt
+        && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time && (
-          (existing().participantId == request.auth.uid && existing().status == 'waiting' && incoming().status == 'active'
-            && incoming().participantId == existing().participantId
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status','participantName','participantAvatar','updatedAt'])) ||
-          (existing().activeControllerId == request.auth.uid && existing().status == 'active'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['currentChapter','currentPage','scrollPosition','updatedAt'])) ||
-          ((existing().hostId == request.auth.uid || existing().participantId == request.auth.uid)
-            && incoming().status == 'ended' && incoming().diff(existing()).affectedKeys().hasOnly(['status','updatedAt'])) ||
-          (existing().status == 'active'
+          (incoming().bookId == existing().bookId && (
+            (existing().participantId == request.auth.uid && existing().status == 'waiting' && incoming().status == 'active'
+              && incoming().participantId == existing().participantId
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status','participantName','participantAvatar','updatedAt'])) ||
+            (existing().activeControllerId == request.auth.uid && existing().status == 'active'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['currentChapter','currentPage','scrollPosition','updatedAt'])) ||
+            ((existing().hostId == request.auth.uid || existing().participantId == request.auth.uid)
+              && incoming().status == 'ended' && incoming().diff(existing()).affectedKeys().hasOnly(['status','updatedAt'])) ||
+            (existing().status == 'active'
+              && (existing().hostId == request.auth.uid || existing().participantId == request.auth.uid)
+              && incoming().activeControllerId in [existing().hostId, existing().participantId]
+              && incoming().diff(existing()).affectedKeys().hasOnly(['activeControllerId','activeControllerName','controllerLeaseUntil','updatedAt']))
+          )) ||
+          ((existing().status == 'active' || existing().status == 'waiting')
             && (existing().hostId == request.auth.uid || existing().participantId == request.auth.uid)
-            && incoming().activeControllerId in [existing().hostId, existing().participantId]
-            && incoming().diff(existing()).affectedKeys().hasOnly(['activeControllerId','activeControllerName','controllerLeaseUntil','updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['bookId','bookTitle','bookCover','bookFormat','currentChapter','currentPage','scrollPosition','updatedAt']))
         );
-      allow delete: if isAdmin();
+      allow delete: if isVerified() && (resource.data.hostId == request.auth.uid || isAdmin());
     }
 
     match /readingInvitations/{invitationId} {

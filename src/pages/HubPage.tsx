@@ -69,7 +69,7 @@ import { SocialHubTab } from '../components/social/SocialHubTab';
 
 import { GroupChatView } from '../components/groups/GroupChatView';
 import { CreateGroupModal } from '../components/groups/CreateGroupModal';
-import { SharedReadingSessionView } from '../components/reading/SharedReadingSessionView';
+import { CoReadingServersPanel } from '../components/reading/CoReadingServersPanel';
 import { TogetherServersView } from '../components/together/TogetherServersView';
 import { TOGETHER_SERVERS_ENABLED } from '../config/featureFlags';
 import { STUDIO_ORIGIN } from '../config/studio';
@@ -1324,7 +1324,7 @@ const AuthenticatedHubPage: React.FC<{
             { id: 'blocked', label: 'Blocked', to: '/hub/blocked', icon: Ban, color: 'text-rose-500' },
             { id: 'books', label: 'Your Books', to: '/hub/books', icon: Library, color: 'text-amber-500' },
             { id: 'history', label: 'History', to: '/hub/history', icon: Clock3, color: 'text-indigo-500' },
-            ...(activeReadingSession ? [{ id: 'reading', label: 'Co-Reading', to: `/hub/reading?sessionId=${activeReadingSession.id}`, icon: BookOpen, color: 'text-emerald-500' }] : []),
+            { id: 'reading', label: 'Co-Reading', to: '/hub/reading', icon: BookOpen, color: 'text-emerald-500' },
           ].map(({ id, label, to, icon: Icon, color }) => <Link key={id} to={to} replace aria-current={activeHubSection === id ? 'page' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-2 text-[11px] font-semibold leading-tight sm:gap-2 sm:px-4 sm:text-sm ${activeHubSection === id ? 'border-pink-300 bg-[#FCE5EE] text-[#9C265D] dark:border-[#854362] dark:bg-[#59243E] dark:text-pink-100' : 'border-[#E0E0E8] bg-white text-[#555560] hover:bg-black/5 dark:border-[#34343E] dark:bg-[#202028] dark:text-[#C4C4CE] dark:hover:bg-white/5'}`}>
             <Icon className={`h-4 w-4 shrink-0 sm:h-5 sm:w-5 ${color}`} /><span>{label}</span>
           </Link>)}
@@ -2365,35 +2365,22 @@ const AuthenticatedHubPage: React.FC<{
       {/* =====================================================================
           5. CO-READING (Synchronized live reader + remote control + discussion)
       ===================================================================== */}
-      {activeHubSection === 'reading' && (
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          {activeReadingSession ? (
-            <SharedReadingSessionView
-              session={activeReadingSession}
-              book={books.find((b) => b.id === activeReadingSession.bookId) || books[0]}
-              chapters={sessionChapters}
-              currentUser={currentUser}
-              remoteUser={users.find(
-                (u) =>
-                  u.uid ===
-                  (activeReadingSession.hostId === currentUser.uid
-                    ? activeReadingSession.participantId
-                    : activeReadingSession.hostId)
-              )}
-              onExitSession={() => navigate('/hub/chats', { replace: true })}
-            />
-          ) : (
-            <div className="flex-1 flex items-center justify-center p-6">
-              <EmptyState
-                title="No Active Co-Reading Session"
-                description="Invite a friend to read a book together with synchronized page turning and real-time discussion!"
-                actionLabel="Explore Books"
-                actionTo="/explore"
-              />
-            </div>
-          )}
-        </div>
-      )}
+      {activeHubSection === 'reading' && (() => {
+        const directSessionId = searchParams.get('sessionId');
+        if (directSessionId) {
+          return <Navigate to={`/co-reading/${directSessionId}`} replace />;
+        }
+        return (
+          <CoReadingServersPanel
+            currentUser={currentUser}
+            users={users}
+            friendships={friendships}
+            sessions={readingSessions}
+            invitations={readingInvitations}
+            addToast={addToast}
+          />
+        );
+      })()}
 
       {/* =====================================================================
           4. HISTORY (Dedicated Fixed Panel + Scrollable Compact Rows)

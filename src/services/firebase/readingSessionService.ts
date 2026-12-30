@@ -2,6 +2,7 @@ import {
   doc,
   setDoc,
   updateDoc,
+  deleteDoc,
   runTransaction,
   writeBatch,
   serverTimestamp,
@@ -29,7 +30,7 @@ import {
  * Creates a synchronized reading session and sends an invitation to the invitee.
  */
 export async function createReadingSession(
-  book: Book,
+  book: Pick<Book, 'id' | 'title' | 'coverURL' | 'format'>,
   host: UserProfile,
   invitee: UserProfile,
   personalMessage: string = ''
@@ -100,7 +101,7 @@ export async function createReadingSession(
     type: 'reading_invite',
     title: 'Shared Reading Invitation',
     body: `${host.displayName} invited you to read "${book.title}" together!`,
-    link: `/hub?tab=reading&sessionId=${sessionId}`,
+    link: `/co-reading/${sessionId}`,
     read: false,
     targetId: invitationId,
     actionState: 'pending',
@@ -230,6 +231,52 @@ export async function respondToRemoteRequest(
     });
   }
   await batch.commit();
+}
+
+/**
+ * Creates a Co-Reading Server (no book loaded yet — load any book anytime by dropping its RedCode in chat).
+ */
+export async function createCoReadingServer(
+  serverName: string,
+  host: UserProfile,
+  invitee: UserProfile
+): Promise<{ sessionId: string; invitationId: string }> {
+  const cleanName = serverName.trim().slice(0, 120) || `${host.displayName}'s Room`;
+  return createReadingSession(
+    { id: '', title: cleanName, coverURL: '', format: 'story' },
+    host,
+    invitee,
+    `Join my co-reading server "${cleanName}"!`
+  );
+}
+
+/**
+ * Loads / switches the active book inside a co-reading server (resets to Chapter 1 / Page 1).
+ */
+export async function switchSessionBook(sessionId: string, book: Book): Promise<void> {
+  await updateDoc(doc(db, 'readingSessions', sessionId), {
+    bookId: book.id,
+    bookTitle: (book.title || 'Untitled Book').slice(0, 200),
+    bookCover: (book.coverURL || '').slice(0, 5000),
+    bookFormat: book.format === 'pdf' ? 'pdf' : 'story',
+    currentChapter: 1,
+    currentPage: 1,
+    scrollPosition: 0,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Deletes a co-reading server completely (Firestore doc + RTDB chat + presence).
+ */
+export async function deleteCoReadingServer(sessionId: string): Promise<void> {
+  if (rtdb && sessionId) {
+    await Promise.all([
+      rtdbRemove(rtdbRef(rtdb, `readingSessionChats/${sessionId}`)).catch(() => {}),
+      rtdbRemove(rtdbRef(rtdb, `readingSessionPresence/${sessionId}`)).catch(() => {}),
+    ]);
+  }
+  await deleteDoc(doc(db, 'readingSessions', sessionId));
 }
 
 /**

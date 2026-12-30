@@ -191,7 +191,10 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     return () => { window.clearTimeout(exitTimer); window.clearTimeout(closeTimer); };
   }, [activeRoomMention?.id]);
 
-  const isReaderRoute = location.pathname.startsWith('/read/') || location.pathname.startsWith('/graphic-novel/');
+  const isReaderRoute =
+    location.pathname.startsWith('/read/') ||
+    location.pathname.startsWith('/graphic-novel/') ||
+    location.pathname.startsWith('/co-reading/');
   const isFixedWorkspaceRoute =
     location.pathname.startsWith('/hub') || location.pathname.startsWith('/rooms') || location.pathname.startsWith('/create');
 
