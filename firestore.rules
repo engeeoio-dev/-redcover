@@ -1887,7 +1887,9 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['currentChapter','currentPage','scrollPosition','updatedAt'])) ||
           ((existing().hostId == request.auth.uid || existing().participantId == request.auth.uid)
             && incoming().status == 'ended' && incoming().diff(existing()).affectedKeys().hasOnly(['status','updatedAt'])) ||
-          (existing().activeControllerId == request.auth.uid && incoming().activeControllerId == existing().participantId
+          (existing().status == 'active'
+            && (existing().hostId == request.auth.uid || existing().participantId == request.auth.uid)
+            && incoming().activeControllerId in [existing().hostId, existing().participantId]
             && incoming().diff(existing()).affectedKeys().hasOnly(['activeControllerId','activeControllerName','controllerLeaseUntil','updatedAt']))
         );
       allow delete: if isAdmin();

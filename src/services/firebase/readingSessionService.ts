@@ -1,14 +1,22 @@
 import {
   doc,
-  getDoc,
   setDoc,
   updateDoc,
   runTransaction,
   writeBatch,
   serverTimestamp,
-  collection,
 } from 'firebase/firestore';
-import { db } from './firebaseConfig';
+import {
+  ref as rtdbRef,
+  push,
+  set as rtdbSet,
+  remove as rtdbRemove,
+  onDisconnect,
+  onValue,
+  query as rtdbQuery,
+  limitToLast,
+} from 'firebase/database';
+import { db, rtdb } from './firebaseConfig';
 import {
   Book,
   ReadingInvitation,
@@ -225,11 +233,165 @@ export async function respondToRemoteRequest(
 }
 
 /**
- * Ends a shared reading session.
+ * Ends a shared reading session and cleans up temporary RTDB chat & presence data.
  */
 export async function endReadingSession(sessionId: string): Promise<void> {
   await updateDoc(doc(db, 'readingSessions', sessionId), {
     status: 'ended',
     updatedAt: serverTimestamp(),
   });
+  if (rtdb && sessionId) {
+    await Promise.all([
+      rtdbRemove(rtdbRef(rtdb, `readingSessionChats/${sessionId}`)).catch(() => {}),
+      rtdbRemove(rtdbRef(rtdb, `readingSessionPresence/${sessionId}`)).catch(() => {}),
+    ]);
+  }
+}
+
+/**
+ * Hands off the remote directly to the other participant (host <-> participant).
+ */
+export async function passRemoteDirectly(
+  sessionId: string,
+  currentControllerId: string,
+  newControllerId: string,
+  newControllerName: string
+): Promise<void> {
+  const sessionRef = doc(db, 'readingSessions', sessionId);
+  await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(sessionRef);
+    if (!snap.exists()) throw new Error('Session not found');
+    const data = snap.data() as ReadingSession;
+    if (data.activeControllerId !== currentControllerId) {
+      throw new Error('You do not hold the remote control.');
+    }
+    transaction.update(sessionRef, {
+      activeControllerId: newControllerId,
+      activeControllerName: newControllerName,
+      controllerLeaseUntil: Date.now() + 300000,
+      updatedAt: serverTimestamp(),
+    });
+  });
+}
+
+export interface ReadingSessionChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt: number;
+}
+
+/**
+ * Real-time in-session co-reading chat via Firebase Realtime Database.
+ */
+export async function sendReadingSessionChatMessage(
+  sessionId: string,
+  sender: UserProfile,
+  text: string
+): Promise<void> {
+  const cleanText = text.trim().slice(0, 500);
+  if (!cleanText || !rtdb) return;
+  const chatRef = rtdbRef(rtdb, `readingSessionChats/${sessionId}`);
+  await push(chatRef, {
+    senderId: sender.uid,
+    senderName: (sender.displayName || 'Reader').slice(0, 80),
+    text: cleanText,
+    createdAt: Date.now(),
+  });
+}
+
+export function subscribeReadingSessionChat(
+  sessionId: string,
+  callback: (messages: ReadingSessionChatMessage[]) => void
+): () => void {
+  if (!rtdb || !sessionId) {
+    callback([]);
+    return () => {};
+  }
+  const chatQuery = rtdbQuery(rtdbRef(rtdb, `readingSessionChats/${sessionId}`), limitToLast(120));
+  return onValue(
+    chatQuery,
+    (snap) => {
+      if (!snap.exists()) {
+        callback([]);
+        return;
+      }
+      const val = snap.val() as Record<string, any>;
+      const list: ReadingSessionChatMessage[] = Object.entries(val)
+        .map(([id, item]) => ({
+          id,
+          senderId: String(item?.senderId || ''),
+          senderName: String(item?.senderName || 'Reader'),
+          text: String(item?.text || ''),
+          createdAt: Number(item?.createdAt || 0),
+        }))
+        .sort((a, b) => a.createdAt - b.createdAt);
+      callback(list);
+    },
+    () => callback([])
+  );
+}
+
+/**
+ * Claims remote control when the other participant goes offline / disconnects.
+ */
+export async function claimAbandonedRemote(
+  sessionId: string,
+  newControllerId: string,
+  newControllerName: string
+): Promise<void> {
+  const sessionRef = doc(db, 'readingSessions', sessionId);
+  await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(sessionRef);
+    if (!snap.exists()) throw new Error('Session not found');
+    const data = snap.data() as ReadingSession;
+    if (data.status !== 'active') throw new Error('Session is not active.');
+    transaction.update(sessionRef, {
+      activeControllerId: newControllerId,
+      activeControllerName: newControllerName,
+      controllerLeaseUntil: Date.now() + 300000,
+      updatedAt: serverTimestamp(),
+    });
+  });
+}
+
+/**
+ * Tracks real-time presence inside a co-reading session using RTDB `onDisconnect`.
+ * Reports which participant UIDs are currently connected.
+ */
+export function trackReadingSessionPresence(
+  sessionId: string,
+  myUid: string,
+  onOnlineUidsChange: (onlineUids: Set<string>) => void
+): () => void {
+  if (!rtdb || !sessionId || !myUid) {
+    onOnlineUidsChange(new Set([myUid]));
+    return () => {};
+  }
+  const myPresenceRef = rtdbRef(rtdb, `readingSessionPresence/${sessionId}/${myUid}`);
+  const roomPresenceRef = rtdbRef(rtdb, `readingSessionPresence/${sessionId}`);
+
+  // Register automatic cleanup on tab close, crash, or network drop
+  void onDisconnect(myPresenceRef)
+    .remove()
+    .catch(() => {});
+  void rtdbSet(myPresenceRef, { online: true, ts: Date.now() }).catch(() => {});
+
+  const unsub = onValue(
+    roomPresenceRef,
+    (snap) => {
+      const online = new Set<string>();
+      if (snap.exists() && typeof snap.val() === 'object') {
+        Object.keys(snap.val() as Record<string, unknown>).forEach((uid) => online.add(uid));
+      }
+      onOnlineUidsChange(online);
+    },
+    () => onOnlineUidsChange(new Set([myUid]))
+  );
+
+  return () => {
+    unsub();
+    void rtdbRemove(myPresenceRef).catch(() => {});
+  };
 }

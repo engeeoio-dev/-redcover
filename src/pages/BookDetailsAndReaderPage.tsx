@@ -45,6 +45,7 @@ import {
   Edit2,
   Reply,
   CornerDownRight,
+  Users,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { Chapter } from '../models/types';
@@ -61,6 +62,7 @@ import { PdfCanvasReader } from '../components/reader/PdfCanvasReader';
 import { resolveFirebaseCoverUrl } from '../services/firebase/storageService';
 import { ShareBookModal } from '../components/books/ShareBookModal';
 import { SendBookModal } from '../components/books/SendBookModal';
+import { InviteToReadModal } from '../components/reading/InviteToReadModal';
 import { convertPdfTextToNarrative } from '../services/ai/aiPdfService';
 import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
@@ -456,6 +458,7 @@ export const BookDetailsPage: React.FC = () => {
     firebaseUser,
     acceptedFriends,
     shareBookToFriends,
+    inviteToReadTogether,
     toggleSaveBook,
     toggleLikeBook,
     deleteBook,
@@ -568,6 +571,7 @@ export const BookDetailsPage: React.FC = () => {
   const [reportReason, setReportReason] = useState('');
   const [showShareModal, setShowShareModal] = useState(false);
   const [showSendModal, setShowSendModal] = useState(false);
+  const [showInviteReadModal, setShowInviteReadModal] = useState(false);
   const [showCommentsModal, setShowCommentsModal] = useState(false);
   const [commentsModalTab, setCommentsModalTab] = useState<'book' | 'chapters' | 'paragraphs'>('book');
   const [likeAnimKey, setLikeAnimKey] = useState(0);
@@ -1003,6 +1007,22 @@ export const BookDetailsPage: React.FC = () => {
                 <span>Share</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  if (!currentUser) {
+                    navigate('/auth');
+                    return;
+                  }
+                  setShowInviteReadModal(true);
+                }}
+                title="Invite a friend to read together"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E43136]/30 bg-[#FFF3F4] px-3.5 py-2 text-[11px] font-semibold text-[#E43136] transition-colors hover:bg-[#E43136] hover:text-white dark:bg-[#2D1619] cursor-pointer sm:text-xs"
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>Read Together</span>
+              </button>
+
               {currentUser && book.authorId === currentUser.uid && (
                 <button
                   type="button"
@@ -1152,6 +1172,19 @@ export const BookDetailsPage: React.FC = () => {
         onShareToFriends={async (recipientUids, personalMessage) => {
           await shareBookToFriends(book, recipientUids, personalMessage);
           addToast('Book shared to selected friends!', 'success');
+        }}
+      />
+
+      {/* Invite to Co-Reading Session Modal */}
+      <InviteToReadModal
+        isOpen={showInviteReadModal}
+        onClose={() => setShowInviteReadModal(false)}
+        book={book}
+        friends={acceptedFriends}
+        allUsers={users.filter((u) => u.uid !== currentUser?.uid)}
+        onInviteToRead={async (targetUser, personalMessage) => {
+          const { sessionId } = await inviteToReadTogether(book, targetUser, personalMessage);
+          navigate(`/hub?tab=reading&sessionId=${encodeURIComponent(sessionId)}`);
         }}
       />
 
