@@ -340,7 +340,12 @@ export const SharedReadingSessionView: React.FC<SharedReadingSessionViewProps> =
 
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-[#0A0A0D] text-[#F4F4F6] overflow-hidden relative">
-      <audio ref={voiceCall.remoteAudioRef} autoPlay playsInline className="hidden" />
+      <audio
+        ref={voiceCall.remoteAudioRef}
+        autoPlay
+        playsInline
+        style={{ position: 'fixed', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+      />
       {/* Ended / Deleted Server Overlay */}
       {isEnded && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
@@ -653,10 +658,15 @@ export const SharedReadingSessionView: React.FC<SharedReadingSessionViewProps> =
             callerName={voiceCall.callerName}
             durationSec={voiceCall.durationSec}
             muted={voiceCall.muted}
+            speakerMuted={voiceCall.speakerMuted}
+            audioBlocked={voiceCall.audioBlocked}
+            iceState={voiceCall.iceState}
             errorMsg={voiceCall.errorMsg}
             onAccept={() => void voiceCall.acceptCall()}
             onDecline={() => void voiceCall.declineCall()}
             onToggleMute={voiceCall.toggleMute}
+            onToggleSpeaker={voiceCall.toggleSpeaker}
+            onTapAudio={() => void voiceCall.playRemoteAudio()}
             onEnd={() => void voiceCall.endCall()}
           />
 
