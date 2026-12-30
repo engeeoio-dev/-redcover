@@ -3,6 +3,7 @@ import {
   User as FirebaseUser,
   onAuthStateChanged,
   signInWithPopup,
+  GoogleAuthProvider,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -28,6 +29,7 @@ import {
 } from 'firebase/firestore';
 import { ref as rtdbRef, onValue } from 'firebase/database';
 import { auth, db, defaultDb, rtdb, googleProvider, functions } from '../services/firebase/firebaseConfig';
+import { verifyGoogleAccountAge } from '../services/firebase/ageVerificationService';
 import { httpsCallable } from 'firebase/functions';
 import {
   startOrGetRtdbChat,
@@ -1723,7 +1725,16 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const loginWithGoogle = useCallback(async () => {
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        // Automatically verify age band once during Google sign-in (non-blocking)
+        void verifyGoogleAccountAge(credential.accessToken)
+          .then(() => result.user.getIdToken(true))
+          .catch((ageErr) => {
+            console.warn('Initial age band verification skipped:', ageErr);
+          });
+      }
       addToast('Connected to red-cover Firebase Auth!', 'success');
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Google Sign-In failed.';

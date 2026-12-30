@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Bookmark, ShieldCheck } from 'lucide-react';
-import { reauthenticateWithPopup, GoogleAuthProvider } from 'firebase/auth';
+import { ArrowLeft, Bookmark, Menu, ShieldCheck, X } from 'lucide-react';
+import { reauthenticateWithPopup, reauthenticateWithRedirect, getRedirectResult, GoogleAuthProvider } from 'firebase/auth';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { ComicFlipReader } from '../components/reader/ComicFlipReader';
-import { googleProvider } from '../services/firebase/firebaseConfig';
+import { auth, googleProvider } from '../services/firebase/firebaseConfig';
+import { getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 import { verifyGoogleAccountAge, VerifiedAgeBand } from '../services/firebase/ageVerificationService';
 
 const ageRank: Record<VerifiedAgeBand, number> = { under12: 0, '12plus': 12, '16plus': 16, '18plus': 18 };
@@ -21,6 +22,7 @@ export const GraphicNovelReaderPage: React.FC = () => {
   const [checkingAge, setCheckingAge] = useState(false);
   const [ageError, setAgeError] = useState('');
   const [chromeHidden, setChromeHidden] = useState(false);
+  const [partsMenuOpen, setPartsMenuOpen] = useState(false);
 
   const bookmarkKey = `rc_comic_bm_${firebaseUser?.uid || 'guest'}_${bookId}`;
   const [bookmarkedPage, setBookmarkedPage] = useState<number | null>(() => {
@@ -66,6 +68,24 @@ export const GraphicNovelReaderPage: React.FC = () => {
   useEffect(() => {
     let active = true;
     if (!firebaseUser) { setAgeBand(''); return; }
+    getRedirectResult(auth)
+      .then(async (res) => {
+        if (!res || !active) return;
+        const credential = GoogleAuthProvider.credentialFromResult(res);
+        if (credential?.accessToken) {
+          setCheckingAge(true);
+          try {
+            const band = await verifyGoogleAccountAge(credential.accessToken);
+            await res.user.getIdToken(true);
+            if (active) setAgeBand(band);
+          } catch (err) {
+            if (active) setAgeError(err instanceof Error ? err.message : 'Age verification could not be completed.');
+          } finally {
+            if (active) setCheckingAge(false);
+          }
+        }
+      })
+      .catch(() => {});
     firebaseUser.getIdTokenResult().then(({ claims }) => {
       if (active) setAgeBand(typeof claims.redcoverAgeBand === 'string' ? claims.redcoverAgeBand as VerifiedAgeBand : '');
     }).catch(() => { if (active) setAgeBand(''); });
@@ -82,6 +102,17 @@ export const GraphicNovelReaderPage: React.FC = () => {
       await firebaseUser.getIdToken(true);
       setAgeBand(band);
     } catch (error) {
+      const code = (error as { code?: string } | null)?.code || '';
+      if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user') {
+        try {
+          await reauthenticateWithRedirect(firebaseUser, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setAgeError(redirectErr instanceof Error ? redirectErr.message : 'Age verification redirect failed.');
+          setCheckingAge(false);
+          return;
+        }
+      }
       const message = error instanceof Error ? error.message : 'Age verification could not be completed.';
       setAgeError(message);
       addToast('Age verification could not be completed. Check Google birthday permission and try again.', 'error');
@@ -98,10 +129,23 @@ export const GraphicNovelReaderPage: React.FC = () => {
   const accessDenied = !published && !owner;
   if (accessDenied) return <div className="max-w-lg mx-auto my-16 rounded-2xl border border-[#E8E8EC] dark:border-[#292930] p-8 text-center"><ShieldCheck className="mx-auto text-[#E43136]"/><h1 className="mt-3 font-semibold text-xl">This comic is private</h1><p className="mt-2 text-sm text-[#777780]">Only its author can open an unpublished book.</p><button onClick={() => navigate(-1)} className="mt-4 text-sm text-[#E43136]">Go back</button></div>;
 
-  if (!firebaseUser || !ageAllowed) return <div className="max-w-lg mx-auto my-16 rounded-2xl border border-[#E8E8EC] dark:border-[#292930] p-8 text-center"><ShieldCheck className="mx-auto text-[#E43136]"/><p className="mt-3 text-xs uppercase tracking-wider text-[#E43136]">Age rating · {rating === 'all' ? 'All ages' : rating}</p><h1 className="mt-2 font-semibold text-xl">Verify your age to read</h1><p className="mt-2 text-sm text-[#777780]">Redcover checks your Google account’s birthday. It stores an age band only, not your birth date.</p><button disabled={checkingAge} onClick={() => void verifyAge()} className="mt-5 rounded-xl bg-[#E43136] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{checkingAge ? 'Checking…' : !firebaseUser ? 'Continue with Google' : 'Verify with Google'}</button>{ageError && <p className="mt-3 text-xs text-red-500 break-words">{ageError}</p>}</div>;
+  if (!firebaseUser || !ageAllowed) return <div className="max-w-lg mx-auto my-16 rounded-2xl border border-[#E8E8EC] dark:border-[#292930] p-8 text-center"><ShieldCheck className="mx-auto text-[#E43136]"/><p className="mt-3 text-xs uppercase tracking-wider text-[#E43136]">Age rating · {rating === 'all' ? 'All ages' : rating}</p><h1 className="mt-2 font-semibold text-xl">Verify your age once</h1><p className="mt-2 text-sm text-[#777780]">Verify once for your account using your Google birthday. You won&apos;t be asked again on every book.</p><button disabled={checkingAge} onClick={() => void verifyAge()} className="mt-5 rounded-xl bg-[#E43136] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{checkingAge ? 'Checking…' : !firebaseUser ? 'Continue with Google' : 'Verify with Google'}</button>{ageError && <p className="mt-3 text-xs text-red-500 break-words">{ageError}</p>}</div>;
 
   const isBookmarked = bookmarkedPage === page;
   const progressPct = totalPages > 0 ? Math.min(100, Math.round((page / totalPages) * 100)) : 0;
+  const seriesParts = books
+    .filter(
+      (item) =>
+        item.contentType === 'graphic_novel' &&
+        item.authorId === book.authorId &&
+        getGraphicNovelSeriesKey(item) === getGraphicNovelSeriesKey(book) &&
+        (item.status === 'published' || (owner && item.id === book.id))
+    )
+    .sort(
+      (a, b) =>
+        (a.episodeNumber || Number.MAX_SAFE_INTEGER) -
+        (b.episodeNumber || Number.MAX_SAFE_INTEGER)
+    );
 
   return (
     <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#09090D] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-white">
@@ -130,20 +174,32 @@ export const GraphicNovelReaderPage: React.FC = () => {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleBookmark}
-          aria-pressed={isBookmarked}
-          aria-label={isBookmarked ? 'Remove page bookmark' : 'Bookmark this page'}
-          className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-            isBookmarked
-              ? 'border-[#E43136] bg-[#E43136] text-white'
-              : 'border-white/15 bg-white/5 text-white/80 hover:border-white/30 hover:text-white'
-          }`}
-        >
-          <Bookmark size={14} className={isBookmarked ? 'fill-white' : ''} />
-          <span>{isBookmarked ? 'Saved' : 'Bookmark'}</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={toggleBookmark}
+            aria-pressed={isBookmarked}
+            aria-label={isBookmarked ? 'Remove page bookmark' : 'Bookmark this page'}
+            className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+              isBookmarked
+                ? 'border-[#E43136] bg-[#E43136] text-white'
+                : 'border-white/15 bg-white/5 text-white/80 hover:border-white/30 hover:text-white'
+            }`}
+          >
+            <Bookmark size={14} className={isBookmarked ? 'fill-white' : ''} />
+            <span>{isBookmarked ? 'Saved' : 'Bookmark'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPartsMenuOpen(true)}
+            aria-label="Open series parts list"
+            title="All parts in this series"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/85 transition-colors hover:border-white/30 hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <Menu size={17} />
+          </button>
+        </div>
       </div>
 
       {/* Main 3D Folding Comic Stage */}
@@ -185,6 +241,88 @@ export const GraphicNovelReaderPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Series Parts Slide-Over Menu */}
+      {partsMenuOpen && (
+        <div
+          className="absolute inset-0 z-40 flex justify-end bg-black/60 backdrop-blur-xs"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPartsMenuOpen(false);
+          }}
+        >
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Series parts"
+            className="flex h-full w-full max-w-xs flex-col border-l border-white/10 bg-[#121218] shadow-2xl"
+          >
+            <header className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3.5">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#FF5A60]">
+                  Series Parts
+                </p>
+                <h2 className="truncate text-sm font-semibold text-white">
+                  {book.seriesTitle || book.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPartsMenuOpen(false)}
+                aria-label="Close parts menu"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-2">
+              {seriesParts.length > 0 ? (
+                seriesParts.map((part, index) => {
+                  const isCurrent = part.id === book.id;
+                  const partNum = part.episodeNumber || index + 1;
+                  return (
+                    <button
+                      key={part.id}
+                      type="button"
+                      onClick={() => {
+                        setPartsMenuOpen(false);
+                        if (!isCurrent) {
+                          navigate(`/graphic-novel/${part.id}`, { replace: true });
+                        }
+                      }}
+                      className={`flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${
+                        isCurrent
+                          ? 'border-[#E43136] bg-[#E43136]/15 text-white'
+                          : 'border-white/10 bg-white/[0.03] text-white/85 hover:border-white/25 hover:bg-white/[0.07]'
+                      }`}
+                    >
+                      <span
+                        className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-bold ${
+                          isCurrent
+                            ? 'bg-[#E43136] text-white'
+                            : 'bg-white/10 text-white/75'
+                        }`}
+                      >
+                        {partNum}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold">{part.title}</p>
+                        <p className="text-[10px] text-white/50">
+                          Part {partNum}{isCurrent ? ' · Reading now' : ''}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })
+              ) : (
+                <p className="py-6 text-center text-xs text-white/55">
+                  No other parts yet.
+                </p>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 };
