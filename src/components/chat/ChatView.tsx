@@ -22,6 +22,7 @@ import {
   Pin,
   Ban,
   Flag,
+  Phone,
 } from 'lucide-react';
 import {
   Chat,
@@ -43,7 +44,18 @@ import { ReportModal } from './ReportModal';
 import { ChatContactDetails } from './ChatContactDetails';
 import { readChatPins, toggleChatPin as togglePinnedChat } from './chatCardPreferences';
 import { subscribeUserPresence, formatPresenceStatus, UserPresenceState } from '../../services/firebase/presenceService';
-import { sendRtdbChatSystemEvent, setRtdbChatTyping, subscribeRtdbChatTyping } from '../../services/firebase/rtdbChatService';
+import {
+  sendRtdbChatSystemEvent,
+  setChatPresenceState,
+  setRtdbChatTyping,
+  subscribePartnerChatPresence,
+  subscribeRtdbChatTyping,
+} from '../../services/firebase/rtdbChatService';
+import {
+  formatCallDuration,
+  useCoReadingVoiceCall,
+  VoiceCallChatBanner,
+} from '../reading/CoReadingVoiceCall';
 import { db } from '../../services/firebase/firebaseConfig';
 
 interface ChatViewProps {
@@ -142,6 +154,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [replyingTo, setReplyingTo] = useState<any>(null);
   const [sizeModalOpen, setSizeModalOpen] = useState(false);
   const [otherIsTyping, setOtherIsTyping] = useState(false);
+  const [partnerChatPresence, setPartnerChatPresence] = useState<{
+    inChat: boolean;
+    lastSeenAt: number;
+  }>({ inChat: false, lastSeenAt: 0 });
   const [contactDetailsOpen, setContactDetailsOpen] = useState(false);
   const [profilePreviewOpen, setProfilePreviewOpen] = useState(false);
   const [profileSearchOpen, setProfileSearchOpen] = useState(false);
@@ -488,8 +504,64 @@ export const ChatView: React.FC<ChatViewProps> = ({
     .map((id) => messages.find((message) => message.id === id))
     .filter((message): message is ChatMessage => Boolean(message && !message.isDeleted && !message.isDeletedForEveryone));
 
+  const myDisplayName =
+    chat.participantA === currentUserId
+      ? chat.participantAName || 'Reader'
+      : chat.participantBName || 'Reader';
+  const otherIdForPresence =
+    chat.participantA === currentUserId ? chat.participantB : chat.participantA;
+
+  // Broadcast live "in-chat" presence so partner sees 👀 when we're actively viewing this chat
+  useEffect(() => {
+    if (!chat.id || !currentUserId) return;
+    void setChatPresenceState(chat.id, currentUserId, document.visibilityState !== 'hidden');
+
+    const heartbeat = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        void setChatPresenceState(chat.id, currentUserId, true);
+      }
+    }, 25_000);
+
+    const handleVisibility = () => {
+      void setChatPresenceState(chat.id, currentUserId, document.visibilityState !== 'hidden');
+    };
+    const handlePageHide = () => {
+      void setChatPresenceState(chat.id, currentUserId, false);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.clearInterval(heartbeat);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+      void setChatPresenceState(chat.id, currentUserId, false);
+    };
+  }, [chat.id, currentUserId]);
+
+  useEffect(() => {
+    if (!chat.id || !otherIdForPresence) return;
+    return subscribePartnerChatPresence(chat.id, otherIdForPresence, setPartnerChatPresence);
+  }, [chat.id, otherIdForPresence]);
+
+  const voiceCall = useCoReadingVoiceCall({
+    sessionId: chat.id,
+    collectionRoot: 'chats',
+    currentUser: { uid: currentUserId, displayName: myDisplayName } as UserProfile,
+    partnerName: otherName,
+    onLogCallEvent: async (message) => {
+      await onSendMessage(message);
+    },
+  });
+
   return (
     <div className="rc-chat-appearance flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]">
+      <audio
+        ref={voiceCall.remoteAudioRef}
+        autoPlay
+        playsInline
+        style={{ position: 'fixed', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+      />
       {/* Fixed Chat Header */}
       <div className="relative mx-2 mt-2 h-14 shrink-0 rounded-2xl border border-[#E5E5EB] bg-white/92 px-3 shadow-[0_8px_28px_rgba(24,24,36,.10)] backdrop-blur-xl flex items-center justify-between z-20 dark:border-[#353541] dark:bg-[#171720]/92 dark:shadow-[0_8px_28px_rgba(0,0,0,.3)] sm:mx-3 sm:mt-3 sm:h-14 sm:px-4">
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
@@ -554,6 +626,29 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
         {/* Controls */}
         <div className="flex shrink-0 items-center gap-1">
+          {voiceCall.status === 'idle' ? (
+            <button
+              type="button"
+              onClick={() => void voiceCall.startCall()}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 cursor-pointer transition-colors"
+              title="Start free voice call"
+              aria-label="Start voice call"
+            >
+              <Phone className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void voiceCall.endCall()}
+              className="px-2 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/50 text-emerald-600 dark:text-emerald-300 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              title="End voice call"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="font-mono tabular-nums">
+                {voiceCall.status === 'connected' ? formatCallDuration(voiceCall.durationSec) : voiceCall.status}
+              </span>
+            </button>
+          )}
         <button type="button" aria-label="Chat options" aria-expanded={toolbarMenuOpen} onClick={() => setToolbarMenuOpen(!toolbarMenuOpen)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#6E6E77] hover:bg-black/5 dark:text-[#B5B5C0] dark:hover:bg-white/10"><MoreVertical className="h-5 w-5" /></button>
           <button
             onClick={() => setProfilePreviewOpen(true)}
@@ -583,6 +678,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
         </>}
       </div>
+
+      <VoiceCallChatBanner
+        status={voiceCall.status}
+        callerName={voiceCall.callerName}
+        durationSec={voiceCall.durationSec}
+        muted={voiceCall.muted}
+        speakerMuted={voiceCall.speakerMuted}
+        audioBlocked={voiceCall.audioBlocked}
+        iceState={voiceCall.iceState}
+        errorMsg={voiceCall.errorMsg}
+        onAccept={() => void voiceCall.acceptCall()}
+        onDecline={() => void voiceCall.declineCall()}
+        onToggleMute={voiceCall.toggleMute}
+        onToggleSpeaker={voiceCall.toggleSpeaker}
+        onTapAudio={() => void voiceCall.playRemoteAudio()}
+        onEnd={() => void voiceCall.endCall()}
+      />
 
       {pinnedMessages.length > 0 && (
         <div className="shrink-0 border-b border-[#E5E5EB] dark:border-[#2B2B35] bg-[#FFF8F0] dark:bg-[#211B19]">
@@ -691,6 +803,52 @@ export const ChatView: React.FC<ChatViewProps> = ({
               })
             )}
             <div ref={messagesEndRef} />
+            {(() => {
+              const lastVisible = [...messages]
+                .reverse()
+                .find((m) => m.messageType !== 'system');
+              if (!lastVisible || lastVisible.senderId !== currentUserId) return null;
+              const lastCreatedMs = Date.parse(lastVisible.createdAt || '') || 0;
+              const hasSeen =
+                lastVisible.status === 'read' ||
+                (partnerChatPresence.lastSeenAt > 0 && partnerChatPresence.lastSeenAt >= lastCreatedMs);
+
+              const formatSeenAgo = (ms: number): string => {
+                const diffSec = Math.max(1, Math.floor((Date.now() - ms) / 1000));
+                if (diffSec < 60) return 'Seen just now';
+                const mins = Math.floor(diffSec / 60);
+                if (mins < 60) return `Seen ${mins}m ago`;
+                const hrs = Math.floor(mins / 60);
+                if (hrs < 24) return `Seen ${hrs} ${hrs === 1 ? 'hour' : 'hours'} ago`;
+                const days = Math.floor(hrs / 24);
+                return `Seen ${days} ${days === 1 ? 'day' : 'days'} ago`;
+              };
+
+              if (partnerChatPresence.inChat) {
+                return (
+                  <div className="flex items-center justify-start px-1 pt-0.5">
+                    <span
+                      className="inline-flex items-center gap-1 text-sm leading-none select-none"
+                      title={`${otherName} is viewing this chat`}
+                    >
+                      👀
+                    </span>
+                  </div>
+                );
+              }
+
+              if (hasSeen && partnerChatPresence.lastSeenAt > 0) {
+                return (
+                  <div className="flex items-center justify-start px-1 pt-0.5">
+                    <span className="text-[10px] font-medium text-[#777780] dark:text-[#9E9EA8]">
+                      {formatSeenAgo(partnerChatPresence.lastSeenAt)}
+                    </span>
+                  </div>
+                );
+              }
+
+              return null;
+            })()}
           </div>
         </div>
 

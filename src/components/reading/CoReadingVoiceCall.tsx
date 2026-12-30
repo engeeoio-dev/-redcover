@@ -2,15 +2,17 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Volume2, VolumeX } from 'lucide-react';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../services/firebase/firebaseConfig';
-import { deleteSessionCallData } from '../../services/firebase/readingSessionService';
 import { UserProfile } from '../../models/types';
 
 const RTC_CONFIG: RTCConfiguration = {
@@ -39,13 +41,36 @@ const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
   autoGainControl: true,
 };
 
-async function buildRtcConfig(sessionId: string): Promise<RTCConfiguration> {
+async function deleteCallData(
+  collectionRoot: 'readingSessions' | 'chats',
+  docId: string
+): Promise<void> {
   try {
-    const getTurn = httpsCallable<{ sessionId: string }, { iceServers: RTCIceServer[] }>(
-      functions,
-      'getCoReadingTurnCredentials'
-    );
-    const { data } = await getTurn({ sessionId });
+    for (const sub of ['callerCandidates', 'calleeCandidates']) {
+      const snap = await getDocs(collection(db, collectionRoot, docId, 'call', 'signal', sub));
+      if (!snap.empty) {
+        const batch = writeBatch(db);
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+    await deleteDoc(doc(db, collectionRoot, docId, 'call', 'signal')).catch(() => {});
+  } catch (err) {
+    console.warn('Could not delete call signaling data:', err);
+  }
+}
+
+async function buildRtcConfig(
+  collectionRoot: 'readingSessions' | 'chats',
+  docId: string
+): Promise<RTCConfiguration> {
+  try {
+    const getTurn = httpsCallable<
+      { sessionId?: string; chatId?: string },
+      { iceServers: RTCIceServer[] }
+    >(functions, 'getCoReadingTurnCredentials');
+    const payload = collectionRoot === 'chats' ? { chatId: docId } : { sessionId: docId };
+    const { data } = await getTurn(payload);
     if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
       return {
         iceServers: [...RTC_CONFIG.iceServers!, ...data.iceServers],
@@ -90,12 +115,20 @@ interface SignalDocData {
 
 export function useCoReadingVoiceCall(params: {
   sessionId: string;
+  collectionRoot?: 'readingSessions' | 'chats';
   currentUser: UserProfile;
   partnerName: string;
   disabled?: boolean;
   onLogCallEvent: (message: string) => Promise<void> | void;
 }) {
-  const { sessionId, currentUser, partnerName, disabled, onLogCallEvent } = params;
+  const {
+    sessionId,
+    collectionRoot = 'readingSessions',
+    currentUser,
+    partnerName,
+    disabled,
+    onLogCallEvent,
+  } = params;
   const [status, setStatus] = useState<VoiceCallStatus>('idle');
   const [muted, setMuted] = useState(false);
   const [speakerMuted, setSpeakerMuted] = useState(false);
@@ -118,7 +151,7 @@ export function useCoReadingVoiceCall(params: {
   const iceRecoveryTimerRef = useRef<number | null>(null);
   const lastIceRestartIdRef = useRef<number>(0);
   const lastAnswerRestartIdRef = useRef<number>(0);
-  const signalRef = doc(db, 'readingSessions', sessionId, 'call', 'signal');
+  const signalRef = doc(db, collectionRoot, sessionId, 'call', 'signal');
 
   const clearRecoveryTimer = useCallback(() => {
     if (iceRecoveryTimerRef.current !== null) {
@@ -301,12 +334,12 @@ export function useCoReadingVoiceCall(params: {
           await onLogCallEvent(`📞 Call unanswered · ${formatTimeStamp()}`);
         } finally {
           cleanupPeer();
-          void deleteSessionCallData(sessionId);
+          void deleteCallData(collectionRoot, sessionId);
         }
       })();
     }, 45000);
     return () => window.clearTimeout(timer);
-  }, [status, sessionId, signalRef, cleanupPeer, onLogCallEvent]);
+  }, [status, collectionRoot, sessionId, signalRef, cleanupPeer, onLogCallEvent]);
 
   // Listen to Firestore call signaling doc
   useEffect(() => {
@@ -397,12 +430,12 @@ export function useCoReadingVoiceCall(params: {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS });
       localStreamRef.current = stream;
-      await deleteSessionCallData(sessionId);
+      await deleteCallData(collectionRoot, sessionId);
 
       // Unlock audio playback inside user gesture for mobile Chrome/Safari
       void playRemoteAudio();
 
-      const rtcConfig = await buildRtcConfig(sessionId);
+      const rtcConfig = await buildRtcConfig(collectionRoot, sessionId);
       const pc = new RTCPeerConnection(rtcConfig);
       pcRef.current = pc;
       activeRoleRef.current = 'caller';
@@ -411,8 +444,8 @@ export function useCoReadingVoiceCall(params: {
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       attachPeerHandlers(pc);
 
-      const callerCandCol = collection(db, 'readingSessions', sessionId, 'call', 'signal', 'callerCandidates');
-      const calleeCandCol = collection(db, 'readingSessions', sessionId, 'call', 'signal', 'calleeCandidates');
+      const callerCandCol = collection(db, collectionRoot, sessionId, 'call', 'signal', 'callerCandidates');
+      const calleeCandCol = collection(db, collectionRoot, sessionId, 'call', 'signal', 'calleeCandidates');
 
       pc.onicecandidate = (event) => {
         if (event.candidate) {
@@ -468,7 +501,7 @@ export function useCoReadingVoiceCall(params: {
       // Unlock audio playback inside user gesture for mobile Chrome/Safari
       void playRemoteAudio();
 
-      const rtcConfig = await buildRtcConfig(sessionId);
+      const rtcConfig = await buildRtcConfig(collectionRoot, sessionId);
       const pc = new RTCPeerConnection(rtcConfig);
       pcRef.current = pc;
       activeRoleRef.current = 'callee';
@@ -477,8 +510,8 @@ export function useCoReadingVoiceCall(params: {
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
       attachPeerHandlers(pc);
 
-      const callerCandCol = collection(db, 'readingSessions', sessionId, 'call', 'signal', 'callerCandidates');
-      const calleeCandCol = collection(db, 'readingSessions', sessionId, 'call', 'signal', 'calleeCandidates');
+      const callerCandCol = collection(db, collectionRoot, sessionId, 'call', 'signal', 'callerCandidates');
+      const calleeCandCol = collection(db, collectionRoot, sessionId, 'call', 'signal', 'calleeCandidates');
 
       pc.onicecandidate = (event) => {
         if (event.candidate) {
@@ -567,7 +600,7 @@ export function useCoReadingVoiceCall(params: {
       await onLogCallEvent(label);
     } finally {
       cleanupPeer();
-      void deleteSessionCallData(sessionId);
+      void deleteCallData(collectionRoot, sessionId);
     }
   };
 

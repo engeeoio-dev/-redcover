@@ -2559,19 +2559,32 @@ exports.getCoReadingTurnCredentials = onCall(
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in to start a voice call.');
 
     const sessionId = safeId(request.data?.sessionId);
-    if (!sessionId) throw new HttpsError('invalid-argument', 'Invalid co-reading session ID.');
+    const chatId = safeId(request.data?.chatId);
+    if (!sessionId && !chatId) {
+      throw new HttpsError('invalid-argument', 'Invalid session or chat ID.');
+    }
 
-    const sessionSnap = await db.collection('readingSessions').doc(sessionId).get();
-    if (!sessionSnap.exists) throw new HttpsError('not-found', 'Co-reading server not found.');
-    const session = sessionSnap.data() || {};
-    if (session.hostId !== uid && session.participantId !== uid) {
-      throw new HttpsError('permission-denied', 'Only members of this server can request call credentials.');
+    if (sessionId) {
+      const sessionSnap = await db.collection('readingSessions').doc(sessionId).get();
+      if (!sessionSnap.exists) throw new HttpsError('not-found', 'Co-reading server not found.');
+      const session = sessionSnap.data() || {};
+      if (session.hostId !== uid && session.participantId !== uid) {
+        throw new HttpsError('permission-denied', 'Only members of this server can request call credentials.');
+      }
+    } else if (chatId) {
+      const chatSnap = await db.collection('chats').doc(chatId).get();
+      if (!chatSnap.exists) throw new HttpsError('not-found', 'Chat not found.');
+      const chat = chatSnap.data() || {};
+      if (chat.participantA !== uid && chat.participantB !== uid) {
+        throw new HttpsError('permission-denied', 'Only participants of this chat can request call credentials.');
+      }
     }
 
     const keyId = (CF_TURN_KEY_ID.value() || '').trim();
     const apiToken = (CF_TURN_API_TOKEN.value() || '').trim();
     if (!keyId || !apiToken) {
-      throw new HttpsError('failed-precondition', 'TURN relay credentials are not configured.');
+      logger.warn('TURN relay credentials are not configured, falling back to STUN.');
+      return { iceServers: [] };
     }
 
     const response = await fetch(
@@ -2587,8 +2600,8 @@ exports.getCoReadingTurnCredentials = onCall(
     );
 
     if (!response.ok) {
-      logger.error('Cloudflare TURN credential request failed', { status: response.status });
-      throw new HttpsError('internal', 'Could not generate call relay credentials.');
+      logger.warn('Cloudflare TURN credential request failed, falling back to STUN', { status: response.status });
+      return { iceServers: [] };
     }
 
     const payload = await response.json();

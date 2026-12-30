@@ -6,7 +6,8 @@ import {
   onValue,
   serverTimestamp as rtdbServerTimestamp,
 } from 'firebase/database';
-import { rtdb } from './firebaseConfig';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { db, rtdb } from './firebaseConfig';
 import { Chat, ChatMessage, UserProfile } from '../../models/types';
 
 function withTimeout<T>(promise: Promise<T>, ms = 2000): Promise<T> {
@@ -279,10 +280,78 @@ export function setRtdbChatTyping(
   userId: string,
   isTyping: boolean
 ): Promise<void> {
-  if (!rtdb || !chatId || !userId) return Promise.resolve();
-  return set(ref(rtdb, `typing/${chatId}/${userId}`), isTyping
-    ? { isTyping: true, updatedAt: Date.now() }
-    : null);
+  if (!chatId || !userId) return Promise.resolve();
+  return setDoc(
+    doc(db, 'chats', chatId, 'typing', userId),
+    {
+      isTyping: Boolean(isTyping),
+      updatedAt: Date.now(),
+    },
+    { merge: true }
+  ).catch(() => {});
+}
+
+export function setChatPresenceState(
+  chatId: string,
+  userId: string,
+  inChat: boolean
+): Promise<void> {
+  if (!chatId || !userId) return Promise.resolve();
+  const now = Date.now();
+  return setDoc(
+    doc(db, 'chats', chatId, 'typing', userId),
+    {
+      inChat,
+      lastSeenAt: now,
+      updatedAt: now,
+      ...(inChat ? {} : { isTyping: false }),
+    },
+    { merge: true }
+  ).catch(() => {});
+}
+
+export function subscribePartnerChatPresence(
+  chatId: string,
+  partnerId: string,
+  onUpdate: (state: { inChat: boolean; lastSeenAt: number }) => void
+): () => void {
+  if (!chatId || !partnerId) {
+    onUpdate({ inChat: false, lastSeenAt: 0 });
+    return () => {};
+  }
+
+  const refDoc = doc(db, 'chats', chatId, 'typing', partnerId);
+  let staleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const unsubscribe = onSnapshot(
+    refDoc,
+    (snapshot) => {
+      if (staleTimer) clearTimeout(staleTimer);
+      if (!snapshot.exists()) {
+        onUpdate({ inChat: false, lastSeenAt: 0 });
+        return;
+      }
+      const data = snapshot.data();
+      const updatedAt = Number(data?.updatedAt) || 0;
+      const lastSeenAt = Number(data?.lastSeenAt) || updatedAt;
+      const remainingMs = 60_000 - (Date.now() - updatedAt);
+      const activeInChat = Boolean(data?.inChat && remainingMs > 0);
+      onUpdate({ inChat: activeInChat, lastSeenAt });
+      if (activeInChat) {
+        staleTimer = setTimeout(() => {
+          onUpdate({ inChat: false, lastSeenAt });
+        }, remainingMs);
+      }
+    },
+    () => {
+      onUpdate({ inChat: false, lastSeenAt: 0 });
+    }
+  );
+
+  return () => {
+    if (staleTimer) clearTimeout(staleTimer);
+    unsubscribe();
+  };
 }
 
 export function subscribeRtdbChatTyping(
@@ -290,27 +359,30 @@ export function subscribeRtdbChatTyping(
   userId: string,
   onUpdate: (isTyping: boolean) => void
 ): () => void {
-  if (!rtdb || !chatId || !userId) {
+  if (!chatId || !userId) {
     onUpdate(false);
     return () => {};
   }
 
-  const typingRef = ref(rtdb, `typing/${chatId}/${userId}`);
+  const typingRef = doc(db, 'chats', chatId, 'typing', userId);
   let staleTimer: ReturnType<typeof setTimeout> | undefined;
-  const unsubscribe = onValue(typingRef, (snapshot) => {
-    if (staleTimer) clearTimeout(staleTimer);
-    const value = snapshot.val();
-    const updatedAt = Number(value?.updatedAt) || 0;
-    const remainingMs = 5000 - (Date.now() - updatedAt);
-    const isTyping = Boolean(value?.isTyping && remainingMs > 0);
-    onUpdate(isTyping);
-    if (isTyping) {
-      staleTimer = setTimeout(() => onUpdate(false), remainingMs);
+  const unsubscribe = onSnapshot(
+    typingRef,
+    (snapshot) => {
+      if (staleTimer) clearTimeout(staleTimer);
+      const value = snapshot.exists() ? snapshot.data() : null;
+      const updatedAt = Number(value?.updatedAt) || 0;
+      const remainingMs = 5000 - (Date.now() - updatedAt);
+      const isTyping = Boolean(value?.isTyping && remainingMs > 0);
+      onUpdate(isTyping);
+      if (isTyping) {
+        staleTimer = setTimeout(() => onUpdate(false), remainingMs);
+      }
+    },
+    () => {
+      onUpdate(false);
     }
-  }, (error) => {
-    console.warn('RTDB chat typing subscription warning for', chatId, error);
-    onUpdate(false);
-  });
+  );
 
   return () => {
     if (staleTimer) clearTimeout(staleTimer);

@@ -2235,6 +2235,34 @@ service cloud.firestore {
         allow delete: if settingId in ['appearance', 'pins'] && isVerified() && isChatParticipant();
       }
 
+      match /typing/{userId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/chats/$(chatId)).data.participantA == request.auth.uid ||
+          get(/databases/$(database)/documents/chats/$(chatId)).data.participantB == request.auth.uid ||
+          isAdmin()
+        );
+        allow write: if isSignedIn() && request.auth.uid == userId && (
+          get(/databases/$(database)/documents/chats/$(chatId)).data.participantA == request.auth.uid ||
+          get(/databases/$(database)/documents/chats/$(chatId)).data.participantB == request.auth.uid
+        );
+      }
+
+      match /call/{callDoc} {
+        allow read, write: if isSignedIn() && (
+          get(/databases/$(database)/documents/chats/$(chatId)).data.participantA == request.auth.uid ||
+          get(/databases/$(database)/documents/chats/$(chatId)).data.participantB == request.auth.uid ||
+          isAdmin()
+        );
+
+        match /{subCol}/{candId} {
+          allow read, write: if isSignedIn() && (
+            get(/databases/$(database)/documents/chats/$(chatId)).data.participantA == request.auth.uid ||
+            get(/databases/$(database)/documents/chats/$(chatId)).data.participantB == request.auth.uid ||
+            isAdmin()
+          );
+        }
+      }
+
       // 12. Chat Messages Subcollection (Pillar 1 Master Gate)
       match /messages/{messageId} {
         allow get: if isSignedIn() && isValidId(chatId) && isValidId(messageId) && (
