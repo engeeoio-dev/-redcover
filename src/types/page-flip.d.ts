@@ -31,6 +31,7 @@ declare module 'page-flip' {
   export class PageFlip {
     constructor(htmlParent: HTMLElement, settings: PageFlipSettings);
     loadFromImages(images: string[]): void;
+    loadFromHTML(items: HTMLElement[] | NodeListOf<HTMLElement>): void;
     updateFromImages(images: string[]): void;
     flipNext(corner?: 'top' | 'bottom'): void;
     flipPrev(corner?: 'top' | 'bottom'): void;

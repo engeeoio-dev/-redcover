@@ -188,7 +188,9 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
     };
   }, [bookId, fileURL]);
 
-  // 2. Mount & update StPageFlip instance for true curved notebook page-curl
+  // 2. Mount StPageFlip with native <img> DOM elements (loadFromHTML) for 100% razor-sharp HD quality
+  const pageImgElsRef = useRef<HTMLImageElement[]>([]);
+
   useEffect(() => {
     if (loading || pageImages.length === 0 || !bookHostRef.current) return;
 
@@ -214,6 +216,30 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
       host.style.maxWidth = `${pageW}px`;
       host.style.height = `${pageH}px`;
 
+      // Build native HTML page elements so browser renders crisp full-res images (never downscaled canvas)
+      const imgEls: HTMLImageElement[] = [];
+      const pageNodes: HTMLElement[] = pageImages.map((src, idx) => {
+        const pageDiv = document.createElement('div');
+        pageDiv.style.width = `${pageW}px`;
+        pageDiv.style.height = `${pageH}px`;
+        pageDiv.style.backgroundColor = '#0D0D12';
+        pageDiv.style.overflow = 'hidden';
+
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = `Page ${idx + 1}`;
+        img.draggable = false;
+        img.style.width = '100%';
+        img.style.height = '100%';
+        img.style.objectFit = 'contain';
+        img.style.display = 'block';
+        img.style.userSelect = 'none';
+        imgEls.push(img);
+        pageDiv.appendChild(img);
+        return pageDiv;
+      });
+      pageImgElsRef.current = imgEls;
+
       const flip = new PageFlip(host, {
         width: pageW,
         height: pageH,
@@ -222,8 +248,8 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
         maxWidth: pageW,
         minHeight: pageH,
         maxHeight: pageH,
-        drawShadow: true,
-        maxShadowOpacity: 0.35,
+        drawShadow: false,
+        maxShadowOpacity: 0.15,
         flippingTime: 650,
         usePortrait: true,
         showCover: false,
@@ -242,15 +268,17 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
         onPageChangeRef.current?.(nextPage, pageImages.length);
       });
 
-      flip.loadFromImages(pageImages);
+      flip.loadFromHTML(pageNodes);
       pageFlipRef.current = flip;
       initializedRef.current = true;
-    } else if (pageFlipRef.current) {
-      try {
-        pageFlipRef.current.updateFromImages(pageImages);
-      } catch {
-        // Ignore transient update error during unmount
-      }
+    } else {
+      // Update newly rendered page images in-place without interrupting active flip animations
+      pageImages.forEach((src, idx) => {
+        const img = pageImgElsRef.current[idx];
+        if (img && img.src !== src) {
+          img.src = src;
+        }
+      });
     }
   }, [loading, pageImages, aspectRatio]);
 
