@@ -2553,7 +2553,7 @@ exports.addGroupRoomPostComment = onCall({ region: 'us-central1' }, async (reque
  * participants of an active Co-Reading server. Secrets never leave the backend.
  */
 exports.getCoReadingTurnCredentials = onCall(
-  { region: 'us-central1', secrets: [CF_TURN_KEY_ID, CF_TURN_API_TOKEN] },
+  { region: 'us-central1', invoker: 'public', secrets: [CF_TURN_KEY_ID, CF_TURN_API_TOKEN] },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in to start a voice call.');
