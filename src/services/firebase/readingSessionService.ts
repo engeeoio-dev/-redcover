@@ -289,10 +289,30 @@ async function deleteSessionMessages(sessionId: string): Promise<void> {
 }
 
 /**
- * Deletes a co-reading server completely (Firestore messages + doc + RTDB presence/chats).
+ * Deletes temporary WebRTC call signaling & ICE candidates for a reading session.
+ */
+export async function deleteSessionCallData(sessionId: string): Promise<void> {
+  try {
+    const subCols = ['callerCandidates', 'calleeCandidates'];
+    for (const sub of subCols) {
+      const snap = await getDocs(collection(db, 'readingSessions', sessionId, 'call', 'signal', sub));
+      if (!snap.empty) {
+        const batch = writeBatch(db);
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+    await deleteDoc(doc(db, 'readingSessions', sessionId, 'call', 'signal')).catch(() => {});
+  } catch (err) {
+    console.warn('Could not delete call signaling data:', err);
+  }
+}
+
+/**
+ * Deletes a co-reading server completely (Firestore messages + call + doc + RTDB presence/chats).
  */
 export async function deleteCoReadingServer(sessionId: string): Promise<void> {
-  await deleteSessionMessages(sessionId);
+  await Promise.all([deleteSessionMessages(sessionId), deleteSessionCallData(sessionId)]);
   if (rtdb && sessionId) {
     await Promise.all([
       rtdbRemove(rtdbRef(rtdb, `readingSessionChats/${sessionId}`)).catch(() => {}),
@@ -303,10 +323,10 @@ export async function deleteCoReadingServer(sessionId: string): Promise<void> {
 }
 
 /**
- * Ends a shared reading session and cleans up temporary chat & presence data.
+ * Ends a shared reading session and cleans up temporary chat, call & presence data.
  */
 export async function endReadingSession(sessionId: string): Promise<void> {
-  await deleteSessionMessages(sessionId);
+  await Promise.all([deleteSessionMessages(sessionId), deleteSessionCallData(sessionId)]);
   await updateDoc(doc(db, 'readingSessions', sessionId), {
     status: 'ended',
     updatedAt: serverTimestamp(),

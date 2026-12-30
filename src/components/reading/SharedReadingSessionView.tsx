@@ -11,6 +11,7 @@ import {
   ArrowRightLeft,
   Trash2,
   BookOpen,
+  Phone,
 } from 'lucide-react';
 import {
   ReadingSession,
@@ -35,6 +36,11 @@ import {
 } from '../../services/firebase/readingSessionService';
 import { PdfCanvasReader } from '../reader/PdfCanvasReader';
 import { ComicFlipReader } from '../reader/ComicFlipReader';
+import {
+  formatCallDuration,
+  useCoReadingVoiceCall,
+  VoiceCallChatBanner,
+} from './CoReadingVoiceCall';
 import { doc, onSnapshot, collection, query, where, limit } from 'firebase/firestore';
 import { db } from '../../services/firebase/firebaseConfig';
 
@@ -143,6 +149,16 @@ export const SharedReadingSessionView: React.FC<SharedReadingSessionViewProps> =
   const isGraphicNovel = book?.contentType === 'graphic_novel';
   const partnerOnline = Boolean(partnerId && onlineUids.has(partnerId));
   const soloPath = book ? (isGraphicNovel ? `/graphic-novel/${book.id}` : `/read/${book.id}`) : '/explore';
+
+  const voiceCall = useCoReadingVoiceCall({
+    sessionId: currentSession.id,
+    currentUser,
+    partnerName,
+    disabled: isEnded,
+    onLogCallEvent: async (message) => {
+      await sendReadingSessionChatMessage(currentSession.id, currentUser, message);
+    },
+  });
 
   // Track real-time RTDB presence
   useEffect(() => {
@@ -324,6 +340,7 @@ export const SharedReadingSessionView: React.FC<SharedReadingSessionViewProps> =
 
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-[#0A0A0D] text-[#F4F4F6] overflow-hidden relative">
+      <audio ref={voiceCall.remoteAudioRef} autoPlay playsInline className="hidden" />
       {/* Ended / Deleted Server Overlay */}
       {isEnded && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
@@ -378,8 +395,32 @@ export const SharedReadingSessionView: React.FC<SharedReadingSessionViewProps> =
           </div>
         </div>
 
-        {/* Live Remote Controls + Host Delete */}
+        {/* Live Remote Controls + Voice Call + Host Delete */}
         <div className="flex items-center gap-1.5 shrink-0">
+          {voiceCall.status === 'idle' ? (
+            <button
+              type="button"
+              onClick={() => void voiceCall.startCall()}
+              className="p-1.5 rounded-lg border border-[#343442] bg-[#1C1C26] text-emerald-400 hover:border-emerald-500 hover:bg-emerald-950/50 cursor-pointer"
+              title="Start free voice call"
+              aria-label="Start voice call"
+            >
+              <Phone className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void voiceCall.endCall()}
+              className="px-2 py-1 rounded-lg bg-emerald-600/20 border border-emerald-500/60 text-emerald-300 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              title="End voice call"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="font-mono tabular-nums">
+                {voiceCall.status === 'connected' ? formatCallDuration(voiceCall.durationSec) : voiceCall.status}
+              </span>
+            </button>
+          )}
+
           <div
             className={`hidden sm:flex px-2.5 py-1 rounded-lg border items-center gap-1.5 text-[11px] font-semibold ${
               isController
@@ -606,6 +647,19 @@ export const SharedReadingSessionView: React.FC<SharedReadingSessionViewProps> =
             </div>
           </div>
 
+          {/* Live Voice Call Banner (Incoming / Calling / Ongoing with timer + End Call) */}
+          <VoiceCallChatBanner
+            status={voiceCall.status}
+            callerName={voiceCall.callerName}
+            durationSec={voiceCall.durationSec}
+            muted={voiceCall.muted}
+            errorMsg={voiceCall.errorMsg}
+            onAccept={() => void voiceCall.acceptCall()}
+            onDecline={() => void voiceCall.declineCall()}
+            onToggleMute={voiceCall.toggleMute}
+            onEnd={() => void voiceCall.endCall()}
+          />
+
           {/* Pending Remote Request Banner */}
           {isController && pendingRequests.length > 0 && (
             <div className="px-2.5 py-2 bg-amber-950/70 border-b border-amber-700/70 flex items-center justify-between gap-2 shrink-0">
@@ -641,11 +695,16 @@ export const SharedReadingSessionView: React.FC<SharedReadingSessionViewProps> =
               chatMessages.map((msg) => {
                 const isMine = msg.senderId === currentUser.uid;
                 const isSystem = msg.text.startsWith('📖 ');
-                if (isSystem) {
+                const isCallEvent = msg.text.startsWith('📞 ');
+                if (isSystem || isCallEvent) {
                   return (
                     <div
                       key={msg.id}
-                      className="rounded-lg bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 text-center text-[10px] font-medium text-emerald-300"
+                      className={`rounded-lg px-2.5 py-1 text-center text-[10px] font-medium border ${
+                        isCallEvent
+                          ? 'bg-sky-500/10 border-sky-500/30 text-sky-200'
+                          : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                      }`}
                     >
                       {msg.text}
                     </div>

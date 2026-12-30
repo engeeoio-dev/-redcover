@@ -1919,6 +1919,22 @@ service cloud.firestore {
           isAdmin()
         );
       }
+
+      match /call/{callDoc} {
+        allow read, write: if isSignedIn() && (
+          get(/databases/$(database)/documents/readingSessions/$(sessionId)).data.hostId == request.auth.uid ||
+          get(/databases/$(database)/documents/readingSessions/$(sessionId)).data.participantId == request.auth.uid ||
+          isAdmin()
+        );
+
+        match /{subCol}/{candId} {
+          allow read, write: if isSignedIn() && (
+            get(/databases/$(database)/documents/readingSessions/$(sessionId)).data.hostId == request.auth.uid ||
+            get(/databases/$(database)/documents/readingSessions/$(sessionId)).data.participantId == request.auth.uid ||
+            isAdmin()
+          );
+        }
+      }
     }
 
     match /readingInvitations/{invitationId} {
