@@ -1,24 +1,51 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { X, Bookmark, BookmarkCheck, Trash2, Send, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, Bookmark, BookmarkCheck, Pin, Trash2, Send, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRedcover } from '../../contexts/RedcoverContext';
 import { Moment } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
-import { deleteExpiredMoment } from '../../services/firebase/momentsService';
+import { deleteExpiredMoment, unsaveMomentForUser } from '../../services/firebase/momentsService';
 
 interface MomentViewerModalProps {
   moment: Moment;
+  momentsQueue?: Moment[];
+  initialQueueIndex?: number;
   onClose: () => void;
   currentUserId: string;
+  onMarkViewed?: (momentId: string) => void;
 }
 
-type MomentCard = { key: string; kind: 'photo'; url: string } | { key: string; kind: 'text'; text: string };
+type MomentCard =
+  | { key: string; kind: 'photo'; url: string }
+  | { key: string; kind: 'text'; text: string };
+
+const QUICK_REACTIONS = ['❤️', '🔥', '😂', '👏', '📚', '✨'];
+
+function formatRelative(iso: string): string {
+  const diffSec = Math.max(1, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const min = Math.floor(diffSec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  return new Date(iso).toLocaleDateString();
+}
 
 export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
-  moment,
+  moment: initialMoment,
+  momentsQueue,
+  initialQueueIndex = 0,
   onClose,
   currentUserId,
+  onMarkViewed,
 }) => {
-  const { savedMoments, saveMomentToForYou, removeSavedMoment, replyToMoment, addToast } = useRedcover();
+  const { savedMoments, saveMomentToForYou, toggleMomentHighlight, replyToMoment, addToast } = useRedcover();
+  const queue = useMemo(
+    () => (momentsQueue && momentsQueue.length > 0 ? momentsQueue : [initialMoment]),
+    [momentsQueue, initialMoment]
+  );
+  const [queueIndex, setQueueIndex] = useState(
+    Math.max(0, Math.min(queue.length - 1, initialQueueIndex))
+  );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [replyText, setReplyText] = useState('');
   const [submittingReply, setSubmittingReply] = useState(false);
@@ -28,31 +55,77 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
   const elapsedRef = useRef(0);
   const lastTickRef = useRef<number | null>(null);
 
+  const moment = queue[queueIndex] || initialMoment;
   const isAuthor = moment.authorId === currentUserId;
-  const isSaved = savedMoments.some((m) => m.id === moment.id);
+  const isSavedInContext =
+    moment.savedBy.includes(currentUserId) || savedMoments.some((m) => m.id === moment.id);
+  const isHighlightedInContext =
+    (moment.highlightedBy || []).includes(currentUserId) ||
+    savedMoments.some((m) => m.id === moment.id && (m.highlightedBy || []).includes(currentUserId));
+  const [savedOverride, setSavedOverride] = useState<Record<string, boolean>>({});
+  const [highlightOverride, setHighlightOverride] = useState<Record<string, boolean>>({});
+  const isSaved = savedOverride[moment.id] ?? isSavedInContext;
+  const isHighlighted = highlightOverride[moment.id] ?? isHighlightedInContext;
+
+  useEffect(() => {
+    if (moment?.id && onMarkViewed) {
+      onMarkViewed(moment.id);
+    }
+  }, [moment?.id, onMarkViewed]);
 
   const cards: MomentCard[] = useMemo(() => {
     const list: MomentCard[] = moment.photos.map((url, i) => ({
-      key: `photo-${i}`,
+      key: `${moment.id}-photo-${i}`,
       kind: 'photo',
       url,
     }));
     if (moment.text.trim()) {
-      list.push({ key: 'text', kind: 'text', text: moment.text });
+      list.push({ key: `${moment.id}-text`, kind: 'text', text: moment.text });
     }
     if (list.length === 0) {
-      list.push({ key: 'empty', kind: 'text', text: moment.authorName });
+      list.push({ key: `${moment.id}-empty`, kind: 'text', text: moment.authorName });
     }
     return list;
-  }, [moment.photos, moment.text, moment.authorName]);
+  }, [moment.id, moment.photos, moment.text, moment.authorName]);
 
   const activeCard = cards[currentIndex] || cards[0];
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (zoomOpen) setZoomOpen(false);
+        else onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomOpen, onClose]);
 
   useEffect(() => {
     elapsedRef.current = 0;
     lastTickRef.current = null;
     setProgress(0);
-  }, [currentIndex]);
+  }, [currentIndex, queueIndex]);
+
+  const goNext = () => {
+    if (currentIndex < cards.length - 1) {
+      setCurrentIndex((i) => i + 1);
+    } else if (queueIndex < queue.length - 1) {
+      setQueueIndex((q) => q + 1);
+      setCurrentIndex(0);
+    } else {
+      onClose();
+    }
+  };
+
+  const goPrev = () => {
+    if (currentIndex > 0) {
+      setCurrentIndex((i) => i - 1);
+    } else if (queueIndex > 0) {
+      setQueueIndex((q) => q - 1);
+      setCurrentIndex(0);
+    }
+  };
 
   useEffect(() => {
     if (paused || zoomOpen) {
@@ -69,11 +142,7 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
       const ratio = elapsedRef.current / duration;
       setProgress(ratio);
       if (ratio >= 1) {
-        if (currentIndex < cards.length - 1) {
-          setCurrentIndex((i) => i + 1);
-        } else {
-          onClose();
-        }
+        goNext();
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -83,62 +152,75 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
       cancelAnimationFrame(raf);
       lastTickRef.current = null;
     };
-  }, [currentIndex, cards.length, paused, zoomOpen, activeCard, onClose]);
+  }, [currentIndex, queueIndex, cards.length, queue.length, paused, zoomOpen, activeCard]);
 
-  const handleNext = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    if (currentIndex < cards.length - 1) {
-      setCurrentIndex((i) => i + 1);
-    } else {
-      onClose();
-    }
-  };
-
-  const handlePrev = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    if (currentIndex > 0) {
-      setCurrentIndex((i) => i - 1);
-    }
-  };
-
-  const handleSaveToggle = async () => {
+  const handleSaveToggle = async (e: React.MouseEvent) => {
+    e.stopPropagation();
     try {
       if (isSaved) {
-        await removeSavedMoment(moment.id);
+        await unsaveMomentForUser(moment.id, currentUserId);
+        setSavedOverride((prev) => ({ ...prev, [moment.id]: false }));
+        setHighlightOverride((prev) => ({ ...prev, [moment.id]: false }));
+        addToast('Removed from saved moments.', 'info');
       } else {
         await saveMomentToForYou(moment.id);
+        setSavedOverride((prev) => ({ ...prev, [moment.id]: true }));
       }
     } catch {
       addToast('Failed to update saved moment.', 'error');
     }
   };
 
-  const handleDelete = async () => {
+  const handleHighlightToggle = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next = !isHighlighted;
+    try {
+      if (next && !isSaved) {
+        await saveMomentToForYou(moment.id);
+        setSavedOverride((prev) => ({ ...prev, [moment.id]: true }));
+      }
+      await toggleMomentHighlight(moment.id, next);
+      setHighlightOverride((prev) => ({ ...prev, [moment.id]: next }));
+    } catch {
+      addToast('Failed to update pinned moment.', 'error');
+    }
+  };
+
+  const handleDelete = async (e: React.MouseEvent) => {
+    e.stopPropagation();
     if (!window.confirm('Delete this moment?')) return;
     try {
       await deleteExpiredMoment(moment.id, moment.photos);
       addToast('Moment deleted.', 'success');
-      onClose();
+      if (queue.length > 1) {
+        if (queueIndex < queue.length - 1) setQueueIndex((q) => q + 1);
+        else setQueueIndex((q) => Math.max(0, q - 1));
+        setCurrentIndex(0);
+      } else {
+        onClose();
+      }
     } catch {
       addToast('Failed to delete moment.', 'error');
     }
   };
 
-  const handleSendReply = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = replyText.trim();
-    if (!clean) return;
+  const sendQuickOrTextReply = async (textToSend: string) => {
+    const clean = textToSend.trim();
+    if (!clean || submittingReply) return;
     setSubmittingReply(true);
     try {
       await replyToMoment(moment, clean);
       setReplyText('');
-      addToast('Reply sent to chat!', 'success');
+      addToast('Sent to chat!', 'success');
     } catch {
-      // handled
+      addToast('Could not send reply.', 'error');
     } finally {
       setSubmittingReply(false);
     }
   };
+
+  const canGoPrev = currentIndex > 0 || queueIndex > 0;
+  const canGoNext = currentIndex < cards.length - 1 || queueIndex < queue.length - 1;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-0 sm:p-4">
@@ -152,7 +234,8 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
         {/* Progress bars */}
         <div className="absolute top-0 inset-x-0 z-30 flex gap-1.5 p-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent">
           {cards.map((card, idx) => {
-            const fillWidth = idx < currentIndex ? 100 : idx === currentIndex ? Math.round(progress * 100) : 0;
+            const fillWidth =
+              idx < currentIndex ? 100 : idx === currentIndex ? Math.round(progress * 100) : 0;
             return (
               <div key={card.key} className="h-1 flex-1 bg-white/30 rounded-full overflow-hidden">
                 <div
@@ -166,40 +249,65 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
 
         {/* Header */}
         <div className="absolute top-4 inset-x-0 z-30 flex items-center justify-between px-4 pt-2">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <UserAvatar photoURL={moment.authorAvatar} name={moment.authorName} size="sm" />
-            <div>
-              <h4 className="text-xs font-semibold text-white truncate">{moment.authorName}</h4>
-              <p className="text-[10px] text-white/70">
-                {new Date(moment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </p>
+            <div className="min-w-0">
+              <h4 className="text-xs font-semibold text-white truncate">
+                {moment.authorName}
+                {queue.length > 1 && (
+                  <span className="ml-1.5 text-[10px] font-normal text-white/65">
+                    {queueIndex + 1}/{queue.length}
+                  </span>
+                )}
+              </h4>
+              <p className="text-[10px] text-white/70">{formatRelative(moment.createdAt)}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {!isAuthor && (
-              <button
-                type="button"
-                onClick={handleSaveToggle}
-                className="p-2 rounded-full bg-black/40 text-white hover:bg-black/60 transition-colors cursor-pointer"
-                title={isSaved ? 'Saved to For You' : 'Save to For You'}
-              >
-                {isSaved ? <BookmarkCheck className="w-4 h-4 text-emerald-400" /> : <Bookmark className="w-4 h-4 text-white" />}
-              </button>
-            )}
+          <div className="flex items-center gap-1.5 shrink-0">
             {isAuthor && (
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="p-2 rounded-full bg-black/40 text-white hover:bg-red-600 transition-colors cursor-pointer"
-                title="Delete moment"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => void handleSaveToggle(e)}
+                  className="p-2 rounded-full bg-black/45 text-white hover:bg-black/65 transition-colors cursor-pointer"
+                  title={isSaved ? 'Saved (click to unsave)' : 'Save moment'}
+                  aria-label={isSaved ? 'Unsave moment' : 'Save moment'}
+                >
+                  {isSaved ? (
+                    <BookmarkCheck className="w-4 h-4 text-emerald-400" />
+                  ) : (
+                    <Bookmark className="w-4 h-4 text-white" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => void handleHighlightToggle(e)}
+                  className="p-2 rounded-full bg-black/45 text-white hover:bg-black/65 transition-colors cursor-pointer"
+                  title={isHighlighted ? 'Pinned to profile (click to unpin)' : 'Pin to profile'}
+                  aria-label={isHighlighted ? 'Unpin from profile' : 'Pin to profile'}
+                >
+                  <Pin
+                    className={`w-4 h-4 ${isHighlighted ? 'text-amber-400' : 'text-white'}`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => void handleDelete(e)}
+                  className="p-2 rounded-full bg-black/45 text-white hover:bg-red-600 transition-colors cursor-pointer"
+                  title="Delete moment"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </>
             )}
             <button
               type="button"
-              onClick={onClose}
-              className="p-2 rounded-full bg-black/40 text-white hover:bg-black/60 transition-colors cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+              }}
+              aria-label="Close"
+              className="p-2 rounded-full bg-black/45 text-white hover:bg-black/65 transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -207,51 +315,96 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
         </div>
 
         {/* Content area */}
-        <div className="relative flex-1 flex items-center justify-center bg-black overflow-hidden select-none" onClick={handleNext}>
-          {currentIndex > 0 && (
+        <div
+          className="relative flex-1 flex items-center justify-center bg-black overflow-hidden select-none"
+          onClick={() => goNext()}
+        >
+          {canGoPrev && (
             <button
               type="button"
-              onClick={handlePrev}
-              className="absolute left-3 z-20 p-2 rounded-full bg-black/40 text-white hover:bg-black/60 transition-colors cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                goPrev();
+              }}
+              aria-label="Previous"
+              className="absolute left-3 z-20 p-2 rounded-full bg-black/45 text-white hover:bg-black/70 transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
           )}
-          {currentIndex < cards.length - 1 && (
+          {canGoNext && (
             <button
               type="button"
-              onClick={handleNext}
-              className="absolute right-3 z-20 p-2 rounded-full bg-black/40 text-white hover:bg-black/60 transition-colors cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                goNext();
+              }}
+              aria-label="Next"
+              className="absolute right-3 z-20 p-2 rounded-full bg-black/45 text-white hover:bg-black/70 transition-colors cursor-pointer"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
           )}
 
           {activeCard.kind === 'photo' ? (
-            <div className="relative w-full h-full flex items-center justify-center cursor-zoom-in" onClick={() => setZoomOpen(true)}>
+            <div
+              className="relative w-full h-full flex items-center justify-center cursor-zoom-in"
+              onClick={(e) => {
+                e.stopPropagation();
+                setZoomOpen(true);
+              }}
+            >
               <img src={activeCard.url} alt="Moment photo" className="w-full h-full object-contain" />
             </div>
           ) : (
-            <div className="w-full h-full flex items-center justify-center p-8 bg-[#0A0A0D] text-center">
-              <p className="text-white text-base sm:text-lg font-normal leading-relaxed whitespace-pre-wrap break-words">{activeCard.text}</p>
+            <div className="w-full h-full flex items-center justify-center p-8 bg-gradient-to-br from-[#140E12] via-[#0A0A0D] to-[#0D111A] text-center">
+              <p className="text-white text-base sm:text-lg font-normal leading-relaxed whitespace-pre-wrap break-words">
+                {activeCard.text}
+              </p>
             </div>
           )}
         </div>
 
-        {/* Footer / Reply input */}
+        {/* Footer: Quick Emoji Reactions + Reply Composer */}
         {!isAuthor && (
-          <div className="p-3 bg-black/80 backdrop-blur-md border-t border-white/10">
-            <form onSubmit={handleSendReply} className="flex items-center gap-2">
+          <div
+            className="p-3 bg-black/85 backdrop-blur-md border-t border-white/10 space-y-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-1 px-1">
+              {QUICK_REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  disabled={submittingReply}
+                  onClick={() => void sendQuickOrTextReply(emoji)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-base transition-transform hover:scale-125 hover:bg-white/20 disabled:opacity-40 cursor-pointer"
+                  aria-label={`React with ${emoji}`}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendQuickOrTextReply(replyText);
+              }}
+              className="flex items-center gap-2"
+            >
               <input
                 type="text"
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
+                onFocus={() => setPaused(true)}
+                onBlur={() => setPaused(false)}
                 placeholder="Reply to this moment..."
                 className="flex-1 px-4 py-2.5 rounded-full bg-white/10 border border-white/20 text-xs text-white placeholder-white/50 focus:outline-none focus:border-white"
               />
               <button
                 type="submit"
                 disabled={submittingReply || !replyText.trim()}
+                aria-label="Send reply"
                 className="p-2.5 rounded-full bg-[#E43136] text-white hover:bg-[#B9272D] transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
@@ -261,11 +414,22 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
         )}
 
         {zoomOpen && activeCard.kind === 'photo' && (
-          <div className="fixed inset-0 z-[70] bg-black/95 flex items-center justify-center p-4" onClick={() => setZoomOpen(false)}>
-            <button onClick={() => setZoomOpen(false)} className="absolute top-4 right-4 p-2 text-white bg-white/10 rounded-full">
+          <div
+            className="fixed inset-0 z-[70] bg-black/95 flex items-center justify-center p-4"
+            onClick={() => setZoomOpen(false)}
+          >
+            <button
+              type="button"
+              onClick={() => setZoomOpen(false)}
+              className="absolute top-4 right-4 p-2 text-white bg-white/10 rounded-full cursor-pointer"
+            >
               <X className="w-5 h-5" />
             </button>
-            <img src={activeCard.url} alt="Zoomed" className="max-w-full max-h-full object-contain rounded-xl" />
+            <img
+              src={activeCard.url}
+              alt="Zoomed"
+              className="max-w-full max-h-full object-contain rounded-xl"
+            />
           </div>
         )}
       </div>

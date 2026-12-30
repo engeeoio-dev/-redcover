@@ -257,7 +257,7 @@ interface RedcoverContextValue {
   ) => Promise<string>;
   deleteBook: (bookId: string) => Promise<void>;
   updateBookStatusAdmin: (bookId: string, status: Book['status']) => Promise<void>;
-  updateUserProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'username' | 'bio' | 'photoURL' | 'coverURL' | 'showOnlineStatus' | 'publicActivity' | 'chatCardStyle'>>) => Promise<void>;
+  updateUserProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'username' | 'bio' | 'photoURL' | 'coverURL' | 'showOnlineStatus' | 'publicActivity' | 'pinnedMomentsVisibility' | 'chatCardStyle'>>) => Promise<void>;
   updatePrivateSettings: (updates: Partial<Pick<UserPrivateInfo, 'readingReminders' | 'notificationSettings' | 'theme'>>) => Promise<void>;
   toggleFollowUser: (targetUser: UserProfile) => Promise<void>;
   removeFollowerUser: (followerUid: string) => Promise<void>;
@@ -2675,6 +2675,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           | 'coverURL'
           | 'showOnlineStatus'
           | 'publicActivity'
+          | 'pinnedMomentsVisibility'
           | 'chatCardStyle'
         >
       >
@@ -4168,7 +4169,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!firebaseUser) return;
       try {
         await toggleMomentHighlightService(momentId, firebaseUser.uid, makePublic);
-        addToast(makePublic ? 'Moment added to your profile highlights.' : 'Moment removed from your profile highlights.', 'success');
+        addToast(makePublic ? 'Moment pinned to your profile.' : 'Moment removed from your pinned moments.', 'success');
         const updated = await fetchSavedMomentsService(firebaseUser.uid);
         setSavedMoments(updated);
       } catch (err) {

@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, Navigate, useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { Book, Follow, Friendship, UserProfile } from '../models/types';
+import { Book, Follow, Friendship, Moment, PinnedMomentsVisibility, UserProfile } from '../models/types';
 import {
   Edit3,
   UserPlus,
@@ -12,6 +12,11 @@ import {
   Flame,
   Award,
   Bell,
+  Bookmark,
+  Eye,
+  Pin,
+  Plus,
+  Settings2,
   CheckCheck,
   Check,
   Shield,
@@ -35,6 +40,12 @@ import { ProfileConnectionKind, ProfileConnectionsModal } from '../components/co
 import { MutualFollowersPreview } from '../components/common/MutualFollowersPreview';
 import { collapseGraphicNovelSeries } from '../utils/graphicNovelSeries';
 import { formatPresenceStatus, subscribeUserPresence, UserPresenceState } from '../services/firebase/presenceService';
+import {
+  createPinnedMoment,
+  MAX_MOMENT_PHOTOS,
+  subscribeProfileHighlights,
+} from '../services/firebase/momentsService';
+import { MomentViewerModal } from '../components/social/MomentViewerModal';
 
 export const ProfilePage: React.FC = () => {
   const { userId } = useParams<{ userId: string }>();
@@ -48,6 +59,7 @@ export const ProfilePage: React.FC = () => {
     follows,
     friendships,
     savedBooks,
+    savedMoments,
     likedBooks,
     toggleFollowUser,
     removeFollowerUser,
@@ -59,6 +71,7 @@ export const ProfilePage: React.FC = () => {
     updateUserProfile,
     toggleSaveBook,
     toggleLikeBook,
+    toggleMomentHighlight,
     deleteBook,
     addToast,
   } = useRedcover();
@@ -128,8 +141,39 @@ export const ProfilePage: React.FC = () => {
   }, [targetUid, currentUser?.uid, profileUser?.updatedAt]);
 
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'books' | 'reviews' | 'activity' | 'about' | 'followers' | 'following' | 'friends'
+    'overview' | 'books' | 'reviews' | 'activity' | 'about' | 'followers' | 'following' | 'friends' | 'saved-moments'
   >('overview');
+  const [profileHighlights, setProfileHighlights] = useState<Moment[]>([]);
+  const [momentViewerQueue, setMomentViewerQueue] = useState<{ list: Moment[]; index: number } | null>(null);
+  const [showPinPicker, setShowPinPicker] = useState(false);
+  const [pinPickerTab, setPinPickerTab] = useState<'saved' | 'upload'>('saved');
+  const [newPinText, setNewPinText] = useState('');
+  const [newPinPhotos, setNewPinPhotos] = useState<File[]>([]);
+  const [newPinPreviews, setNewPinPreviews] = useState<string[]>([]);
+  const [uploadingPin, setUploadingPin] = useState(false);
+  const [showPinSettings, setShowPinSettings] = useState(false);
+  const [pinBusyId, setPinBusyId] = useState('');
+  const [pinVisibilitySaving, setPinVisibilitySaving] = useState(false);
+
+  useEffect(() => {
+    const urls = newPinPhotos.map((file) => URL.createObjectURL(file));
+    setNewPinPreviews(urls);
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [newPinPhotos]);
+
+  useEffect(() => {
+    if (!targetUid) {
+      setProfileHighlights([]);
+      return;
+    }
+    return subscribeProfileHighlights(
+      targetUid,
+      (list) => setProfileHighlights(list.filter((m) => m.authorId === targetUid)),
+      () => setProfileHighlights([])
+    );
+  }, [targetUid]);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [displayNameInput, setDisplayNameInput] = useState('');
   const [usernameInput, setUsernameInput] = useState('');
@@ -621,13 +665,172 @@ export const ProfilePage: React.FC = () => {
         </div>
       </div>
 
+      {/* Public Pinned Moments (+ Add & Visibility Settings for owner) */}
+      {(() => {
+        const viewerUid = currentUser?.uid || '';
+        const mergedPinnedMap = new Map<string, Moment>();
+        profileHighlights.forEach((m) => mergedPinnedMap.set(m.id, m));
+        if (isSelf && viewerUid) {
+          savedMoments
+            .filter((m) => m.authorId === viewerUid && (m.highlightedBy || []).includes(viewerUid))
+            .forEach((m) => mergedPinnedMap.set(m.id, m));
+        }
+        const displayedPinnedMoments = Array.from(mergedPinnedMap.values()).sort(
+          (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+        );
 
+        const visibility: PinnedMomentsVisibility = profileUser.pinnedMomentsVisibility || 'everyone';
+        const isAcceptedFriend = profileFriendship?.status === 'accepted';
+        const viewerFollowsOwner = isFollowing;
+        const ownerFollowsViewer =
+          Boolean(viewerUid) &&
+          follows.some((f) => f.followerId === profileUser.uid && f.followingId === viewerUid);
+
+        const canViewPinned =
+          isSelf ||
+          visibility === 'everyone' ||
+          (visibility === 'network' && (viewerFollowsOwner || ownerFollowsViewer || isAcceptedFriend)) ||
+          (visibility === 'following_friends' && (ownerFollowsViewer || isAcceptedFriend)) ||
+          (visibility === 'friends' && isAcceptedFriend);
+
+        if (!isSelf && (!canViewPinned || displayedPinnedMoments.length === 0)) return null;
+
+        const visibilityOptions: { value: PinnedMomentsVisibility; label: string; desc: string }[] = [
+          { value: 'everyone', label: 'Everyone', desc: 'Visible to all users on your profile' },
+          { value: 'network', label: 'Followers, Following & Friends', desc: 'Anyone connected with you' },
+          { value: 'following_friends', label: 'Following & Friends', desc: 'People you follow and friends' },
+          { value: 'friends', label: 'Friends only', desc: 'Only accepted friends' },
+        ];
+
+        const activeVisLabel =
+          visibilityOptions.find((o) => o.value === visibility)?.label || 'Everyone';
+
+        const handleVisibilityChange = async (next: PinnedMomentsVisibility) => {
+          setPinVisibilitySaving(true);
+          try {
+            await updateUserProfile({ pinnedMomentsVisibility: next });
+            setShowPinSettings(false);
+            addToast(`Pinned Moments visibility: ${visibilityOptions.find((o) => o.value === next)?.label}`, 'success');
+          } catch {
+            addToast('Could not update visibility setting.', 'error');
+          } finally {
+            setPinVisibilitySaving(false);
+          }
+        };
+
+        return (
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Pin className="h-4 w-4 shrink-0 text-[#E43136]" />
+                <h2 className="font-display text-sm font-semibold text-[#202020] dark:text-[#F4F4F6] truncate">
+                  Pinned Moments{displayedPinnedMoments.length > 0 ? ` (${displayedPinnedMoments.length})` : ''}
+                </h2>
+              </div>
+              {isSelf && (
+                <div className="relative flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowPinSettings((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#DDDDE3] dark:border-[#2C2C35] px-2.5 py-1 text-[11px] font-medium text-[#4E4E59] dark:text-[#C9C9D2] hover:border-[#E43136] cursor-pointer"
+                    title="Who can see your Pinned Moments"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{activeVisLabel}</span>
+                  </button>
+                  {showPinSettings && (
+                    <div className="absolute right-0 top-full z-30 mt-1.5 w-64 rounded-xl border border-[#DDDDE3] bg-white p-1.5 shadow-xl dark:border-[#2C2C35] dark:bg-[#16161A]">
+                      <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#777780] dark:text-[#9E9EA9]">
+                        Who can see Pinned Moments
+                      </p>
+                      {visibilityOptions.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={pinVisibilitySaving}
+                          onClick={() => void handleVisibilityChange(opt.value)}
+                          className={`flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer disabled:opacity-50 ${
+                            visibility === opt.value
+                              ? 'bg-[#E43136]/10 text-[#E43136]'
+                              : 'hover:bg-[#F4F4F6] dark:hover:bg-[#23232B] text-[#202020] dark:text-[#F4F4F6]'
+                          }`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block text-xs font-semibold">{opt.label}</span>
+                            <span className="block text-[10px] text-[#777780] dark:text-[#9E9EA9]">{opt.desc}</span>
+                          </span>
+                          {visibility === opt.value && <Check className="h-3.5 w-3.5 shrink-0 mt-0.5" />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 overflow-x-auto pb-1 no-scrollbar">
+              {isSelf && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPinPickerTab('saved');
+                    setShowPinPicker(true);
+                  }}
+                  className="flex w-[72px] shrink-0 flex-col items-center gap-1.5 cursor-pointer group"
+                >
+                  <div className="flex h-[64px] w-[64px] items-center justify-center rounded-full border-2 border-dashed border-[#C7C7D1] bg-[#F8F8FA] text-[#4E4E59] transition-colors group-hover:border-[#E43136] group-hover:text-[#E43136] dark:border-[#3A3A44] dark:bg-[#1C1C23] dark:text-[#C9C9D2]">
+                    <Plus className="h-6 w-6" />
+                  </div>
+                  <span className="w-full truncate text-center text-[10px] font-medium text-[#4E4E59] dark:text-[#C9C9D2]">
+                    Add Pin
+                  </span>
+                </button>
+              )}
+              {displayedPinnedMoments.map((m, idx) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setMomentViewerQueue({ list: displayedPinnedMoments, index: idx })}
+                  className="flex w-[72px] shrink-0 flex-col items-center gap-1.5 cursor-pointer group"
+                >
+                  <div className="h-[64px] w-[64px] rounded-full bg-gradient-to-tr from-[#E43136] via-[#F06A5A] to-[#F5B14C] p-[2px]">
+                    <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 border-white bg-[#140E12] dark:border-[#16161A]">
+                      {m.photos[0] ? (
+                        <img src={m.photos[0]} alt="Pinned moment" className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="line-clamp-2 px-1.5 text-center text-[9px] font-medium leading-tight text-white">
+                          {m.text || 'Pinned'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <span className="w-full truncate text-center text-[10px] font-medium text-[#4E4E59] dark:text-[#C9C9D2]">
+                    {new Date(m.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* 12.3 Profile Tabs */}
       <div className="flex items-center gap-2 border-b border-[#DDDDE3] dark:border-[#2C2C35] pb-3 overflow-x-auto no-scrollbar">
         {(
           [
             { id: 'overview', label: 'Overview' },
+            ...(isSelf
+              ? [{
+                  id: 'saved-moments' as const,
+                  label: `Saved Moments (${
+                    savedMoments.filter(
+                      (m) =>
+                        m.authorId === currentUser?.uid &&
+                        !(m.highlightedBy || []).includes(currentUser?.uid || '')
+                    ).length
+                  })`,
+                }]
+              : []),
             { id: 'reviews', label: `Reviews (${userReviews.length})` },
             ...(profileUser.publicActivity || isSelf
               ? [{ id: 'activity' as const, label: 'Reading Activity' }]
@@ -652,6 +855,59 @@ export const ProfilePage: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {activeTab === 'saved-moments' && isSelf && (() => {
+        const mySavedMoments = savedMoments.filter(
+          (m) =>
+            m.authorId === currentUser?.uid &&
+            !(m.highlightedBy || []).includes(currentUser?.uid || '')
+        );
+        return (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-semibold inline-flex items-center gap-2">
+                <Bookmark className="w-4 h-4 text-[#E43136]" />
+                Saved Moments
+              </h2>
+              <span className="text-xs text-[#777780] dark:text-[#A4A4AE]">Only visible to you</span>
+            </div>
+            {mySavedMoments.length > 0 ? (
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 max-w-xl">
+                {mySavedMoments.map((m, idx) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMomentViewerQueue({ list: mySavedMoments, index: idx })}
+                    className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-gradient-to-br from-[#140E12] via-[#0A0A0D] to-[#0D111A] text-left cursor-pointer"
+                  >
+                    {m.photos[0] ? (
+                      <img
+                        src={m.photos[0]}
+                        alt="Saved moment"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center p-3 text-center">
+                        <p className="line-clamp-5 text-xs text-white/90">{m.text || 'Moment'}</p>
+                      </div>
+                    )}
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-2">
+                      <p className="truncate text-[10px] font-medium text-white/85">
+                        {new Date(m.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="No Saved Moments Yet"
+                description="Unpinned saved moments appear here. Pinning a moment moves it to your Pinned Moments row."
+              />
+            )}
+          </section>
+        );
+      })()}
 
       {(activeTab === 'followers' || activeTab === 'following' || activeTab === 'friends') && (
         <section className="space-y-3">
@@ -697,39 +953,71 @@ export const ProfilePage: React.FC = () => {
             )}
           </div>
           {userPublishedBooks.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-5">
-              {userPublishedBooks.map((b) => (
-                <div key={b.id} className="relative group/book">
-                  <BookCard
-                    book={b}
-                    isSaved={savedSet.has(b.id)}
-                    isLiked={likedSet.has(b.id)}
-                    onToggleSave={toggleSaveBook}
-                    onToggleLike={toggleLikeBook}
-                  />
-                  {isSelf && deleteBook && (
-                    <button
-                      type="button"
-                      onClick={async (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (window.confirm(`Delete book "${b.title}"? This cannot be undone.`)) {
-                          try {
-                            await deleteBook(b.id);
-                          } catch (err) {
-                            console.error('Failed to delete book:', err);
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 max-w-xl">
+              {userPublishedBooks.map((b) => {
+                const seriesMeta = b as Book & { _seriesCount?: number; _seriesViews?: number };
+                const isSeries = (seriesMeta._seriesCount || 0) > 1 && Boolean(b.seriesId);
+                const targetHref = isSeries
+                  ? `/series/${encodeURIComponent(b.seriesId || '')}`
+                  : `/book/${b.id}`;
+                const displayTitle = isSeries ? (b.seriesTitle || b.title) : b.title;
+                const displayCover = isSeries ? (b.seriesCoverURL || b.coverURL) : b.coverURL;
+                const displayViews = isSeries ? (seriesMeta._seriesViews ?? b.views ?? 0) : (b.views ?? 0);
+
+                return (
+                  <div key={b.id} className="relative group/book min-w-0">
+                    <Link to={targetHref} className="block min-w-0 space-y-1">
+                      <div className="relative aspect-[2/3] w-full">
+                        {isSeries && (
+                          <>
+                            <div className="pointer-events-none absolute inset-x-2 -top-1 bottom-1 rounded-md border border-[#DDDDE3] bg-white/70 dark:border-[#3A3A44] dark:bg-[#23232B]" />
+                            <div className="pointer-events-none absolute inset-x-1 -top-0.5 bottom-0.5 rounded-md border border-[#DDDDE3] bg-white/90 dark:border-[#3A3A44] dark:bg-[#1C1C23]" />
+                          </>
+                        )}
+                        <div className="relative h-full w-full overflow-hidden rounded-lg border border-[#DDDDE3] dark:border-[#2C2C35] bg-[#16161A]">
+                          <BookCover
+                            book={{ ...b, coverURL: displayCover, title: displayTitle }}
+                            className="h-full w-full object-cover"
+                          />
+                          {isSeries && (
+                            <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                              {seriesMeta._seriesCount} parts
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <p className="truncate text-[11px] sm:text-xs font-medium leading-tight text-[#202020] dark:text-[#F4F4F6]">
+                        {displayTitle}
+                      </p>
+                      <div className="flex items-center gap-1 text-[10px] text-[#777780] dark:text-[#9E9EA9]">
+                        <Eye className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{displayViews.toLocaleString()}</span>
+                      </div>
+                    </Link>
+                    {isSelf && deleteBook && (
+                      <button
+                        type="button"
+                        onClick={async (e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (window.confirm(`Delete book "${b.title}"? This cannot be undone.`)) {
+                            try {
+                              await deleteBook(b.id);
+                            } catch (err) {
+                              console.error('Failed to delete book:', err);
+                            }
                           }
-                        }
-                      }}
-                      title="Delete book"
-                      aria-label={`Delete ${b.title}`}
-                      className="absolute top-2 left-2 z-10 p-1.5 rounded-lg bg-red-600/95 text-white shadow-md hover:bg-red-700 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
+                        }}
+                        title="Delete book"
+                        aria-label={`Delete ${b.title}`}
+                        className="absolute top-1.5 left-1.5 z-10 p-1 rounded-md bg-red-600/90 text-white shadow hover:bg-red-700 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <EmptyState
@@ -955,6 +1243,184 @@ export const ProfilePage: React.FC = () => {
           }
           books={connectionsModal === 'books' ? userPublishedBooks : undefined}
           onClose={() => setConnectionsModal(null)}
+        />
+      )}
+
+      {showPinPicker && isSelf && currentUser && (() => {
+        const unpinnedSaved = savedMoments.filter(
+          (m) =>
+            m.authorId === currentUser.uid &&
+            !(m.highlightedBy || []).includes(currentUser.uid)
+        );
+        const handleUploadNewPin = async (e: React.FormEvent) => {
+          e.preventDefault();
+          if (uploadingPin || (!newPinText.trim() && newPinPhotos.length === 0)) return;
+          setUploadingPin(true);
+          try {
+            const created = await createPinnedMoment(currentUser, newPinText, newPinPhotos);
+            setProfileHighlights((prev) => [created, ...prev.filter((m) => m.id !== created.id)]);
+            setNewPinText('');
+            setNewPinPhotos([]);
+            setShowPinPicker(false);
+            addToast('New moment pinned to your profile!', 'success');
+          } catch (err) {
+            addToast(err instanceof Error ? err.message : 'Failed to pin moment.', 'error');
+          } finally {
+            setUploadingPin(false);
+          }
+        };
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-2xl border border-[#DDDDE3] bg-white p-5 shadow-2xl dark:border-[#2C2C35] dark:bg-[#16161A]">
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Pin className="h-4 w-4 text-[#E43136]" />
+                  <h3 className="font-display text-base font-bold text-[#202020] dark:text-[#F4F4F6]">
+                    Add Pinned Moment
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPinPicker(false)}
+                  className="rounded-lg p-1.5 text-[#777780] hover:bg-[#F4F4F6] dark:hover:bg-[#23232B] cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F4F4F6] p-1 dark:bg-[#23232B]">
+                <button
+                  type="button"
+                  onClick={() => setPinPickerTab('saved')}
+                  className={`rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    pinPickerTab === 'saved'
+                      ? 'bg-white text-[#202020] shadow-sm dark:bg-[#16161A] dark:text-white'
+                      : 'text-[#777780] dark:text-[#A4A4AE]'
+                  }`}
+                >
+                  From Saved ({unpinnedSaved.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPinPickerTab('upload')}
+                  className={`rounded-lg py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    pinPickerTab === 'upload'
+                      ? 'bg-white text-[#202020] shadow-sm dark:bg-[#16161A] dark:text-white'
+                      : 'text-[#777780] dark:text-[#A4A4AE]'
+                  }`}
+                >
+                  Upload New
+                </button>
+              </div>
+
+              {pinPickerTab === 'saved' ? (
+                unpinnedSaved.length > 0 ? (
+                  <div className="grid max-h-[55vh] grid-cols-3 gap-2 overflow-y-auto pr-1">
+                    {unpinnedSaved.map((m) => {
+                      const busy = pinBusyId === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setPinBusyId(m.id);
+                            try {
+                              await toggleMomentHighlight(m.id, true);
+                              setShowPinPicker(false);
+                            } finally {
+                              setPinBusyId('');
+                            }
+                          }}
+                          className="relative aspect-[3/4] overflow-hidden rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-left transition-all hover:border-[#E43136] cursor-pointer disabled:opacity-60"
+                        >
+                          {m.photos[0] ? (
+                            <img src={m.photos[0]} alt="Saved moment" className="h-full w-full object-cover" />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#140E12] via-[#0A0A0D] to-[#0D111A] p-2 text-center">
+                              <p className="line-clamp-4 text-[10px] text-white/90">{m.text || 'Moment'}</p>
+                            </div>
+                          )}
+                          <span className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/65 text-white shadow">
+                            <Plus className="h-3 w-3" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="py-8 text-center">
+                    <p className="text-sm font-medium text-[#202020] dark:text-[#F4F4F6]">No unpinned saved moments</p>
+                    <p className="mt-1 text-xs text-[#777780] dark:text-[#9E9EA9]">
+                      Use “Upload New” to add photos directly to Pinned Moments.
+                    </p>
+                  </div>
+                )
+              ) : (
+                <form onSubmit={(e) => void handleUploadNewPin(e)} className="space-y-3">
+                  <textarea
+                    value={newPinText}
+                    onChange={(e) => setNewPinText(e.target.value)}
+                    placeholder="Write a caption (optional if adding photos)..."
+                    rows={3}
+                    maxLength={1000}
+                    className="w-full resize-none rounded-xl border border-[#DDDDE3] bg-[#F8F8FA] p-3 text-xs text-[#202020] focus:border-[#E43136] focus:outline-none dark:border-[#2C2C35] dark:bg-[#1C1C23] dark:text-white"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    {newPinPreviews.map((url, idx) => (
+                      <div key={url} className="relative h-16 w-16 overflow-hidden rounded-lg border border-[#DDDDE3] dark:border-[#2C2C35]">
+                        <img src={url} alt="Preview" className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setNewPinPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                          className="absolute top-0.5 right-0.5 rounded-full bg-black/75 p-0.5 text-white cursor-pointer"
+                          aria-label="Remove photo"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                    {newPinPhotos.length < MAX_MOMENT_PHOTOS && (
+                      <label className="flex h-16 w-16 flex-col items-center justify-center rounded-lg border-2 border-dashed border-[#C7C7D1] text-[#777780] hover:border-[#E43136] hover:text-[#E43136] dark:border-[#3A3A44] cursor-pointer">
+                        <Upload className="h-4 w-4" />
+                        <span className="mt-0.5 text-[9px] font-medium">Photo</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          className="hidden"
+                          onChange={(e) => {
+                            const files = Array.from(e.target.files || []);
+                            if (files.length === 0) return;
+                            setNewPinPhotos((prev) => [...prev, ...files].slice(0, MAX_MOMENT_PHOTOS));
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={uploadingPin || (!newPinText.trim() && newPinPhotos.length === 0)}
+                    className="w-full rounded-xl bg-[#E43136] py-2.5 text-xs font-semibold text-white hover:bg-[#B9272D] disabled:opacity-50 cursor-pointer"
+                  >
+                    {uploadingPin ? 'Uploading & Pinning...' : 'Pin to Profile'}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {momentViewerQueue && momentViewerQueue.list[momentViewerQueue.index] && (
+        <MomentViewerModal
+          moment={momentViewerQueue.list[momentViewerQueue.index]}
+          momentsQueue={momentViewerQueue.list}
+          initialQueueIndex={momentViewerQueue.index}
+          onClose={() => setMomentViewerQueue(null)}
+          currentUserId={currentUser?.uid || ''}
         />
       )}
     </div>

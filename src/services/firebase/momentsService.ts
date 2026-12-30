@@ -128,6 +128,12 @@ export async function createMoment(
 
   for (let i = 0; i < photoFiles.length; i++) {
     const file = photoFiles[i];
+    if (!file.type.startsWith('image/')) {
+      throw new Error('Only image files are allowed in moments.');
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      throw new Error('Each moment photo must be under 8MB.');
+    }
     const fileRef = storageRef(storage, `moments/${author.uid}/${momentId}_${i}_${Date.now()}`);
     await uploadBytes(fileRef, file);
     const url = await getDownloadURL(fileRef);
@@ -152,11 +158,93 @@ export async function createMoment(
   });
 }
 
+export async function createPinnedMoment(
+  author: UserProfile,
+  text: string,
+  photoFiles: File[]
+): Promise<Moment> {
+  const cleanText = text.trim();
+  if (!cleanText && photoFiles.length === 0) {
+    throw new Error('Add a photo or write something to pin.');
+  }
+  if (photoFiles.length > MAX_MOMENT_PHOTOS) {
+    throw new Error(`You can upload up to ${MAX_MOMENT_PHOTOS} photos.`);
+  }
+
+  const momentId = doc(collection(db, 'moments')).id;
+  const photoUrls: string[] = [];
+
+  for (let i = 0; i < photoFiles.length; i++) {
+    const file = photoFiles[i];
+    if (!file.type.startsWith('image/')) {
+      throw new Error('Only image files are allowed in moments.');
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      throw new Error('Each moment photo must be under 8MB.');
+    }
+    const fileRef = storageRef(storage, `moments/${author.uid}/${momentId}_${i}_${Date.now()}`);
+    await uploadBytes(fileRef, file);
+    photoUrls.push(await getDownloadURL(fileRef));
+  }
+
+  const momentRef = doc(db, 'moments', momentId);
+  await setDoc(momentRef, {
+    id: momentId,
+    authorId: author.uid,
+    authorName: author.displayName.slice(0, 100),
+    authorAvatar: (author.photoURL || '').slice(0, 5000),
+    text: cleanText.slice(0, MAX_MOMENT_LENGTH),
+    photos: photoUrls,
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + MOMENT_LIFETIME_MS),
+    audienceUids: [author.uid],
+    savedBy: [],
+    savedAt: {},
+    highlightedBy: [],
+  });
+
+  // Separate update to satisfy Firestore create rule (savedBy/highlightedBy must start empty)
+  await updateDoc(momentRef, {
+    savedBy: arrayUnion(author.uid),
+    [`savedAt.${author.uid}`]: serverTimestamp(),
+    highlightedBy: arrayUnion(author.uid),
+  });
+
+  const nowIso = new Date().toISOString();
+  return {
+    id: momentId,
+    authorId: author.uid,
+    authorName: author.displayName,
+    authorAvatar: author.photoURL || '',
+    text: cleanText,
+    photos: photoUrls,
+    createdAt: nowIso,
+    expiresAt: new Date(Date.now() + MOMENT_LIFETIME_MS).toISOString(),
+    audienceUids: [author.uid],
+    savedBy: [author.uid],
+    savedAt: { [author.uid]: nowIso },
+    highlightedBy: [author.uid],
+  };
+}
+
 export async function saveMomentToForYou(momentId: string, userId: string): Promise<void> {
   const momentRef = doc(db, 'moments', momentId);
+  const snap = await getDoc(momentRef);
+  if (!snap.exists()) throw new Error('Moment not found.');
+  if (String(snap.data().authorId || '') !== userId) {
+    throw new Error('You can only save your own moments.');
+  }
   await updateDoc(momentRef, {
     savedBy: arrayUnion(userId),
     [`savedAt.${userId}`]: serverTimestamp(),
+  });
+}
+
+export async function unsaveMomentForUser(momentId: string, userId: string): Promise<void> {
+  const momentRef = doc(db, 'moments', momentId);
+  await updateDoc(momentRef, {
+    savedBy: arrayRemove(userId),
+    highlightedBy: arrayRemove(userId),
   });
 }
 
@@ -166,6 +254,11 @@ export async function toggleMomentHighlight(
   makePublic: boolean
 ): Promise<void> {
   const momentRef = doc(db, 'moments', momentId);
+  const snap = await getDoc(momentRef);
+  if (!snap.exists()) throw new Error('Moment not found.');
+  if (String(snap.data().authorId || '') !== userId) {
+    throw new Error('You can only pin your own moments.');
+  }
   await updateDoc(momentRef, {
     highlightedBy: makePublic ? arrayUnion(userId) : arrayRemove(userId),
   });
@@ -181,10 +274,9 @@ export async function removeSavedMoment(momentId: string, userId: string): Promi
     ? data.photos.filter((p: unknown): p is string => typeof p === 'string')
     : [];
   const authorId = String(data.authorId || '');
-  const savedBy = Array.isArray(data.savedBy) ? data.savedBy : [];
-  const canDeleteForEveryone = authorId === userId || savedBy.includes(userId);
 
-  if (canDeleteForEveryone) {
+  // Only the author can delete the moment for everyone; friends only unsave for themselves
+  if (authorId === userId) {
     await deleteExpiredMoment(momentId, photos);
   } else {
     await updateDoc(momentRef, {

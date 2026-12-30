@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { X, Sparkles, Send } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Sparkles, Send, ImagePlus, Trash2, Users, Lock, AlertCircle } from 'lucide-react';
 import { useRedcover } from '../../contexts/RedcoverContext';
 import { Friendship, UserProfile } from '../../models/types';
-import { MAX_MOMENT_LENGTH } from '../../services/firebase/momentsService';
+import { MAX_MOMENT_LENGTH, MAX_MOMENT_PHOTOS } from '../../services/firebase/momentsService';
 
 interface CreateMomentModalProps {
   onClose: () => void;
@@ -16,65 +16,224 @@ export const CreateMomentModal: React.FC<CreateMomentModalProps> = ({
   friendships,
   currentUserId,
 }) => {
-  const { createMoment } = useRedcover();
+  const { createMoment, addToast } = useRedcover();
   const [text, setText] = useState('');
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<string[]>([]);
+  const [audience, setAudience] = useState<'friends' | 'only_me'>('friends');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const friendUids = friendships
-    .filter((f) => f.status === 'accepted' && (f.requesterId === currentUserId || f.receiverId === currentUserId))
+    .filter(
+      (f) =>
+        f.status === 'accepted' &&
+        (f.requesterId === currentUserId || f.receiverId === currentUserId)
+    )
     .map((f) => (f.requesterId === currentUserId ? f.receiverId : f.requesterId));
+
+  useEffect(() => {
+    const urls = photoFiles.map((f) => URL.createObjectURL(f));
+    setPreviews(urls);
+    return () => {
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [photoFiles]);
+
+  const handleAddPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (selected.length === 0) return;
+
+    const valid: File[] = [];
+    for (const file of selected) {
+      if (!file.type.startsWith('image/')) {
+        setError('Please select image files only.');
+        continue;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        setError('Each photo must be under 8MB.');
+        continue;
+      }
+      valid.push(file);
+    }
+
+    const remaining = MAX_MOMENT_PHOTOS - photoFiles.length;
+    if (valid.length > remaining) {
+      setError(`You can attach up to ${MAX_MOMENT_PHOTOS} photos per moment.`);
+    } else if (valid.length > 0) {
+      setError('');
+    }
+    setPhotoFiles((prev) => [...prev, ...valid.slice(0, Math.max(0, remaining))]);
+  };
+
+  const handleRemovePhoto = (index: number) => {
+    setPhotoFiles((prev) => prev.filter((_, i) => i !== index));
+    setError('');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanText = text.trim();
-    if (!cleanText || submitting) return;
+    if ((!cleanText && photoFiles.length === 0) || submitting) return;
     setSubmitting(true);
+    setError('');
     try {
-      await createMoment(friendUids, cleanText, []);
-    } catch {
-      // Handled silently
+      const targetAudience = audience === 'only_me' ? [] : friendUids;
+      await createMoment(targetAudience, cleanText, photoFiles);
+      addToast('Moment shared! Visible for 24 hours.', 'success');
+      onClose();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Could not share your moment. Please try again.';
+      setError(msg);
+      addToast(msg, 'error');
     } finally {
       setSubmitting(false);
-      onClose();
     }
   };
 
+  const canSubmit = Boolean((text.trim() || photoFiles.length > 0) && !submitting);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !submitting) onClose();
+      }}
+    >
       <div className="w-full max-w-lg bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] shadow-xl overflow-hidden flex flex-col">
         <div className="flex items-center justify-between p-4 border-b border-[#DDDDE3] dark:border-[#2C2C35]">
           <h3 className="text-sm font-bold text-[#202020] dark:text-[#F4F4F6] flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#E43136]" />
-            <span>Create Moment (Expires in 24h)</span>
+            <span>Create Moment · 24h</span>
           </h3>
           <button
+            type="button"
+            disabled={submitting}
             onClick={onClose}
+            aria-label="Close"
             className="p-1.5 rounded-lg text-[#777780] hover:text-[#202020] dark:hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-4 space-y-4">
+          {/* Text input */}
           <div>
             <textarea
               autoFocus
               rows={4}
               maxLength={MAX_MOMENT_LENGTH}
               value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Share what you're reading or experiencing right now..."
+              onChange={(e) => {
+                setText(e.target.value);
+                if (error) setError('');
+              }}
+              placeholder="Share what you're reading or feeling right now..."
               className="w-full p-3.5 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] text-sm text-[#202020] dark:text-[#F4F4F6] focus:border-[#E43136] focus:outline-none resize-none"
             />
             <div className="flex justify-between items-center mt-1 text-[11px] text-[#8E8E98]">
-              <span>Visible to your {friendUids.length} friends</span>
-              <span>{text.length}/{MAX_MOMENT_LENGTH}</span>
+              <span>
+                {audience === 'only_me'
+                  ? 'Visible only to you'
+                  : `Visible to ${friendUids.length} ${friendUids.length === 1 ? 'friend' : 'friends'}`}
+              </span>
+              <span className="tabular-nums">
+                {text.length}/{MAX_MOMENT_LENGTH}
+              </span>
             </div>
           </div>
+
+          {/* Photo Previews */}
+          {previews.length > 0 && (
+            <div className="grid grid-cols-3 gap-2">
+              {previews.map((url, idx) => (
+                <div
+                  key={url}
+                  className="relative aspect-square rounded-xl overflow-hidden border border-[#DDDDE3] dark:border-[#2C2C35] bg-black"
+                >
+                  <img src={url} alt={`Attachment ${idx + 1}`} className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePhoto(idx)}
+                    aria-label={`Remove photo ${idx + 1}`}
+                    className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/70 text-white hover:bg-red-600 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Audience & Add Photo Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] p-0.5 bg-[#FAFAFB] dark:bg-[#0F0F12]">
+              <button
+                type="button"
+                onClick={() => setAudience('friends')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  audience === 'friends'
+                    ? 'bg-[#E43136] text-white'
+                    : 'text-[#777780] hover:text-[#202020] dark:hover:text-white'
+                }`}
+              >
+                <Users className="w-3 h-3" /> Friends
+              </button>
+              <button
+                type="button"
+                onClick={() => setAudience('only_me')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  audience === 'only_me'
+                    ? 'bg-[#E43136] text-white'
+                    : 'text-[#777780] hover:text-[#202020] dark:hover:text-white'
+                }`}
+              >
+                <Lock className="w-3 h-3" /> Only Me
+              </button>
+            </div>
+
+            {photoFiles.length < MAX_MOMENT_PHOTOS && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleAddPhotos}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] px-3 py-1.5 text-[11px] font-semibold text-[#202020] dark:text-[#F4F4F6] hover:border-[#E43136] transition-colors cursor-pointer"
+                >
+                  <ImagePlus className="w-3.5 h-3.5 text-[#E43136]" />
+                  <span>
+                    Photo ({photoFiles.length}/{MAX_MOMENT_PHOTOS})
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#DDDDE3] dark:border-[#2C2C35]">
             <button
               type="button"
+              disabled={submitting}
               onClick={onClose}
               className="px-4 py-2 rounded-xl text-xs font-medium text-[#777780] hover:text-[#202020] dark:hover:text-white cursor-pointer"
             >
@@ -82,7 +241,7 @@ export const CreateMomentModal: React.FC<CreateMomentModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={submitting || !text.trim()}
+              disabled={!canSubmit}
               className="px-5 py-2 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer shadow-sm"
             >
               <Send className="w-3.5 h-3.5" />

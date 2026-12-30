@@ -682,6 +682,12 @@ export function normalizeUserDoc(id: string, raw: Record<string, any>): UserProf
     isOnline: Boolean(raw.isOnline ?? true),
     showOnlineStatus: Boolean(raw.showOnlineStatus ?? true),
     publicActivity: Boolean(raw.publicActivity ?? true),
+    pinnedMomentsVisibility:
+      raw.pinnedMomentsVisibility === 'network' ||
+      raw.pinnedMomentsVisibility === 'following_friends' ||
+      raw.pinnedMomentsVisibility === 'friends'
+        ? raw.pinnedMomentsVisibility
+        : 'everyone',
     role: raw.role === 'admin' ? 'admin' : raw.role === 'author' ? 'author' : 'user',
     chatCardStyle: typeof raw.chatCardStyle === 'string' ? raw.chatCardStyle.slice(0, 6000) : undefined,
     createdAt: toIsoString(raw.createdAt),

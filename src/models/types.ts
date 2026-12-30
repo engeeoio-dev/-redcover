@@ -37,6 +37,8 @@ export function isSystemAccount(account?: UserProfile | string | null): boolean 
   );
 }
 
+export type PinnedMomentsVisibility = 'everyone' | 'network' | 'following_friends' | 'friends';
+
 export interface UserProfile {
   uid: string;
   username: string;
@@ -53,6 +55,7 @@ export interface UserProfile {
   isOnline: boolean;
   showOnlineStatus: boolean;
   publicActivity: boolean;
+  pinnedMomentsVisibility?: PinnedMomentsVisibility;
   role: UserRole;
   /** Public decoration shown on this reader's chat activity card. */
   chatCardStyle?: string;
