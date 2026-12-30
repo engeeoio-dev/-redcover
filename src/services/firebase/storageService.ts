@@ -736,6 +736,22 @@ export function normalizeBookDoc(
             mode === 'text' || mode === 'pdf' || mode === 'audio'
         )
       : undefined,
+    contentType: raw.contentType === 'graphic_novel' ? 'graphic_novel' : 'standard',
+    ageRating:
+      raw.ageRating === '12+' || raw.ageRating === '16+' || raw.ageRating === '18+'
+        ? raw.ageRating
+        : raw.ageRating === '13+'
+        ? '12+'
+        : 'all',
+    seriesId: raw.seriesId ? String(raw.seriesId).slice(0, 128) : '',
+    seriesTitle: raw.seriesTitle ? String(raw.seriesTitle).slice(0, 200) : '',
+    seriesCoverURL: raw.seriesCoverURL ? normalizeImageString(raw.seriesCoverURL) : '',
+    episodeNumber:
+      typeof raw.episodeNumber === 'number' && Number.isFinite(raw.episodeNumber)
+        ? Math.max(0, Math.round(raw.episodeNumber))
+        : Number(raw.episodeNumber) > 0
+        ? Math.round(Number(raw.episodeNumber))
+        : 0,
     category: String(raw.category || raw.genre || raw.bookCategory || 'Fiction').slice(0, 80),
     language: String(raw.language || raw.bookLanguage || 'English').slice(0, 60),
     rating,
