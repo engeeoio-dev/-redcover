@@ -546,7 +546,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
   return (
     <div
-      className={`chat-composer shrink-0 z-20 w-full relative border-t bg-white/75 dark:bg-[#101018]/75 backdrop-blur-2xl overflow-hidden ${compact ? 'pb-[max(0.2rem,env(safe-area-inset-bottom))]' : 'pb-[max(0.35rem,env(safe-area-inset-bottom))]'} ${isReplyDropTarget ? 'border-[#E43136] ring-2 ring-inset ring-[#E43136]/30' : 'border-white/40 dark:border-white/10'}`}
+      className={`chat-composer shrink-0 z-20 w-full relative border-t bg-white/75 dark:bg-[#101018]/75 backdrop-blur-2xl ${compact ? 'pb-[max(0.2rem,env(safe-area-inset-bottom))]' : 'pb-[max(0.35rem,env(safe-area-inset-bottom))]'} ${isReplyDropTarget ? 'border-[#E43136] ring-2 ring-inset ring-[#E43136]/30' : 'border-white/40 dark:border-white/10'}`}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('application/x-redcover-message-reply')) {
           event.preventDefault();

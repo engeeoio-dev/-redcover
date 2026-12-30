@@ -592,10 +592,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
         style={{ position: 'fixed', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
       />
       {/* Fixed Chat Header (Frosted Glass + Theme Gradient Tint) */}
-      <div className="relative mx-2 mt-2 h-14 shrink-0 overflow-hidden rounded-2xl border border-white/40 bg-white/75 px-3 shadow-[0_8px_28px_rgba(24,24,36,.12)] backdrop-blur-2xl flex items-center justify-between z-20 dark:border-white/10 dark:bg-[#171720]/75 dark:shadow-[0_8px_28px_rgba(0,0,0,.35)] sm:mx-3 sm:mt-3 sm:h-14 sm:px-4">
+      <div className="relative mx-2 mt-2 h-14 shrink-0 rounded-2xl border border-white/40 bg-white/75 px-3 shadow-[0_8px_28px_rgba(24,24,36,.12)] backdrop-blur-2xl flex items-center justify-between z-20 dark:border-white/10 dark:bg-[#171720]/75 dark:shadow-[0_8px_28px_rgba(0,0,0,.35)] sm:mx-3 sm:mt-3 sm:h-14 sm:px-4">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.12] dark:opacity-[0.18]"
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl opacity-[0.12] dark:opacity-[0.18]"
           style={{ background: bubbleColors.outgoing || 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 55%, #3B82F6 100%)' }}
         />
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
