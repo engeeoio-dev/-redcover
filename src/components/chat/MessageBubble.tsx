@@ -21,7 +21,13 @@ import {
   BookOpen,
   X,
   Plus,
+  Eye,
+  EyeOff,
+  Bomb,
 } from 'lucide-react';
+import { doc, increment, onSnapshot, setDoc } from 'firebase/firestore';
+import { db } from '../../services/firebase/firebaseConfig';
+import { EphemeralMediaViewer } from './EphemeralMediaViewer';
 import { ChatBubbleColors, ChatMessage, ChatMessageReply, UserProfile, Book } from '../../models/types';
 import { RedCodeCard } from '../books/RedCodeCard';
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
@@ -55,6 +61,7 @@ interface MessageBubbleProps {
 
 function readableTextColor(background?: string): string | undefined {
   if (!background) return undefined;
+  if (background.includes('gradient(')) return '#FFFFFF';
   const hex = background.trim().match(/^#([\da-f]{3}|[\da-f]{6})$/i)?.[1];
   let rgb: [number, number, number] | null = null;
   if (hex) {
@@ -79,7 +86,10 @@ const QUICK_REACTION_EMOJIS = ['❤️', '👍', '😂', '😮', '😢', '🙏']
  * Parses attachment tokens like [attachment:image:LABEL|URL] or [attachment:file:...] or [attachment:voice:...]
  */
 interface ParsedAttachment {
-  type: 'image' | 'file' | 'voice' | 'book' | 'moment' | null;
+  type: 'image' | 'video' | 'file' | 'voice' | 'book' | 'moment' | 'ephemeral' | null;
+  ephemeralKind?: 'image' | 'video';
+  ephemeralLimit?: number;
+  filterCss?: string;
   url: string;
   label: string;
   extra?: string;
@@ -90,7 +100,7 @@ interface ParsedAttachment {
 function parseMessageAttachment(rawText: string): ParsedAttachment {
   if (!rawText) return { type: null, url: '', label: '', cleanText: '' };
 
-  const match = rawText.match(/^\[attachment:(image|file|voice|book|moment):([^\]]+)\](.*)$/s);
+  const match = rawText.match(/^\[attachment:(image|video|file|voice|book|moment|ephemeral):([^\]]+)\](.*)$/s);
   if (!match) {
     return { type: null, url: '', label: '', cleanText: rawText };
   }
@@ -101,6 +111,9 @@ function parseMessageAttachment(rawText: string): ParsedAttachment {
   let label = '';
   let extra = '';
   let momentText = '';
+  let ephemeralKind: 'image' | 'video' | undefined;
+  let ephemeralLimit: number | undefined;
+  let filterCss: string | undefined;
 
   if (type === 'image') {
     if (parts.length >= 2) {
@@ -109,14 +122,20 @@ function parseMessageAttachment(rawText: string): ParsedAttachment {
     } else {
       url = parts[0];
     }
-  } else if (type === 'file') {
+  } else if (type === 'file' || type === 'video') {
     if (parts.length >= 2) {
       label = parts[0];
       url = parts[1];
       extra = parts[2] || '';
+      filterCss = parts[3] || undefined;
     } else {
       url = parts[0];
     }
+  } else if (type === 'ephemeral') {
+    ephemeralKind = parts[0] === 'video' ? 'video' : 'image';
+    ephemeralLimit = Math.max(1, Math.min(2, Number(parts[1]) || 1));
+    url = parts[2] || '';
+    filterCss = parts[3] || 'none';
   } else if (type === 'voice') {
     url = parts[0];
     extra = parts[1] || '0:00';
@@ -138,6 +157,9 @@ function parseMessageAttachment(rawText: string): ParsedAttachment {
     extra,
     cleanText: (remainder || '').trim(),
     momentText,
+    ephemeralKind,
+    ephemeralLimit,
+    filterCss,
   };
 }
 
@@ -256,6 +278,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const lastTouchAt = useRef(0);
   const [swipeOffset, setSwipeOffset] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [ephemeralOpen, setEphemeralOpen] = useState(false);
+  const [ephemeralViewsUsed, setEphemeralViewsUsed] = useState(0);
+  const [ephemeralOpenedByPartner, setEphemeralOpenedByPartner] = useState(false);
+  const [ephemeralRemainingAtOpen, setEphemeralRemainingAtOpen] = useState(0);
 
   // Audio Voice Player state
   const [isPlayingVoice, setIsPlayingVoice] = useState(false);
@@ -333,6 +359,48 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
   const attachment = parseMessageAttachment(message.text || '');
   const displayText = attachment.type ? attachment.cleanText : (message.text || '');
+
+  useEffect(() => {
+    if (attachment.type !== 'ephemeral' || !message.chatId || !message.id) return;
+    const viewRef = doc(db, 'chats', message.chatId, 'ephemeralViews', message.id);
+    return onSnapshot(
+      viewRef,
+      (snap) => {
+        if (!snap.exists()) {
+          setEphemeralViewsUsed(0);
+          setEphemeralOpenedByPartner(false);
+          return;
+        }
+        const viewsBy = (snap.data()?.viewsBy || {}) as Record<string, number>;
+        setEphemeralViewsUsed(Number(viewsBy[currentUserId] || 0));
+        const partnerViews = Object.entries(viewsBy)
+          .filter(([uid]) => uid !== message.senderId)
+          .reduce((sum, [, count]) => sum + Number(count || 0), 0);
+        setEphemeralOpenedByPartner(partnerViews >= (attachment.ephemeralLimit || 1));
+      },
+      () => {}
+    );
+  }, [attachment.type, attachment.ephemeralLimit, message.chatId, message.id, message.senderId, currentUserId]);
+
+  const handleOpenEphemeral = async () => {
+    if (attachment.type !== 'ephemeral' || !attachment.url) return;
+    const limit = attachment.ephemeralLimit || 1;
+    if (isOwn || ephemeralViewsUsed >= limit) return;
+    const nextUsed = ephemeralViewsUsed + 1;
+    setEphemeralViewsUsed(nextUsed);
+    setEphemeralRemainingAtOpen(Math.max(0, limit - nextUsed));
+    setEphemeralOpen(true);
+    try {
+      await setDoc(
+        doc(db, 'chats', message.chatId, 'ephemeralViews', message.id),
+        {
+          [`viewsBy.${currentUserId}`]: increment(1),
+          lastViewedAt: Date.now(),
+        },
+        { merge: true }
+      );
+    } catch {}
+  };
 
   // Detect whether this message should be rendered without a bubble (1 to 4 emojis like Instagram)
   const emojiInfo = getEmojiOnlyInfo(displayText);
@@ -822,7 +890,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 : 'bg-white dark:bg-[#1A1A22] text-[#202020] dark:text-[#F4F4F6] border border-[#E5E5EB] dark:border-[#282834] rounded-tl-xs'
             }`}
             style={{
-              backgroundColor: isOwn ? bubbleColors?.outgoing : bubbleColors?.incoming || undefined,
+              background: (isOwn ? bubbleColors?.outgoing : bubbleColors?.incoming) || undefined,
               color: readableTextColor(isOwn ? bubbleColors?.outgoing : bubbleColors?.incoming),
             }}
           >
@@ -889,11 +957,83 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                     <img
                       src={attachment.url}
                       alt={attachment.label || 'Photo'}
+                      loading="lazy"
                       onClick={() => setLightboxOpen(true)}
                       className="max-h-72 w-full object-cover hover:scale-102 transition-transform cursor-pointer"
                     />
                   </div>
                 )}
+
+                {/* 1b. Video Attachment Player */}
+                {attachment.type === 'video' && attachment.url && (
+                  <div className="mb-2 rounded-xl overflow-hidden shadow-xs border border-black/15 bg-black">
+                    <video
+                      src={attachment.url}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      style={{ filter: attachment.filterCss || 'none' }}
+                      className="max-h-72 w-full object-contain bg-black"
+                    />
+                    {attachment.label && (
+                      <div className="px-2.5 py-1 text-[10px] text-white/75 flex items-center justify-between gap-2 bg-black/60">
+                        <span className="truncate">{attachment.label}</span>
+                        {attachment.extra && <span className="shrink-0">{attachment.extra}</span>}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 1c. Ephemeral (1x / 2x View Once / Twice) Media Pill */}
+                {attachment.type === 'ephemeral' && (() => {
+                  const limit = attachment.ephemeralLimit || 1;
+                  const expired = isOwn ? ephemeralOpenedByPartner : ephemeralViewsUsed >= limit;
+                  const remaining = Math.max(0, limit - ephemeralViewsUsed);
+                  const kindLabel = attachment.ephemeralKind === 'video' ? 'Video' : 'Photo';
+
+                  return (
+                    <button
+                      type="button"
+                      disabled={isOwn || expired}
+                      onClick={() => void handleOpenEphemeral()}
+                      className={`mb-1 flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-all ${
+                        expired
+                          ? 'border-white/15 bg-black/20 opacity-65 cursor-default'
+                          : isOwn
+                          ? 'border-white/25 bg-white/10 cursor-default'
+                          : 'border-white/30 bg-white/15 hover:bg-white/25 cursor-pointer'
+                      }`}
+                    >
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/20">
+                        {expired ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : isOwn ? (
+                          <Bomb className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate">
+                          {expired
+                            ? 'Opened · Expired'
+                            : isOwn
+                            ? `Sent ${limit}x ${kindLabel}`
+                            : `Tap to view ${kindLabel}`}
+                        </span>
+                        <span className="block text-[10px] font-normal opacity-80">
+                          {expired
+                            ? 'No longer viewable'
+                            : isOwn
+                            ? limit === 1
+                              ? 'View once'
+                              : 'View twice'
+                            : `${remaining} ${remaining === 1 ? 'view' : 'views'} left`}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })()}
 
                 {/* 2. Document Attachment Card */}
                 {attachment.type === 'file' && attachment.url && (
@@ -1086,6 +1226,17 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             <MessageReactions reactions={message.reactions} currentUserId={currentUserId} allUsers={allUsers} onReact={(emoji) => onReact(message.id, emoji)} align={isOwn ? 'right' : 'left'} />
           </div>
         </div>
+      )}
+
+      {ephemeralOpen && attachment.type === 'ephemeral' && attachment.url && (
+        <EphemeralMediaViewer
+          kind={attachment.ephemeralKind || 'image'}
+          url={attachment.url}
+          filterCss={attachment.filterCss}
+          viewLimit={attachment.ephemeralLimit || 1}
+          viewsRemainingAfterThis={ephemeralRemainingAtOpen}
+          onClose={() => setEphemeralOpen(false)}
+        />
       )}
 
       {/* Lightbox Modal for Photo */}

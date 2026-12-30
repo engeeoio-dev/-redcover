@@ -2166,7 +2166,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if (
-        isVerified() && isValidId(chatId) && isValidChat(incoming()) && (ownerClaim() || !hasAccountRestriction('chat')) && (
+        isSignedIn() && isValidId(chatId) && isValidChat(incoming()) && (ownerClaim() || !hasAccountRestriction('chat')) && (
           isAdmin() ||
           (
             (existing().participantA == request.auth.uid || existing().participantB == request.auth.uid)
@@ -2247,6 +2247,14 @@ service cloud.firestore {
         );
       }
 
+      match /ephemeralViews/{messageId} {
+        allow read, write: if isSignedIn() && (
+          get(/databases/$(database)/documents/chats/$(chatId)).data.participantA == request.auth.uid ||
+          get(/databases/$(database)/documents/chats/$(chatId)).data.participantB == request.auth.uid ||
+          isAdmin()
+        );
+      }
+
       match /call/{callDoc} {
         allow read, write: if isSignedIn() && (
           get(/databases/$(database)/documents/chats/$(chatId)).data.participantA == request.auth.uid ||
@@ -2289,7 +2297,7 @@ service cloud.firestore {
             get(/databases/$(database)/documents/chats/$(chatId)).data.participantA == request.auth.uid ||
             get(/databases/$(database)/documents/chats/$(chatId)).data.participantB == request.auth.uid
           );
-        allow update: if isVerified()
+        allow update: if isSignedIn()
           && (ownerClaim() || !hasAccountRestriction('chat'))
           && isValidId(chatId)
           && isValidId(messageId)

@@ -3323,6 +3323,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const isA = targetChat ? targetChat.participantA === uid : true;
         await updateDoc(doc(db, 'chats', chatId), {
           [isA ? 'unreadCountA' : 'unreadCountB']: 0,
+          updatedAt: serverTimestamp(),
         }).catch(() => {});
 
         if (partnerUid) {
@@ -3336,6 +3337,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             const mcIsA = mc.participantA === uid;
             await updateDoc(doc(db, 'chats', mc.id), {
               [mcIsA ? 'unreadCountA' : 'unreadCountB']: 0,
+              updatedAt: serverTimestamp(),
             }).catch(() => {});
           }
         }

@@ -1,0 +1,696 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  X,
+  Type,
+  Smile,
+  Sliders,
+  Send,
+  Loader2,
+  Eye,
+  PenTool,
+  RotateCw,
+  FlipHorizontal,
+  Undo2,
+  SunMedium,
+} from 'lucide-react';
+
+export interface EditedChatMediaResult {
+  file: File;
+  kind: 'image' | 'video';
+  viewLimit: 0 | 1 | 2;
+  filterCss: string;
+  captionText?: string;
+}
+
+interface ChatMediaEditorModalProps {
+  file: File;
+  kind: 'image' | 'video';
+  onCancel: () => void;
+  onConfirm: (result: EditedChatMediaResult) => Promise<void> | void;
+}
+
+interface OverlayItem {
+  id: string;
+  kind: 'text' | 'sticker';
+  content: string;
+  xPct: number;
+  yPct: number;
+  color: string;
+  fontClass: string;
+  fontCss: string;
+}
+
+interface DrawStroke {
+  color: string;
+  width: number;
+  points: { xPct: number; yPct: number }[];
+}
+
+const FILTERS = [
+  { id: 'none', label: 'Original', css: 'none' },
+  { id: 'vivid', label: 'Vivid', css: 'saturate(1.45) contrast(1.12)' },
+  { id: 'warm', label: 'Warm', css: 'sepia(0.28) saturate(1.25) brightness(1.04)' },
+  { id: 'cool', label: 'Cool', css: 'hue-rotate(18deg) saturate(1.15) contrast(1.05)' },
+  { id: 'noir', label: 'Noir', css: 'grayscale(1) contrast(1.25)' },
+  { id: 'fade', label: 'Fade', css: 'contrast(0.85) brightness(1.08) saturate(0.85)' },
+  { id: 'dreamy', label: 'Dreamy', css: 'brightness(1.08) contrast(0.95) saturate(1.3)' },
+];
+
+const FONTS = [
+  { id: 'sans', label: 'Modern', className: 'font-sans font-bold', css: 'bold 28px system-ui, sans-serif' },
+  { id: 'serif', label: 'Classic', className: 'font-serif font-bold italic', css: 'italic bold 28px Georgia, serif' },
+  { id: 'mono', label: 'Type', className: 'font-mono font-bold', css: 'bold 24px monospace' },
+  { id: 'playful', label: 'Bold', className: 'font-sans font-black tracking-wide uppercase', css: '900 26px system-ui, sans-serif' },
+];
+
+const TEXT_COLORS = ['#FFFFFF', '#111116', '#EC4899', '#F59E0B', '#22D3EE', '#E43136'];
+const STICKERS = ['❤️', '🔥', '😂', '✨', '📚', '🦋', '👀', '🥳', '💯', '🎵'];
+
+export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
+  file,
+  kind,
+  onCancel,
+  onConfirm,
+}) => {
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [activeTool, setActiveTool] = useState<'filter' | 'adjust' | 'draw' | 'text' | 'sticker'>('filter');
+  const [selectedFilter, setSelectedFilter] = useState(FILTERS[0]);
+  const [brightness, setBrightness] = useState(100);
+  const [contrast, setContrast] = useState(100);
+  const [saturate, setSaturate] = useState(100);
+  const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(0);
+  const [flipX, setFlipX] = useState(false);
+
+  const [strokes, setStrokes] = useState<DrawStroke[]>([]);
+  const [drawColor, setDrawColor] = useState('#EC4899');
+  const [drawWidth, setDrawWidth] = useState(4);
+  const isDrawingRef = useRef(false);
+
+  const [viewLimit, setViewLimit] = useState<0 | 1 | 2>(1);
+  const [overlays, setOverlays] = useState<OverlayItem[]>([]);
+  const [textInput, setTextInput] = useState('');
+  const [textColor, setTextColor] = useState('#FFFFFF');
+  const [textFont, setTextFont] = useState(FONTS[0]);
+  const [captionText, setCaptionText] = useState('');
+  const [exporting, setExporting] = useState(false);
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const draggingIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const combinedFilterCss = useMemo(() => {
+    const parts: string[] = [];
+    if (selectedFilter.css !== 'none') parts.push(selectedFilter.css);
+    if (brightness !== 100) parts.push(`brightness(${brightness}%)`);
+    if (contrast !== 100) parts.push(`contrast(${contrast}%)`);
+    if (saturate !== 100) parts.push(`saturate(${saturate}%)`);
+    return parts.length > 0 ? parts.join(' ') : 'none';
+  }, [selectedFilter.css, brightness, contrast, saturate]);
+
+  const transformCss = useMemo(() => {
+    const ops: string[] = [];
+    if (rotationDeg !== 0) ops.push(`rotate(${rotationDeg}deg)`);
+    if (flipX) ops.push('scaleX(-1)');
+    return ops.length > 0 ? ops.join(' ') : undefined;
+  }, [rotationDeg, flipX]);
+
+  const addTextOverlay = () => {
+    const clean = textInput.trim();
+    if (!clean) return;
+    setOverlays((prev) => [
+      ...prev,
+      {
+        id: `txt_${Date.now()}`,
+        kind: 'text',
+        content: clean,
+        xPct: 50,
+        yPct: 48,
+        color: textColor,
+        fontClass: textFont.className,
+        fontCss: textFont.css,
+      },
+    ]);
+    setTextInput('');
+  };
+
+  const addStickerOverlay = (emoji: string) => {
+    setOverlays((prev) => [
+      ...prev,
+      {
+        id: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'sticker',
+        content: emoji,
+        xPct: 45 + Math.round(Math.random() * 14),
+        yPct: 40 + Math.round(Math.random() * 16),
+        color: '#FFFFFF',
+        fontClass: '',
+        fontCss: '44px system-ui, sans-serif',
+      },
+    ]);
+  };
+
+  const getStagePct = (clientX: number, clientY: number) => {
+    const stage = stageRef.current;
+    if (!stage) return { xPct: 50, yPct: 50 };
+    const rect = stage.getBoundingClientRect();
+    return {
+      xPct: Math.max(2, Math.min(98, ((clientX - rect.left) / rect.width) * 100)),
+      yPct: Math.max(2, Math.min(98, ((clientY - rect.top) / rect.height) * 100)),
+    };
+  };
+
+  const handleStagePointerDown = (e: React.PointerEvent) => {
+    if (activeTool !== 'draw' || kind !== 'image') return;
+    isDrawingRef.current = true;
+    const pt = getStagePct(e.clientX, e.clientY);
+    setStrokes((prev) => [...prev, { color: drawColor, width: drawWidth, points: [pt] }]);
+  };
+
+  const handleStagePointerMove = (e: React.PointerEvent) => {
+    if (isDrawingRef.current && activeTool === 'draw' && kind === 'image') {
+      const pt = getStagePct(e.clientX, e.clientY);
+      setStrokes((prev) => {
+        if (prev.length === 0) return prev;
+        const last = prev[prev.length - 1];
+        return [...prev.slice(0, -1), { ...last, points: [...last.points, pt] }];
+      });
+      return;
+    }
+
+    const id = draggingIdRef.current;
+    if (!id) return;
+    const pt = getStagePct(e.clientX, e.clientY);
+    setOverlays((prev) =>
+      prev.map((o) =>
+        o.id === id
+          ? {
+              ...o,
+              xPct: Math.max(8, Math.min(92, pt.xPct)),
+              yPct: Math.max(8, Math.min(92, pt.yPct)),
+            }
+          : o
+      )
+    );
+  };
+
+  const handleStagePointerEnd = () => {
+    isDrawingRef.current = false;
+    draggingIdRef.current = null;
+  };
+
+  const bakeImageWithOverlays = async (): Promise<File> => {
+    if (
+      combinedFilterCss === 'none' &&
+      rotationDeg === 0 &&
+      !flipX &&
+      overlays.length === 0 &&
+      strokes.length === 0
+    ) {
+      return file;
+    }
+
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not load image for export.'));
+      el.src = previewUrl;
+    });
+
+    const maxDim = 1440;
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+    const srcW = Math.max(1, Math.round(img.naturalWidth * scale));
+    const srcH = Math.max(1, Math.round(img.naturalHeight * scale));
+    const swapped = rotationDeg === 90 || rotationDeg === 270;
+    const width = swapped ? srcH : srcW;
+    const height = swapped ? srcW : srcH;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+
+    ctx.save();
+    ctx.filter = combinedFilterCss;
+    ctx.translate(width / 2, height / 2);
+    if (rotationDeg !== 0) ctx.rotate((rotationDeg * Math.PI) / 180);
+    if (flipX) ctx.scale(-1, 1);
+    ctx.drawImage(img, -srcW / 2, -srcH / 2, srcW, srcH);
+    ctx.restore();
+    ctx.filter = 'none';
+
+    const baseScale = Math.max(0.8, width / 400);
+
+    // Bake freehand strokes
+    for (const stroke of strokes) {
+      if (stroke.points.length < 2) continue;
+      ctx.save();
+      ctx.strokeStyle = stroke.color;
+      ctx.lineWidth = stroke.width * baseScale;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo((stroke.points[0].xPct / 100) * width, (stroke.points[0].yPct / 100) * height);
+      for (let i = 1; i < stroke.points.length; i++) {
+        ctx.lineTo((stroke.points[i].xPct / 100) * width, (stroke.points[i].yPct / 100) * height);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Bake text & stickers
+    for (const item of overlays) {
+      const x = (item.xPct / 100) * width;
+      const y = (item.yPct / 100) * height;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (item.kind === 'sticker') {
+        ctx.font = `${Math.round(40 * baseScale)}px system-ui, sans-serif`;
+        ctx.fillText(item.content, x, y);
+      } else {
+        const sizePx = Math.round(24 * baseScale);
+        ctx.font = item.fontCss.replace(/\d+px/, `${sizePx}px`);
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = Math.round(8 * baseScale);
+        ctx.fillStyle = item.color;
+        ctx.fillText(item.content, x, y);
+      }
+      ctx.restore();
+    }
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9)
+    );
+    if (!blob) return file;
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'edited';
+    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+  };
+
+  const handleSend = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const outputFile = kind === 'image' ? await bakeImageWithOverlays() : file;
+      await onConfirm({
+        file: outputFile,
+        kind,
+        viewLimit,
+        filterCss: combinedFilterCss,
+        captionText: captionText.trim(),
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[80] flex flex-col bg-black/95 text-white select-none">
+      {/* Top Bar */}
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-3 sm:px-4 border-b border-white/10">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-full bg-white/10 p-2 hover:bg-white/20 cursor-pointer shrink-0"
+          aria-label="Cancel editor"
+        >
+          <X className="h-5 w-5" />
+        </button>
+
+        <div className="flex items-center gap-1 rounded-full bg-white/10 p-1 overflow-x-auto no-scrollbar">
+          {[
+            { id: 'filter' as const, label: 'Filters', icon: Sliders },
+            { id: 'adjust' as const, label: 'Adjust', icon: SunMedium },
+            ...(kind === 'image'
+              ? [
+                  { id: 'draw' as const, label: 'Draw', icon: PenTool },
+                  { id: 'text' as const, label: 'Text', icon: Type },
+                  { id: 'sticker' as const, label: 'Stickers', icon: Smile },
+                ]
+              : []),
+          ].map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTool(id)}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                activeTool === id ? 'bg-white text-black' : 'text-white/75 hover:text-white'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
+        </div>
+
+        {kind === 'image' ? (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setRotationDeg((r) => (((r + 90) % 360) as 0 | 90 | 180 | 270))}
+              className="rounded-full bg-white/10 p-2 hover:bg-white/20 cursor-pointer"
+              title="Rotate 90°"
+              aria-label="Rotate 90 degrees"
+            >
+              <RotateCw className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setFlipX((f) => !f)}
+              className={`rounded-full p-2 cursor-pointer ${
+                flipX ? 'bg-[#EC4899] text-white' : 'bg-white/10 hover:bg-white/20'
+              }`}
+              title="Flip horizontal"
+              aria-label="Flip horizontal"
+            >
+              <FlipHorizontal className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="w-9 shrink-0" />
+        )}
+      </div>
+
+      {/* Center Stage */}
+      <div className="flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 overflow-hidden">
+        <div
+          ref={stageRef}
+          onPointerDown={handleStagePointerDown}
+          onPointerMove={handleStagePointerMove}
+          onPointerUp={handleStagePointerEnd}
+          onPointerLeave={handleStagePointerEnd}
+          className={`relative max-h-full max-w-md w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[#0E0E14] border border-white/15 flex items-center justify-center touch-none ${
+            activeTool === 'draw' && kind === 'image' ? 'cursor-crosshair' : ''
+          }`}
+        >
+          {previewUrl &&
+            (kind === 'image' ? (
+              <img
+                src={previewUrl}
+                alt="Edit preview"
+                style={{ filter: combinedFilterCss, transform: transformCss }}
+                className="h-full w-full object-contain pointer-events-none transition-transform duration-200"
+              />
+            ) : (
+              <video
+                src={previewUrl}
+                controls
+                playsInline
+                style={{ filter: combinedFilterCss }}
+                className="h-full w-full object-contain"
+              />
+            ))}
+
+          {/* Freehand Drawing SVG Layer */}
+          {kind === 'image' && strokes.length > 0 && (
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            >
+              {strokes.map((stroke, idx) => (
+                <polyline
+                  key={idx}
+                  fill="none"
+                  stroke={stroke.color}
+                  strokeWidth={stroke.width * 0.32}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={stroke.points.map((p) => `${p.xPct},${p.yPct}`).join(' ')}
+                />
+              ))}
+            </svg>
+          )}
+
+          {/* Draggable Text & Sticker Overlays */}
+          {overlays.map((item) => (
+            <div
+              key={item.id}
+              onPointerDown={(e) => {
+                if (activeTool === 'draw') return;
+                e.stopPropagation();
+                draggingIdRef.current = item.id;
+              }}
+              onDoubleClick={() =>
+                setOverlays((prev) => prev.filter((o) => o.id !== item.id))
+              }
+              style={{
+                left: `${item.xPct}%`,
+                top: `${item.yPct}%`,
+                color: item.color,
+                transform: 'translate(-50%, -50%)',
+              }}
+              title="Drag to move · Double-click to remove"
+              className={`absolute cursor-grab active:cursor-grabbing drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)] ${
+                item.kind === 'sticker' ? 'text-4xl' : `text-xl sm:text-2xl ${item.fontClass}`
+              }`}
+            >
+              {item.content}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Tool Controls + View Limit + Send */}
+      <div className="shrink-0 border-t border-white/10 bg-[#101016] px-4 py-3 space-y-3">
+        {activeTool === 'filter' && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setSelectedFilter(f)}
+                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  selectedFilter.id === f.id
+                    ? 'border-[#EC4899] bg-[#EC4899]/20 text-white'
+                    : 'border-white/15 bg-white/5 text-white/70 hover:text-white'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {activeTool === 'adjust' && (
+          <div className="space-y-2 text-[11px]">
+            <div className="grid grid-cols-3 gap-3">
+              <label className="space-y-1">
+                <span className="flex justify-between text-white/75">
+                  <span>Brightness</span>
+                  <span>{brightness}%</span>
+                </span>
+                <input
+                  type="range"
+                  min={50}
+                  max={150}
+                  value={brightness}
+                  onChange={(e) => setBrightness(Number(e.target.value))}
+                  className="w-full accent-[#EC4899]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="flex justify-between text-white/75">
+                  <span>Contrast</span>
+                  <span>{contrast}%</span>
+                </span>
+                <input
+                  type="range"
+                  min={50}
+                  max={150}
+                  value={contrast}
+                  onChange={(e) => setContrast(Number(e.target.value))}
+                  className="w-full accent-[#EC4899]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="flex justify-between text-white/75">
+                  <span>Saturation</span>
+                  <span>{saturate}%</span>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={200}
+                  value={saturate}
+                  onChange={(e) => setSaturate(Number(e.target.value))}
+                  className="w-full accent-[#EC4899]"
+                />
+              </label>
+            </div>
+          </div>
+        )}
+
+        {activeTool === 'draw' && kind === 'image' && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              {TEXT_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setDrawColor(c)}
+                  style={{ backgroundColor: c }}
+                  className={`h-6 w-6 rounded-full border-2 cursor-pointer ${
+                    drawColor === c ? 'border-white scale-110' : 'border-white/25'
+                  }`}
+                  aria-label={`Brush color ${c}`}
+                />
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              {[2, 4, 8].map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => setDrawWidth(sz)}
+                  className={`rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                    drawWidth === sz ? 'bg-white text-black' : 'bg-white/10 text-white/75'
+                  }`}
+                >
+                  {sz === 2 ? 'Thin' : sz === 4 ? 'Med' : 'Thick'}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={strokes.length === 0}
+                onClick={() => setStrokes((prev) => prev.slice(0, -1))}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/85 hover:bg-white/20 disabled:opacity-40 cursor-pointer"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Undo
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeTool === 'text' && kind === 'image' && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={textInput}
+                onChange={(e) => setTextInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addTextOverlay();
+                  }
+                }}
+                placeholder="Type text to add (drag to move)..."
+                maxLength={80}
+                className="flex-1 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white placeholder-white/45 outline-none focus:border-[#EC4899]"
+              />
+              <button
+                type="button"
+                onClick={addTextOverlay}
+                disabled={!textInput.trim()}
+                className="rounded-xl bg-[#EC4899] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+              >
+                Add
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {FONTS.map((font) => (
+                  <button
+                    key={font.id}
+                    type="button"
+                    onClick={() => setTextFont(font)}
+                    className={`rounded-lg px-2 py-1 text-[11px] cursor-pointer ${
+                      textFont.id === font.id
+                        ? 'bg-white text-black font-semibold'
+                        : 'bg-white/10 text-white/75'
+                    }`}
+                  >
+                    {font.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                {TEXT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setTextColor(c)}
+                    style={{ backgroundColor: c }}
+                    className={`h-5 w-5 rounded-full border-2 cursor-pointer ${
+                      textColor === c ? 'border-white scale-110' : 'border-white/25'
+                    }`}
+                    aria-label={`Color ${c}`}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTool === 'sticker' && kind === 'image' && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+            {STICKERS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => addStickerOverlay(emoji)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-xl hover:scale-110 hover:bg-white/20 transition-transform cursor-pointer"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* View Limit Selector (1x / 2x / Unlimited) + Caption + Send */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1 rounded-full bg-white/10 p-1">
+            <Eye className="ml-2 mr-1 h-3.5 w-3.5 text-white/65" />
+            {(
+              [
+                { value: 1, label: '1x Once' },
+                { value: 2, label: '2x Twice' },
+                { value: 0, label: '∞ Keep' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setViewLimit(opt.value)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  viewLimit === opt.value
+                    ? 'bg-gradient-to-r from-[#EC4899] to-[#8B5CF6] text-white shadow'
+                    : 'text-white/70 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-1 min-w-[180px] items-center gap-2">
+            <input
+              type="text"
+              value={captionText}
+              onChange={(e) => setCaptionText(e.target.value)}
+              placeholder="Add caption..."
+              maxLength={300}
+              className="flex-1 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white placeholder-white/45 outline-none focus:border-[#EC4899]"
+            />
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void handleSend()}
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#EC4899] via-[#8B5CF6] to-[#3B82F6] px-4 py-2 text-xs font-semibold text-white shadow-lg hover:opacity-95 disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              {exporting ? 'Sending…' : 'Send'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

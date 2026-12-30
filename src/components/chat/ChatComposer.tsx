@@ -8,6 +8,7 @@ import {
   Paperclip,
   Image as ImageIcon,
   FileText,
+  Video,
   Mic,
   Trash2,
   Loader2,
@@ -16,6 +17,7 @@ import {
 import { ChatMessageReply, Book, ChatMessageBookAttachment } from '../../models/types';
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 import { EmojiPickerTray } from './EmojiPickerTray';
+import { ChatMediaEditorModal, EditedChatMediaResult } from './ChatMediaEditorModal';
 
 interface ChatComposerProps {
   compact?: boolean;
@@ -37,13 +39,14 @@ interface ChatComposerProps {
   disabled?: boolean;
   disabledReason?: string;
   textScale?: number;
+  themeAccent?: string;
   onTypingChange?: (isTyping: boolean) => void;
   mentionCandidates?: { uid: string; username: string; displayName: string }[];
   mentionToInsert?: { uid: string; username: string; token: number } | null;
 }
 
 interface PendingMediaAttachment {
-  type: 'image' | 'file';
+  type: 'image' | 'video' | 'file';
   name: string;
   url: string;
   size: string;
@@ -91,6 +94,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   disabled = false,
   disabledReason,
   textScale = 12,
+  themeAccent,
   onTypingChange,
   mentionCandidates = [],
   mentionToInsert = null,
@@ -116,6 +120,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
   // Attachment states
   const [pendingMedia, setPendingMedia] = useState<PendingMediaAttachment | null>(null);
+  const [editorMedia, setEditorMedia] = useState<{ file: File; kind: 'image' | 'video' } | null>(null);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
 
   // Voice recording states
@@ -126,6 +131,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lastMentionToken = useRef(0);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Audio recording refs
@@ -247,6 +253,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       if (currentPendingMedia) {
         if (currentPendingMedia.type === 'image') {
           messagePayload = `[attachment:image:${currentPendingMedia.name}|${currentPendingMedia.url}] ${currentText}`.trim();
+        } else if (currentPendingMedia.type === 'video') {
+          messagePayload = `[attachment:video:${currentPendingMedia.name}|${currentPendingMedia.url}|${currentPendingMedia.size}] ${currentText}`.trim();
         } else if (currentPendingMedia.type === 'file') {
           messagePayload = `[attachment:file:${currentPendingMedia.name}|${currentPendingMedia.url}|${currentPendingMedia.size}] ${currentText}`.trim();
         }
@@ -278,28 +286,64 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     }
   };
 
-  // Image File Picked
-  const handleImageSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Image File Picked -> Open Instagram-style Editor
+  const handleImageSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-
-    setIsUploadingMedia(true);
+    if (file.size > 12 * 1024 * 1024) {
+      setSendError('Image size must be under 12MB.');
+      return;
+    }
+    setSendError('');
     setShowAttachMenu(false);
+    setEditorMedia({ file, kind: 'image' });
+  };
+
+  // Video File Picked -> Open Instagram-style Editor
+  const handleVideoSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 40 * 1024 * 1024) {
+      setSendError('Video size must be under 40MB.');
+      return;
+    }
+    setSendError('');
+    setShowAttachMenu(false);
+    setEditorMedia({ file, kind: 'video' });
+  };
+
+  const handleEditorConfirm = async (result: EditedChatMediaResult) => {
+    setEditorMedia(null);
+    setIsUploadingMedia(true);
+    setSendError('');
     try {
       const { uploadFileToRedcoverStorage } = await import('../../services/firebase/storageService');
-      const finalUrl = await uploadFileToRedcoverStorage('chat_attachments', 'chat_media', file);
+      const finalUrl = await uploadFileToRedcoverStorage('chat_attachments', 'chat_media', result.file);
+      const safeFilter = (result.filterCss || 'none').replace(/\|/g, ' ');
+      const caption = result.captionText || '';
 
-      setPendingMedia({
-        type: 'image',
-        name: file.name,
-        url: finalUrl,
-        size: formatBytes(file.size),
-      });
+      if (result.viewLimit === 1 || result.viewLimit === 2) {
+        const payload = `[attachment:ephemeral:${result.kind}|${result.viewLimit}|${finalUrl}|${safeFilter}] ${caption}`.trim();
+        await onSendMessage(payload, {
+          replyTo: replyingTo || undefined,
+        });
+        if (replyingTo) onCancelReply();
+      } else {
+        const payload =
+          result.kind === 'image'
+            ? `[attachment:image:${result.file.name}|${finalUrl}] ${caption}`.trim()
+            : `[attachment:video:${result.file.name}|${finalUrl}|${formatBytes(result.file.size)}|${safeFilter}] ${caption}`.trim();
+        await onSendMessage(payload, {
+          replyTo: replyingTo || undefined,
+        });
+        if (replyingTo) onCancelReply();
+      }
       textareaRef.current?.focus();
     } catch (err) {
-      console.error('Image attach error:', err);
-      alert(err instanceof Error ? err.message : 'Image upload failed. Check your connection and try again.');
+      console.error('Edited media upload error:', err);
+      setSendError(err instanceof Error ? err.message : 'Media upload failed. Try again.');
     } finally {
       setIsUploadingMedia(false);
     }
@@ -311,11 +355,12 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     e.target.value = '';
     if (!file) return;
 
-    if (file.size > 20 * 1024 * 1024) {
-      alert('File size exceeds 20MB limit.');
+    if (file.size > 25 * 1024 * 1024) {
+      setSendError('Document size must be under 25MB.');
       return;
     }
 
+    setSendError('');
     setIsUploadingMedia(true);
     setShowAttachMenu(false);
     try {
@@ -331,7 +376,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       textareaRef.current?.focus();
     } catch (err) {
       console.error('Document attach error:', err);
-      alert(err instanceof Error ? err.message : 'File upload failed. Check your connection and try again.');
+      setSendError(err instanceof Error ? err.message : 'File upload failed. Check your connection and try again.');
     } finally {
       setIsUploadingMedia(false);
     }
@@ -497,10 +542,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   }
 
   const hasContentToSend = Boolean(text.trim() || attachedBook || pendingMedia);
+  const accentBg = themeAccent || 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 55%, #3B82F6 100%)';
 
   return (
     <div
-      className={`chat-composer shrink-0 z-20 w-full relative border-t bg-white dark:bg-[#101015] ${compact ? 'pb-[max(0.2rem,env(safe-area-inset-bottom))]' : 'pb-[max(0.35rem,env(safe-area-inset-bottom))]'} ${isReplyDropTarget ? 'border-[#E43136] ring-2 ring-inset ring-[#E43136]/30' : 'border-[#E5E5EB] dark:border-[#22222A]'}`}
+      className={`chat-composer shrink-0 z-20 w-full relative border-t bg-white/75 dark:bg-[#101018]/75 backdrop-blur-2xl overflow-hidden ${compact ? 'pb-[max(0.2rem,env(safe-area-inset-bottom))]' : 'pb-[max(0.35rem,env(safe-area-inset-bottom))]'} ${isReplyDropTarget ? 'border-[#E43136] ring-2 ring-inset ring-[#E43136]/30' : 'border-white/40 dark:border-white/10'}`}
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes('application/x-redcover-message-reply')) {
           event.preventDefault();
@@ -518,6 +564,12 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         try { onDropReply(JSON.parse(payload) as ChatMessageReply); } catch { /* ignore malformed drag data */ }
       }}
     >
+      {/* Frosted Theme Gradient Tint Overlay */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.13] dark:opacity-[0.18]"
+        style={{ background: accentBg }}
+      />
       {/* Hidden File Inputs */}
       <input
         ref={imageInputRef}
@@ -527,9 +579,16 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         onChange={handleImageSelected}
       />
       <input
+        ref={videoInputRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={handleVideoSelected}
+      />
+      <input
         ref={fileInputRef}
         type="file"
-        accept="*/*"
+        accept=".pdf,.doc,.docx,.txt,.epub,.zip,.csv,.ppt,.pptx,.xls,.xlsx,*/*"
         className="hidden"
         onChange={handleDocumentSelected}
       />
@@ -602,15 +661,24 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         <div className="flex items-center justify-between px-4 py-2 bg-[#F6F7F9] dark:bg-[#1A1A24] border-b border-[#E5E5EB] dark:border-[#262632]">
           <div className="flex items-center gap-2.5 truncate mr-2">
             {pendingMedia.type === 'image' ? (
-              <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 border border-black/10 bg-black/5">
+              <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-black/10 bg-black/5">
                 <img
                   src={pendingMedia.url}
                   alt={pendingMedia.name}
                   className="w-full h-full object-cover"
                 />
               </div>
+            ) : pendingMedia.type === 'video' ? (
+              <div className="w-12 h-10 rounded-lg overflow-hidden shrink-0 border border-black/10 bg-black">
+                <video
+                  src={pendingMedia.url}
+                  muted
+                  playsInline
+                  className="w-full h-full object-cover"
+                />
+              </div>
             ) : (
-              <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-[#E43136]/10 text-[#E43136]">
+              <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-[#E43136]/10 text-[#E43136]">
                 <FileText className="w-5 h-5" />
               </div>
             )}
@@ -688,6 +756,21 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               <ImageIcon className="w-4 h-4" />
             </div>
             <span>Photo / Image</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isSending}
+            onClick={() => {
+              setShowAttachMenu(false);
+              videoInputRef.current?.click();
+            }}
+            className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-[#202020] dark:text-white hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer text-left font-medium"
+          >
+            <div className="w-7 h-7 rounded-full bg-pink-50 dark:bg-pink-900/30 text-pink-500 flex items-center justify-center">
+              <Video className="w-4 h-4" />
+            </div>
+            <span>Video</span>
           </button>
 
           <button
@@ -912,7 +995,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           </button>
 
           {/* Auto-expanding Multiline Textarea Input */}
-          <div className={`flex-1 min-w-0 flex items-center ${compact ? 'min-h-8 rounded-xl px-2.5' : 'min-h-[36px] sm:min-h-[44px] rounded-xl sm:rounded-2xl px-2.5 sm:px-3 py-0.5 sm:py-1'} bg-[#F4F4F6] dark:bg-[#181820] border border-[#DDDDE3] dark:border-[#282834] focus-within:border-[#E43136] focus-within:ring-1 focus-within:ring-[#E43136]/30 transition-all`}>
+          <div className={`relative flex-1 min-w-0 flex items-center ${compact ? 'min-h-8 rounded-xl px-2.5' : 'min-h-[36px] sm:min-h-[44px] rounded-xl sm:rounded-2xl px-2.5 sm:px-3 py-0.5 sm:py-1'} bg-white/75 dark:bg-black/35 backdrop-blur-md border border-black/10 dark:border-white/15 focus-within:border-[#E43136] focus-within:ring-1 focus-within:ring-[#E43136]/30 transition-all`}>
             <textarea
               ref={textareaRef}
               rows={1}
@@ -956,7 +1039,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             <button
               type="submit"
               disabled={isSending || isUploadingMedia}
-              className={`${compact ? 'h-8 w-8 min-h-8 min-w-8' : 'min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10'} rounded-full bg-[#E43136] text-white hover:bg-[#D92D32] transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-xs cursor-pointer shrink-0 flex items-center justify-center active:scale-95`}
+              style={{ background: accentBg }}
+              className={`${compact ? 'h-8 w-8 min-h-8 min-w-8' : 'min-h-[36px] min-w-[36px] sm:min-h-[44px] sm:min-w-[44px] w-9 h-9 sm:w-10 sm:h-10'} relative rounded-full text-white hover:opacity-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-sm cursor-pointer shrink-0 flex items-center justify-center active:scale-95`}
               title={isSending ? 'Sending message' : 'Send message'}
               aria-label={isSending ? 'Sending message' : 'Send message'}
             >
@@ -979,6 +1063,15 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             </button>
           )}
         </form>
+      )}
+
+      {editorMedia && (
+        <ChatMediaEditorModal
+          file={editorMedia.file}
+          kind={editorMedia.kind}
+          onCancel={() => setEditorMedia(null)}
+          onConfirm={handleEditorConfirm}
+        />
       )}
     </div>
   );

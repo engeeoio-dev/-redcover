@@ -328,13 +328,15 @@ const AuthenticatedHubPage: React.FC<{
     return readingSessions.find((s) => s.status === 'active') || null;
   }, [readingSessions, searchParams]);
 
+  const [chatMessageLimit, setChatMessageLimit] = useState(40);
+
   const [groupMessages, setGroupMessages] = useState<GroupMessage[]>([]);
   useEffect(() => {
     if (!activeGroup) {
       setGroupMessages([]);
       return;
     }
-    const q = query(collection(db, 'groups', activeGroup.id, 'messages'));
+    const q = query(collection(db, 'groups', activeGroup.id, 'messages'), orderBy('createdAt', 'desc'), limit(40));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -616,7 +618,9 @@ const AuthenticatedHubPage: React.FC<{
 
     const isA = activeChat.participantA === firebaseUser.uid;
     const unreadCount = isA ? activeChat.unreadCountA : activeChat.unreadCountB;
-    if (unreadCount > 0) void clearChatUnreadCount(activeChat.id);
+    if (unreadCount > 0 || unreadMessages.length > 0) {
+      void clearChatUnreadCount(activeChat.id);
+    }
   }, [
     firebaseUser?.uid,
     activeChat,
@@ -626,6 +630,10 @@ const AuthenticatedHubPage: React.FC<{
     documentVisible,
     clearChatUnreadCount,
   ]);
+
+  useEffect(() => {
+    setChatMessageLimit(40);
+  }, [activeChat?.id]);
 
   // Authoritative real-time messages listener for the active chat
   useEffect(() => {
@@ -736,14 +744,15 @@ const AuthenticatedHubPage: React.FC<{
 
     };
 
+    const perDirectionLimit = Math.max(20, Math.ceil(chatMessageLimit / 2));
     const messagesRef = collection(db, 'chats', currentChatId, 'messages');
     const unsubSent = onSnapshot(
-      query(messagesRef, where('senderId', '==', firebaseUser.uid), orderBy('createdAt', 'desc'), limit(100)),
+      query(messagesRef, where('senderId', '==', firebaseUser.uid), orderBy('createdAt', 'desc'), limit(perDirectionLimit)),
       handleSentMessages,
       handleMessageError
     );
     const unsubReceived = onSnapshot(
-      query(messagesRef, where('receiverId', '==', firebaseUser.uid), orderBy('createdAt', 'desc'), limit(100)),
+      query(messagesRef, where('receiverId', '==', firebaseUser.uid), orderBy('createdAt', 'desc'), limit(perDirectionLimit)),
       handleReceivedMessages,
       handleMessageError
     );
@@ -753,7 +762,7 @@ const AuthenticatedHubPage: React.FC<{
       unsubReceived();
       setMessages([]);
     };
-  }, [firebaseUser?.uid, activeChat?.id]);
+  }, [firebaseUser?.uid, activeChat?.id, chatMessageLimit]);
 
   // Auto-scroll to latest message when new messages arrive
   useEffect(() => {
@@ -1737,6 +1746,8 @@ const AuthenticatedHubPage: React.FC<{
                   allUsers={users}
                   follows={follows}
                   friendships={friendships}
+                  hasMoreMessages={messages.length >= Math.max(20, chatMessageLimit - 10)}
+                  onLoadOlderMessages={() => setChatMessageLimit((prev) => prev + 40)}
                   isFriend={activePartnerRel?.isFriend ?? false}
                   friendship={activePartnerRel?.friendship}
                   onBack={() => { void handleCloseConversation(); }}

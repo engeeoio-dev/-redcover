@@ -89,6 +89,8 @@ interface ChatViewProps {
   onEditNickname?: () => void;
   onDeleteChat?: () => void;
   onInviteToRead?: (book: Book) => Promise<void>;
+  hasMoreMessages?: boolean;
+  onLoadOlderMessages?: () => void;
 }
 
 export const ChatView: React.FC<ChatViewProps> = ({
@@ -122,6 +124,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onEditNickname,
   onDeleteChat,
   onInviteToRead,
+  hasMoreMessages = false,
+  onLoadOlderMessages,
 }) => {
   const [wallpaperModalOpen, setWallpaperModalOpen] = useState(false);
   const [toolbarMenuOpen, setToolbarMenuOpen] = useState(false);
@@ -257,9 +261,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const readBubbleColors = () => {
     try {
       const saved = localStorage.getItem(bubbleColorsKey);
-      return saved ? JSON.parse(saved) : { incoming: '', outgoing: '#E43136' };
+      return saved
+        ? JSON.parse(saved)
+        : { incoming: '', outgoing: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 55%, #3B82F6 100%)' };
     } catch {
-      return { incoming: '', outgoing: '#E43136' };
+      return { incoming: '', outgoing: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 55%, #3B82F6 100%)' };
     }
   };
   const [wallpaper, setWallpaper] = useState<ChatWallpaperConfig>(readWallpaper);
@@ -496,6 +502,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
           backgroundSize: '24px 24px',
         };
       }
+      if (wallpaper.value === 'pattern_berry_aurora') {
+        return { background: 'linear-gradient(135deg, #1E102E 0%, #131B3A 50%, #0E1F2E 100%)' };
+      }
+      if (wallpaper.value === 'pattern_sunset_velvet') {
+        return { background: 'linear-gradient(135deg, #2A121D 0%, #1D122B 55%, #0F172A 100%)' };
+      }
     }
     if (wallpaper.type === 'custom' && wallpaper.value) {
       return {
@@ -572,15 +584,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
   });
 
   return (
-    <div className="rc-chat-appearance flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]">
+    <div className="rc-chat-appearance flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]" style={getWallpaperStyle()}>
       <audio
         ref={voiceCall.remoteAudioRef}
         autoPlay
         playsInline
         style={{ position: 'fixed', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
       />
-      {/* Fixed Chat Header */}
-      <div className="relative mx-2 mt-2 h-14 shrink-0 rounded-2xl border border-[#E5E5EB] bg-white/92 px-3 shadow-[0_8px_28px_rgba(24,24,36,.10)] backdrop-blur-xl flex items-center justify-between z-20 dark:border-[#353541] dark:bg-[#171720]/92 dark:shadow-[0_8px_28px_rgba(0,0,0,.3)] sm:mx-3 sm:mt-3 sm:h-14 sm:px-4">
+      {/* Fixed Chat Header (Frosted Glass + Theme Gradient Tint) */}
+      <div className="relative mx-2 mt-2 h-14 shrink-0 overflow-hidden rounded-2xl border border-white/40 bg-white/75 px-3 shadow-[0_8px_28px_rgba(24,24,36,.12)] backdrop-blur-2xl flex items-center justify-between z-20 dark:border-white/10 dark:bg-[#171720]/75 dark:shadow-[0_8px_28px_rgba(0,0,0,.35)] sm:mx-3 sm:mt-3 sm:h-14 sm:px-4">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.12] dark:opacity-[0.18]"
+          style={{ background: bubbleColors.outgoing || 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 55%, #3B82F6 100%)' }}
+        />
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           {onBack && (
             <button
@@ -738,6 +755,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
         >
           {/* Messages Stream */}
           <div className="mt-auto w-full space-y-1.5">
+            {hasMoreMessages && onLoadOlderMessages && messages.length > 0 && (
+              <div className="flex justify-center pb-2">
+                <button
+                  type="button"
+                  onClick={onLoadOlderMessages}
+                  className="rounded-full border border-black/10 dark:border-white/15 bg-white/80 dark:bg-[#1B1B24]/80 backdrop-blur-md px-3.5 py-1 text-[11px] font-semibold text-[#555560] dark:text-[#C4C4CE] hover:border-[#E43136] hover:text-[#E43136] transition-colors cursor-pointer"
+                >
+                  Load older messages
+                </button>
+              </div>
+            )}
             {messages.length === 0 ? (
               <div className="text-center py-16 text-xs text-[#8E8E98]">
                 <p className="font-semibold text-sm text-[#202020] dark:text-[#E2E2E8] mb-1">
@@ -1042,6 +1070,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           onDropReply={setReplyingTo}
           allBooks={allBooks}
           textScale={chatTextScale}
+          themeAccent={bubbleColors.outgoing}
         />
       )}
 
