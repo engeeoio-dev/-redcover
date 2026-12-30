@@ -1,6 +1,13 @@
 import {
+  collection,
   doc,
+  addDoc,
   setDoc,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query as fsQuery,
+  limit as fsLimit,
   updateDoc,
   deleteDoc,
   runTransaction,
@@ -9,13 +16,10 @@ import {
 } from 'firebase/firestore';
 import {
   ref as rtdbRef,
-  push,
   set as rtdbSet,
   remove as rtdbRemove,
   onDisconnect,
   onValue,
-  query as rtdbQuery,
-  limitToLast,
 } from 'firebase/database';
 import { db, rtdb } from './firebaseConfig';
 import {
@@ -267,9 +271,28 @@ export async function switchSessionBook(sessionId: string, book: Book): Promise<
 }
 
 /**
- * Deletes a co-reading server completely (Firestore doc + RTDB chat + presence).
+ * Deletes all temporary chat messages in a reading session subcollection.
+ */
+async function deleteSessionMessages(sessionId: string): Promise<void> {
+  try {
+    const snap = await getDocs(collection(db, 'readingSessions', sessionId, 'messages'));
+    if (snap.empty) return;
+    const docs = snap.docs;
+    for (let i = 0; i < docs.length; i += 400) {
+      const batch = writeBatch(db);
+      docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+  } catch (err) {
+    console.warn('Could not delete session messages:', err);
+  }
+}
+
+/**
+ * Deletes a co-reading server completely (Firestore messages + doc + RTDB presence/chats).
  */
 export async function deleteCoReadingServer(sessionId: string): Promise<void> {
+  await deleteSessionMessages(sessionId);
   if (rtdb && sessionId) {
     await Promise.all([
       rtdbRemove(rtdbRef(rtdb, `readingSessionChats/${sessionId}`)).catch(() => {}),
@@ -280,9 +303,10 @@ export async function deleteCoReadingServer(sessionId: string): Promise<void> {
 }
 
 /**
- * Ends a shared reading session and cleans up temporary RTDB chat & presence data.
+ * Ends a shared reading session and cleans up temporary chat & presence data.
  */
 export async function endReadingSession(sessionId: string): Promise<void> {
+  await deleteSessionMessages(sessionId);
   await updateDoc(doc(db, 'readingSessions', sessionId), {
     status: 'ended',
     updatedAt: serverTimestamp(),
@@ -330,7 +354,8 @@ export interface ReadingSessionChatMessage {
 }
 
 /**
- * Real-time in-session co-reading chat via Firebase Realtime Database.
+ * Real-time in-session co-reading chat via Firestore subcollection (works on all devices without RTDB rules).
+ * Deleted automatically when the server is ended or deleted.
  */
 export async function sendReadingSessionChatMessage(
   sessionId: string,
@@ -338,9 +363,8 @@ export async function sendReadingSessionChatMessage(
   text: string
 ): Promise<void> {
   const cleanText = text.trim().slice(0, 500);
-  if (!cleanText || !rtdb) return;
-  const chatRef = rtdbRef(rtdb, `readingSessionChats/${sessionId}`);
-  await push(chatRef, {
+  if (!cleanText || !sessionId) return;
+  await addDoc(collection(db, 'readingSessions', sessionId, 'messages'), {
     senderId: sender.uid,
     senderName: (sender.displayName || 'Reader').slice(0, 80),
     text: cleanText,
@@ -352,31 +376,34 @@ export function subscribeReadingSessionChat(
   sessionId: string,
   callback: (messages: ReadingSessionChatMessage[]) => void
 ): () => void {
-  if (!rtdb || !sessionId) {
+  if (!sessionId) {
     callback([]);
     return () => {};
   }
-  const chatQuery = rtdbQuery(rtdbRef(rtdb, `readingSessionChats/${sessionId}`), limitToLast(120));
-  return onValue(
+  const chatQuery = fsQuery(
+    collection(db, 'readingSessions', sessionId, 'messages'),
+    orderBy('createdAt', 'asc'),
+    fsLimit(120)
+  );
+  return onSnapshot(
     chatQuery,
     (snap) => {
-      if (!snap.exists()) {
-        callback([]);
-        return;
-      }
-      const val = snap.val() as Record<string, any>;
-      const list: ReadingSessionChatMessage[] = Object.entries(val)
-        .map(([id, item]) => ({
-          id,
+      const list: ReadingSessionChatMessage[] = snap.docs.map((d) => {
+        const item = d.data();
+        return {
+          id: d.id,
           senderId: String(item?.senderId || ''),
           senderName: String(item?.senderName || 'Reader'),
           text: String(item?.text || ''),
           createdAt: Number(item?.createdAt || 0),
-        }))
-        .sort((a, b) => a.createdAt - b.createdAt);
+        };
+      });
       callback(list);
     },
-    () => callback([])
+    (err) => {
+      console.error('Co-reading chat subscription error:', err);
+      callback([]);
+    }
   );
 }
 

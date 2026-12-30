@@ -1900,6 +1900,25 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['bookId','bookTitle','bookCover','bookFormat','currentChapter','currentPage','scrollPosition','updatedAt']))
         );
       allow delete: if isVerified() && (resource.data.hostId == request.auth.uid || isAdmin());
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/readingSessions/$(sessionId)).data.hostId == request.auth.uid ||
+          get(/databases/$(database)/documents/readingSessions/$(sessionId)).data.participantId == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if isSignedIn() && (
+          get(/databases/$(database)/documents/readingSessions/$(sessionId)).data.hostId == request.auth.uid ||
+          get(/databases/$(database)/documents/readingSessions/$(sessionId)).data.participantId == request.auth.uid
+        ) && incoming().senderId == request.auth.uid
+          && incoming().text is string
+          && incoming().text.size() >= 1
+          && incoming().text.size() <= 500;
+        allow delete: if isSignedIn() && (
+          get(/databases/$(database)/documents/readingSessions/$(sessionId)).data.hostId == request.auth.uid ||
+          isAdmin()
+        );
+      }
     }
 
     match /readingInvitations/{invitationId} {
