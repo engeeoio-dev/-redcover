@@ -16,6 +16,7 @@ import {
 import { BookCover } from '../components/common/UIPrimitives';
 import { SocialFeedCard, UnifiedFeedItem } from '../components/social/SocialFeedCard';
 import { MomentsBar } from '../components/social/MomentsBar';
+import { AgeVerificationBanner } from '../components/common/AgeVerificationBanner';
 
 import { collapseGraphicNovelSeries, getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
@@ -454,6 +455,9 @@ export const HomePage: React.FC = () => {
       <div className="lg:col-span-8 space-y-3 sm:space-y-4 min-w-0">
         {/* Moments Strip */}
         {momentsRow()}
+
+        {/* One-time Age Verification Banner (only shown if not yet verified) */}
+        <AgeVerificationBanner />
 
         {/* Feed Filter Tabs: For You | Following | Latest | Trending */}
         <div className="bg-white dark:bg-[#16161A] rounded-xl sm:rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-1 sm:p-1.5 flex items-center justify-between gap-2">
