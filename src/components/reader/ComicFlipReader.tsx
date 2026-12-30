@@ -81,19 +81,21 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
       try {
         const page = await doc.getPage(pageNum);
         const base = page.getViewport({ scale: 1 });
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const targetWidth = Math.min(1150, Math.max(760, window.innerWidth * dpr * 0.9));
-        const scale = Math.min(2.2, Math.max(0.8, targetWidth / Math.max(1, base.width)));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetWidth = Math.min(1800, Math.max(1100, window.innerWidth * dpr));
+        const scale = Math.min(3.0, Math.max(1.2, targetWidth / Math.max(1, base.width)));
         const viewport = page.getViewport({ scale });
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(viewport.width);
         canvas.height = Math.round(viewport.height);
         const ctx = canvas.getContext('2d');
         if (!ctx) return DARK_PAGE_PLACEHOLDER;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.fillStyle = '#0D0D12';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-        return canvas.toDataURL('image/jpeg', 0.84);
+        return canvas.toDataURL('image/jpeg', 0.94);
       } catch {
         return DARK_PAGE_PLACEHOLDER;
       }
@@ -196,27 +198,36 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
 
       const stageW = Math.max(280, (stageRef.current?.clientWidth || window.innerWidth) - 24);
       const stageH = Math.max(360, (stageRef.current?.clientHeight || window.innerHeight - 100) - 20);
-      const isMobile = window.innerWidth < 768;
 
-      // Fit single page (mobile) or spread (desktop) cleanly within viewport
+      // Always display a single large page (no 2-page spread) on both mobile and desktop
       let pageH = stageH;
       let pageW = Math.round(pageH * aspectRatio);
-      const maxPageW = isMobile ? stageW : Math.floor(stageW * 0.48);
-      if (pageW > maxPageW) {
-        pageW = maxPageW;
+      if (pageW > stageW) {
+        pageW = stageW;
         pageH = Math.round(pageW / aspectRatio);
       }
+      pageW = Math.max(220, pageW);
+      pageH = Math.max(300, pageH);
+
+      // Lock host width to a single page so StPageFlip always stays in single-page portrait mode
+      host.style.width = `${pageW}px`;
+      host.style.maxWidth = `${pageW}px`;
+      host.style.height = `${pageH}px`;
 
       const flip = new PageFlip(host, {
-        width: Math.max(220, pageW),
-        height: Math.max(300, pageH),
+        width: pageW,
+        height: pageH,
         size: 'fixed',
+        minWidth: pageW,
+        maxWidth: pageW,
+        minHeight: pageH,
+        maxHeight: pageH,
         drawShadow: true,
-        maxShadowOpacity: 0.65,
+        maxShadowOpacity: 0.35,
         flippingTime: 650,
         usePortrait: true,
-        showCover: true,
-        autoSize: true,
+        showCover: false,
+        autoSize: false,
         swipeDistance: 28,
         showPageCorners: true,
         mobileScrollSupport: false,
