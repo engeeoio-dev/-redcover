@@ -8,7 +8,8 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Volume2, VolumeX } from 'lucide-react';
-import { db } from '../../services/firebase/firebaseConfig';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '../../services/firebase/firebaseConfig';
 import { deleteSessionCallData } from '../../services/firebase/readingSessionService';
 import { UserProfile } from '../../models/types';
 
@@ -33,6 +34,25 @@ const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
   noiseSuppression: true,
   autoGainControl: true,
 };
+
+async function buildRtcConfig(sessionId: string): Promise<RTCConfiguration> {
+  try {
+    const getTurn = httpsCallable<{ sessionId: string }, { iceServers: RTCIceServer[] }>(
+      functions,
+      'getCoReadingTurnCredentials'
+    );
+    const { data } = await getTurn({ sessionId });
+    if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
+      return {
+        iceServers: [...RTC_CONFIG.iceServers!, ...data.iceServers],
+        iceCandidatePoolSize: 10,
+      };
+    }
+  } catch (err) {
+    console.warn('TURN credentials unavailable, falling back to STUN only:', err);
+  }
+  return RTC_CONFIG;
+}
 
 function formatTimeStamp(ms: number = Date.now()): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -255,7 +275,8 @@ export function useCoReadingVoiceCall(params: {
       // Unlock audio playback inside user gesture for mobile Chrome/Safari
       void playRemoteAudio();
 
-      const pc = new RTCPeerConnection(RTC_CONFIG);
+      const rtcConfig = await buildRtcConfig(sessionId);
+      const pc = new RTCPeerConnection(rtcConfig);
       pcRef.current = pc;
       activeRoleRef.current = 'caller';
       pendingCandidatesRef.current = [];
@@ -320,7 +341,8 @@ export function useCoReadingVoiceCall(params: {
       // Unlock audio playback inside user gesture for mobile Chrome/Safari
       void playRemoteAudio();
 
-      const pc = new RTCPeerConnection(RTC_CONFIG);
+      const rtcConfig = await buildRtcConfig(sessionId);
+      const pc = new RTCPeerConnection(rtcConfig);
       pcRef.current = pc;
       activeRoleRef.current = 'callee';
       pendingCandidatesRef.current = [];

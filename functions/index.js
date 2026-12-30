@@ -10,6 +10,10 @@ const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { beforeUserCreated } = require('firebase-functions/v2/identity');
 const { setGlobalOptions } = require('firebase-functions/v2');
+const { defineSecret } = require('firebase-functions/params');
+
+const CF_TURN_KEY_ID = defineSecret('CF_TURN_KEY_ID');
+const CF_TURN_API_TOKEN = defineSecret('CF_TURN_API_TOKEN');
 
 initializeApp();
 setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
@@ -2543,3 +2547,57 @@ exports.addGroupRoomPostComment = onCall({ region: 'us-central1' }, async (reque
   });
   return { id: commentRef.id };
 });
+
+/**
+ * Generates short-lived (1 hour) Cloudflare Calls TURN credentials for authenticated
+ * participants of an active Co-Reading server. Secrets never leave the backend.
+ */
+exports.getCoReadingTurnCredentials = onCall(
+  { region: 'us-central1', secrets: [CF_TURN_KEY_ID, CF_TURN_API_TOKEN] },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError('unauthenticated', 'Sign in to start a voice call.');
+
+    const sessionId = safeId(request.data?.sessionId);
+    if (!sessionId) throw new HttpsError('invalid-argument', 'Invalid co-reading session ID.');
+
+    const sessionSnap = await db.collection('readingSessions').doc(sessionId).get();
+    if (!sessionSnap.exists) throw new HttpsError('not-found', 'Co-reading server not found.');
+    const session = sessionSnap.data() || {};
+    if (session.hostId !== uid && session.participantId !== uid) {
+      throw new HttpsError('permission-denied', 'Only members of this server can request call credentials.');
+    }
+
+    const keyId = (CF_TURN_KEY_ID.value() || '').trim();
+    const apiToken = (CF_TURN_API_TOKEN.value() || '').trim();
+    if (!keyId || !apiToken) {
+      throw new HttpsError('failed-precondition', 'TURN relay credentials are not configured.');
+    }
+
+    const response = await fetch(
+      `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ttl: 3600 }),
+      }
+    );
+
+    if (!response.ok) {
+      logger.error('Cloudflare TURN credential request failed', { status: response.status });
+      throw new HttpsError('internal', 'Could not generate call relay credentials.');
+    }
+
+    const payload = await response.json();
+    const iceServers = Array.isArray(payload?.iceServers)
+      ? payload.iceServers
+      : payload?.iceServers
+      ? [payload.iceServers]
+      : [];
+
+    return { iceServers };
+  }
+);
