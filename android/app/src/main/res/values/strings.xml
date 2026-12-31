@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Redcover</string>
+    <string name="title_activity_main">Redcover</string>
+    <string name="package_name">com.redcover.app</string>
+    <string name="custom_url_scheme">com.redcover.app</string>
+</resources>

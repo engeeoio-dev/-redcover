@@ -9,6 +9,7 @@ import { RedcoverProvider, useRedcover } from './contexts/RedcoverContext';
 import { AppLayout } from './components/layout/AppLayout';
 import { TOGETHER_SERVERS_ENABLED } from './config/featureFlags';
 import { isStudioHost, isStudioPathname } from './config/studio';
+import { useCapacitorNativeLifecycle } from './utils/capacitorBridge';
 
 function lazyWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
@@ -193,6 +194,7 @@ const RouteContent: React.FC = () => {
 
 const AppRouter: React.FC = () => {
   const location = useLocation();
+  useCapacitorNativeLifecycle();
   const studioRoute = isStudioHost() || isStudioPathname(location.pathname);
 
   if (studioRoute) {
