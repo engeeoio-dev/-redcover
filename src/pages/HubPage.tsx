@@ -68,6 +68,13 @@ import { ConversationList } from '../components/chat/ConversationList';
 import { SocialHubTab } from '../components/social/SocialHubTab';
 
 import { GroupChatView } from '../components/groups/GroupChatView';
+import {
+  deleteGroup,
+  editGroupMessage,
+  toggleGroupAdmin,
+  unsendGroupMessage,
+  updateGroupDetails,
+} from '../services/firebase/groupService';
 import { CreateGroupModal } from '../components/groups/CreateGroupModal';
 import { CoReadingServersPanel } from '../components/reading/CoReadingServersPanel';
 import { TogetherServersView } from '../components/together/TogetherServersView';
@@ -350,9 +357,12 @@ const AuthenticatedHubPage: React.FC<{
             text: String(d.data().text || ''),
             reactions: d.data().reactions || {},
             replyTo: d.data().replyTo,
+            isEdited: Boolean(d.data().isEdited),
+            editedAt: d.data().editedAt ? toIsoString(d.data().editedAt) : undefined,
+            isDeletedForEveryone: Boolean(d.data().isDeletedForEveryone),
+            deletedForUsers: Array.isArray(d.data().deletedForUsers) ? d.data().deletedForUsers : undefined,
             attachmentType: d.data().attachmentType,
             bookAttachment: d.data().bookAttachment,
-            roomAttachment: d.data().roomAttachment,
             isForwarded: Boolean(d.data().isForwarded),
             forwardedFrom: d.data().forwardedFrom,
             createdAt: toIsoString(d.data().createdAt),
@@ -2312,6 +2322,12 @@ const AuthenticatedHubPage: React.FC<{
                   onReactToMessage={async (groupId, messageId, emoji) => {
                     await reactToGroupMessage(groupId, messageId, emoji);
                   }}
+                  onEditMessage={async (groupId, messageId, newText) => {
+                    await editGroupMessage(groupId, messageId, newText);
+                  }}
+                  onUnsendMessage={async (groupId, messageId) => {
+                    await unsendGroupMessage(groupId, messageId);
+                  }}
                   onInviteMember={async (targetUser) => {
                     await inviteUserToGroup(
                       activeGroup.id,
@@ -2325,10 +2341,23 @@ const AuthenticatedHubPage: React.FC<{
                     await removeGroupMember(activeGroup.id, memberId);
                     addToast('Member removed from group', 'info');
                   }}
+                  onToggleAdmin={async (memberId, makeAdmin) => {
+                    await toggleGroupAdmin(activeGroup.id, memberId, makeAdmin);
+                    addToast(makeAdmin ? 'Member promoted to Admin' : 'Admin role removed', 'info');
+                  }}
+                  onUpdateGroup={async (updates) => {
+                    await updateGroupDetails(activeGroup.id, updates);
+                    addToast('Group info updated', 'success');
+                  }}
                   onLeaveGroup={async () => {
                     await leaveGroup(activeGroup.id);
                     setSelectedGroupId(null);
                     addToast('Left group', 'info');
+                  }}
+                  onDeleteGroup={async () => {
+                    await deleteGroup(activeGroup.id);
+                    setSelectedGroupId(null);
+                    addToast('Group deleted', 'info');
                   }}
                   onForwardMessage={async (text, recipientUids) => {
                     await forwardChatMessage(text, recipientUids);
@@ -2791,7 +2820,7 @@ const AuthenticatedHubPage: React.FC<{
           MODAL 6: DELETE CHAT CONFIRMATION MODAL
       ===================================================================== */}
       {deleteConfirmChat && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[130] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div
             className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#16161D] border border-red-500/30 p-5 shadow-2xl text-center"
             onClick={(e) => e.stopPropagation()}

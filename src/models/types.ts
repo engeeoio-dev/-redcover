@@ -282,21 +282,6 @@ export interface ChatMessageBookAttachment {
   note?: string;
 }
 
-export interface RedBowlRoomInvite {
-  id: string;
-  name: string;
-  description: string;
-  logoDataUrl?: string;
-  memberCount: number;
-  category: string;
-  ownerUsername: string;
-  ownerUid?: string;
-  visibility: 'public' | 'password';
-  joinPolicy: 'open' | 'approval';
-  isMember?: boolean;
-  inviteUrl: string;
-}
-
 export interface ChatMessage {
   id: string;
   chatId: string;
@@ -318,7 +303,6 @@ export interface ChatMessage {
   attachmentType?: 'none' | 'image' | 'file' | 'book' | 'redcode';
   bookAttachment?: ChatMessageBookAttachment;
   redCode?: string;
-  roomAttachment?: RedBowlRoomInvite;
   messageType?: 'system';
   systemEvent?: 'wallpaper_changed' | 'bubble_color_changed' | 'message_pinned' | 'message_unpinned';
   systemTargetId?: string;
@@ -335,7 +319,6 @@ export type NotificationType =
   | 'group_invite'
   | 'together_server_invite'
   | 'together_server_mention'
-  | 'red_bowl_mention'
   | 'friend_suggestion'
   | 'system_announcement';
 
@@ -435,7 +418,6 @@ export interface GroupMessage {
   forwardedFrom?: string;
   attachmentType?: 'none' | 'image' | 'file' | 'book' | 'redcode';
   bookAttachment?: ChatMessageBookAttachment;
-  roomAttachment?: RedBowlRoomInvite;
   createdAt: string;
 }
 

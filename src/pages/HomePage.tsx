@@ -278,6 +278,7 @@ export const HomePage: React.FC = () => {
 
     const seriesItems = new Set<string>();
     return items.filter((item) => {
+      if (item.activityType === 'story_publication' && item.bookId && !item.book) return false;
       if (item.activityType !== 'story_publication' || item.book?.contentType !== 'graphic_novel') return true;
       const key = getGraphicNovelSeriesKey(item.book);
       if (seriesItems.has(key)) return false;
@@ -343,7 +344,6 @@ export const HomePage: React.FC = () => {
         const catWeight = categoryAffinities[cat] || 0;
         if (catWeight > 0) {
           aiScore += Math.min(80, catWeight * 18);
-          aiReason = `Based on your interest in ${item.bookCategory}`;
         }
 
         // Following affinity

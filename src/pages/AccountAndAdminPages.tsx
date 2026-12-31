@@ -1000,9 +1000,9 @@ export const ProfilePage: React.FC = () => {
                         onClick={async (e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          if (window.confirm(`Delete book "${b.title}"? This cannot be undone.`)) {
+                          if (window.confirm(`Delete ${b.contentType === 'graphic_novel' ? 'series' : 'book'} "${b.title}"? This cannot be undone.`)) {
                             try {
-                              await deleteBook(b.id);
+                              await deleteBook(b.id, { deleteWholeSeries: b.contentType === 'graphic_novel' });
                             } catch (err) {
                               console.error('Failed to delete book:', err);
                             }

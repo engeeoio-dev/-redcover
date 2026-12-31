@@ -463,12 +463,6 @@ export const SocialFeedCard: React.FC<{
                   in <strong className="text-[#202020] dark:text-[#F4F4F6]">{bookDisplayData.category}</strong>
                 </span>
               )}
-              {item.aiRecommendationReason && (
-                <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded text-[10px] sm:text-[11px] font-semibold bg-[#FFF3F4] dark:bg-[#E43136]/15 text-[#E43136] border border-[#E43136]/25">
-                  <Sparkles className="w-3 h-3 text-[#E43136]" />
-                  <span>{item.aiRecommendationReason}</span>
-                </span>
-              )}
             </div>
             <MutualFollowersPreview targetName={item.authorName} people={mutualFollowers} />
           </div>
@@ -696,7 +690,7 @@ export const SocialFeedCard: React.FC<{
         <div
           onDoubleClick={handleDoubleTapLike}
           title="Double-tap to like"
-          className={`relative rounded-xl sm:rounded-2xl border p-3 sm:p-5 select-none ${bookDisplayData.contentType === 'graphic_novel' ? 'bg-gradient-to-br from-[#271014] via-[#171116] to-[#0D0C11] border-[#E43136]/40' : 'bg-gradient-to-br from-[#FFF3F4] via-[#FAFAFB] to-white dark:from-[#231316] dark:via-[#16161A] dark:to-[#0F0F12] border-[#E43136]/20'}`}
+          className={`relative rounded-xl sm:rounded-2xl border p-3 sm:p-5 select-none ${bookDisplayData.contentType === 'graphic_novel' ? 'bg-gradient-to-br from-[#FFF1F3] via-[#FAF6FF] to-white dark:from-[#241016] dark:via-[#16111A] dark:to-[#0D0C12] border-[#E43136]/20 dark:border-[#E43136]/35' : 'bg-gradient-to-br from-[#FFF3F4] via-[#FAFAFB] to-white dark:from-[#231316] dark:via-[#16161A] dark:to-[#0F0F12] border-[#E43136]/20'}`}
         >
           {likeBurstKey > 0 && (
             <div
@@ -716,11 +710,11 @@ export const SocialFeedCard: React.FC<{
 
             <div className="flex-1 min-w-0 space-y-1.5 sm:space-y-2.5 text-left">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-[#777780] dark:text-[#9E9EA9]">
-                <span className="px-2 py-0.5 rounded bg-white dark:bg-[#16161A] border border-[#E43136]/25 font-semibold text-[#E43136]">
+                <span className="px-2 py-0.5 rounded bg-white dark:bg-white/10 border border-[#E43136]/25 dark:border-[#E43136]/40 font-semibold text-[#E43136] dark:text-[#FF6B70]">
                   {bookDisplayData.contentType === 'graphic_novel' ? 'GRAPHIC NOVEL SERIES' : bookDisplayData.category}
                 </span>
                 {bookDisplayData.contentType === 'graphic_novel' && (
-                  <span className="rounded bg-black/25 px-2 py-0.5 text-[10px] font-semibold text-white/80">{graphicNovelPartCount} {graphicNovelPartCount === 1 ? 'part' : 'parts'}</span>
+                  <span className="rounded bg-[#E43136]/10 dark:bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#E43136] dark:text-white/85">{graphicNovelPartCount} {graphicNovelPartCount === 1 ? 'part' : 'parts'}</span>
                 )}
                 {bookDisplayData.views > 0 && (
                   <>

@@ -40,7 +40,6 @@ import { RedCodeCard } from '../books/RedCodeCard';
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 import { EmojiPickerTray } from './EmojiPickerTray';
 import { MessageReactions } from './MessageReactions';
-import { RedBowlRoomLinkPreviews, textWithoutRedBowlRoomLinks } from '../groups/RedBowlRoomInviteCard';
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -64,6 +63,9 @@ interface MessageBubbleProps {
   onInviteToRead?: (book: Book) => void;
   onTogglePin?: (message: ChatMessage) => void;
   isPinned?: boolean;
+  groupSenderName?: string;
+  groupSenderAvatar?: string;
+  groupSenderBadge?: 'Creator' | 'Admin' | null;
 }
 
 function readableTextColor(background?: string): string | undefined {
@@ -324,6 +326,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   onInviteToRead,
   onTogglePin,
   isPinned = false,
+  groupSenderName,
+  groupSenderAvatar,
+  groupSenderBadge,
 }) => {
   if (message.deletedForUsers && message.deletedForUsers.includes(currentUserId)) {
     return null;
@@ -447,7 +452,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   };
 
   useEffect(() => {
-    if (!isEphemeral || !message.chatId || !message.id) return;
+    if (!isEphemeral || !message.chatId || !message.id || message.chatId.startsWith('group_')) return;
     const viewRef = doc(db, 'chats', message.chatId, 'ephemeralViews', message.id);
     return onSnapshot(
       viewRef,
@@ -680,6 +685,20 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         </div>
       )}
 
+      {/* Group Sender Label (Instagram-style above incoming bubble) */}
+      {!isOwn && groupSenderName && (
+        <div className="flex items-center gap-1.5 mb-0.5 ml-8 px-1">
+          <span className="text-[11px] font-semibold text-[#6E6E77] dark:text-[#9E9EA8]">
+            {groupSenderName}
+          </span>
+          {groupSenderBadge && (
+            <span className="text-[9px] px-1.5 py-0.2 rounded-md font-bold bg-[#E43136]/12 text-[#E43136]">
+              {groupSenderBadge}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Quoted Reply Preview */}
       {message.replyTo && (
         <div
@@ -722,6 +741,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         onContextMenu={(e) => { e.preventDefault(); openActionMenu(e); }}
         onClick={toggleExpanded}
       >
+        {!isOwn && groupSenderName && (
+          <img
+            src={groupSenderAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(groupSenderName)}&background=E43136&color=fff&size=64`}
+            alt={groupSenderName}
+            className="order-0 self-end w-6 h-6 rounded-full object-cover shrink-0 mb-0.5 border border-black/10 dark:border-white/10"
+          />
+        )}
         {/* Floating Quick Action Menu (Desktop Hover only: strictly hidden below lg: 1024px to prevent horizontal scroll) */}
         <div
           className={`${isOwn ? 'order-1' : 'order-2'} hidden lg:flex opacity-0 group-hover:opacity-100 transition-opacity items-center gap-0.5 px-2 py-1 rounded-full bg-white dark:bg-[#1E1E28] shadow-lg border border-[#E5E5EB] dark:border-[#2E2E3C] z-10 shrink-0 ${
@@ -1263,15 +1289,14 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 )}
 
                 {/* Plain Message Text / Caption */}
-                {textWithoutRedBowlRoomLinks(displayText) && (
+                {displayText && (
                   <p
                     style={{ fontSize: `${textScale}px`, lineHeight: 1.35 }}
                     className="whitespace-pre-wrap break-words select-none"
                   >
-                    {textWithoutRedBowlRoomLinks(displayText)}
+                    {displayText}
                   </p>
                 )}
-                {!message.roomAttachment && <RedBowlRoomLinkPreviews text={displayText} />}
 
                 {/* Explicit Book Attachment */}
                 {message.bookAttachment && (

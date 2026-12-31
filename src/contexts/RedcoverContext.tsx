@@ -113,6 +113,7 @@ import {
   respondToRemoteRequest as respondToRemoteRequestService,
   endReadingSession as endReadingSessionService,
 } from '../services/firebase/readingSessionService';
+import { getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
 function normalizeAppTheme(value: unknown, fallback: AppTheme = 'aurora-light'): AppTheme {
   if (value === 'aurora') return 'aurora-dark';
@@ -255,7 +256,7 @@ interface RedcoverContextValue {
     bookInput: Omit<Book, 'id' | 'authorId' | 'authorName' | 'authorUsername' | 'authorAvatar' | 'rating' | 'reviewsCount' | 'views' | 'likes' | 'saves' | 'createdAt' | 'updatedAt'> & { id?: string },
     chaptersInput: { id?: string; chapterNumber: number; title: string; content: string }[]
   ) => Promise<string>;
-  deleteBook: (bookId: string) => Promise<void>;
+  deleteBook: (bookId: string, options?: { deleteWholeSeries?: boolean }) => Promise<void>;
   updateBookStatusAdmin: (bookId: string, status: Book['status']) => Promise<void>;
   updateUserProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'username' | 'bio' | 'photoURL' | 'coverURL' | 'showOnlineStatus' | 'publicActivity' | 'pinnedMomentsVisibility' | 'chatCardStyle'>>) => Promise<void>;
   updatePrivateSettings: (updates: Partial<Pick<UserPrivateInfo, 'readingReminders' | 'notificationSettings' | 'theme'>>) => Promise<void>;
@@ -1123,12 +1124,28 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
     };
 
+    const readHiddenChatIds = (): Set<string> => {
+      try {
+        const raw = localStorage.getItem(`rc_hidden_chats_${uid}`);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []);
+      } catch {
+        return new Set();
+      }
+    };
+
     const mergeChats = () => {
+      const hiddenIds = readHiddenChatIds();
       setChats((prev) => {
-        const incoming = [...chatsA, ...chatsB];
+        const incoming = [...chatsA, ...chatsB].filter(
+          (c) => !hiddenIds.has(c.id) && !(Array.isArray((c as any).hiddenFor) && (c as any).hiddenFor.includes(uid))
+        );
         let changed = false;
         const map = new Map<string, Chat>();
-        prev.forEach((c) => map.set(c.id, c));
+        prev.forEach((c) => {
+          if (!hiddenIds.has(c.id)) map.set(c.id, c);
+          else changed = true;
+        });
         for (const c of incoming) {
           const existing = map.get(c.id);
           const merged = mergeChatRecord(existing, c);
@@ -1152,7 +1169,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         );
       });
     };
-    const mapChatDoc = (id: string, raw: Record<string, any>): Chat => ({
+    const mapChatDoc = (id: string, raw: Record<string, any>): Chat & { hiddenFor?: string[] } => ({
       id,
       participantA: String(raw.participantA),
       participantB: String(raw.participantB),
@@ -1166,6 +1183,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       unreadCountB: Number(raw.unreadCountB ?? 0),
       nicknames: raw.nicknames || {},
       mutedBy: Array.isArray(raw.mutedBy) ? raw.mutedBy : [],
+      hiddenFor: Array.isArray(raw.hiddenFor) ? raw.hiddenFor : [],
       createdAt: toIsoString(raw.createdAt),
       updatedAt: toIsoString(raw.updatedAt),
     });
@@ -1191,11 +1209,16 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const unsubRtdbChats = subscribeRtdbUserChats(uid, (rtdbChats) => {
       if (!rtdbChats || rtdbChats.length === 0) return;
+      const hiddenIds = readHiddenChatIds();
       setChats((prev) => {
         let changed = false;
         const map = new Map<string, Chat>();
-        prev.forEach((c) => map.set(c.id, c));
+        prev.forEach((c) => {
+          if (!hiddenIds.has(c.id)) map.set(c.id, c);
+          else changed = true;
+        });
         for (const c of rtdbChats) {
+          if (hiddenIds.has(c.id)) continue;
           const existing = map.get(c.id);
           const merged = mergeChatRecord(existing, c);
           if (
@@ -2585,39 +2608,59 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const deleteBook = useCallback(
-    async (bookId: string) => {
+    async (bookId: string, options?: { deleteWholeSeries?: boolean }) => {
       if (!firebaseUser) {
         addToast('Please sign in to delete your book.', 'error');
         throw new Error('Authentication required to delete a book.');
       }
       const targetBook = books.find((b) => b.id === bookId);
-      const safeBookId = sanitizeId(bookId, 'book');
-      let deletedAnywhere = false;
-      let lastError: unknown = null;
-
-      // Attempt deletion from named Redcover database
-      try {
-        await deleteDoc(doc(db, 'books', safeBookId));
-        deletedAnywhere = true;
-      } catch (err) {
-        lastError = err;
-        if (bookId !== safeBookId) {
-          try {
-            await deleteDoc(doc(db, 'books', bookId));
-            deletedAnywhere = true;
-            lastError = null;
-          } catch (err2) {
-            lastError = err2;
-          }
-        }
+      const idsToDelete = new Set<string>([bookId]);
+      if (options?.deleteWholeSeries && targetBook?.contentType === 'graphic_novel') {
+        const seriesKey = getGraphicNovelSeriesKey(targetBook);
+        books
+          .filter((b) => b.contentType === 'graphic_novel' && getGraphicNovelSeriesKey(b) === seriesKey)
+          .forEach((b) => idsToDelete.add(b.id));
       }
 
-      // Also attempt deletion from legacy (default) database if present
-      try {
-        await deleteDoc(doc(defaultDb, 'books', bookId));
-        deletedAnywhere = true;
-      } catch {
-        // Optional legacy database
+      let deletedAnywhere = false;
+      let lastError: unknown = null;
+      const allDeletedIdVariants = new Set<string>();
+
+      for (const id of idsToDelete) {
+        const safeId = sanitizeId(id, 'book');
+        allDeletedIdVariants.add(id);
+        allDeletedIdVariants.add(safeId);
+
+        try {
+          await deleteDoc(doc(db, 'books', safeId));
+          deletedAnywhere = true;
+        } catch (err) {
+          lastError = err;
+          if (id !== safeId) {
+            try {
+              await deleteDoc(doc(db, 'books', id));
+              deletedAnywhere = true;
+              lastError = null;
+            } catch (err2) {
+              lastError = err2;
+            }
+          }
+        }
+
+        try {
+          await deleteDoc(doc(defaultDb, 'books', id));
+          deletedAnywhere = true;
+        } catch {
+          // Optional legacy database
+        }
+
+        // Clean up the auto-created publication post in `posts`
+        const pubPostId = `post_book_${id}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+        await deleteDoc(doc(db, 'posts', pubPostId)).catch(() => {});
+        const safePubPostId = `post_book_${safeId}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+        if (safePubPostId !== pubPostId) {
+          await deleteDoc(doc(db, 'posts', safePubPostId)).catch(() => {});
+        }
       }
 
       if (!deletedAnywhere && lastError) {
@@ -2626,14 +2669,15 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         throw lastError;
       }
 
-      // Immediately reflect deletion across all local book caches
-      const removeBook = (list: Book[]) => list.filter((b) => b.id !== bookId && b.id !== safeBookId);
-      setFirestoreBooks(removeBook);
-      setDefaultDbBooks(removeBook);
-      setRtdbBooks(removeBook);
-      setMyAuthoredBooks(removeBook);
-      setSavedBooks((prev) => prev.filter((s) => s.bookId !== bookId && s.bookId !== safeBookId));
-      setLikedBooks((prev) => prev.filter((l) => l.bookId !== bookId && l.bookId !== safeBookId));
+      // Immediately reflect deletion across all local book & post caches
+      const removeBooks = (list: Book[]) => list.filter((b) => !allDeletedIdVariants.has(b.id));
+      setFirestoreBooks(removeBooks);
+      setDefaultDbBooks(removeBooks);
+      setRtdbBooks(removeBooks);
+      setMyAuthoredBooks(removeBooks);
+      setSavedBooks((prev) => prev.filter((s) => !allDeletedIdVariants.has(s.bookId)));
+      setLikedBooks((prev) => prev.filter((l) => !allDeletedIdVariants.has(l.bookId)));
+      setSocialPosts((prev) => prev.filter((p) => !p.bookId || !allDeletedIdVariants.has(p.bookId)));
 
       addToast(`Deleted "${targetBook?.title || 'book'}".`, 'success');
     },
@@ -3351,32 +3395,34 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!chatId || !firebaseUser) return;
       const uid = firebaseUser.uid;
 
-      // 1. Remove from local chats state immediately
+      // 1. Persist hidden chat locally + remove from local chats state immediately
+      try {
+        const key = `rc_hidden_chats_${uid}`;
+        const raw = localStorage.getItem(key);
+        const existing = raw ? JSON.parse(raw) : [];
+        const next = Array.from(new Set([...(Array.isArray(existing) ? existing : []), chatId]));
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {}
       setChats((prev) => prev.filter((c) => c.id !== chatId));
 
-      // 2. Remove from Realtime Database
+      // 2. Remove from Realtime Database (this user's inbox)
       if (rtdb) {
         try {
           const { ref: getRtdbRef, set: rtdbSet } = await import('firebase/database');
-          await rtdbSet(getRtdbRef(rtdb, `messages/${chatId}`), null);
           await rtdbSet(getRtdbRef(rtdb, `user_chats/${uid}/${chatId}`), null);
-          await rtdbSet(getRtdbRef(rtdb, `chats/${chatId}`), null);
         } catch (err) {
           console.warn('RTDB delete chat notice:', err);
         }
       }
 
-      // 3. Remove from Firestore
+      // 3. Mark hiddenFor in Firestore (allowed by firestore.rules for participants)
       try {
-        await deleteDoc(doc(db, 'chats', chatId)).catch(() => {});
-        const msgSnap = await getDocs(collection(db, 'chats', chatId, 'messages')).catch(() => null);
-        if (msgSnap) {
-          for (const m of msgSnap.docs) {
-            await deleteDoc(doc(db, 'chats', chatId, 'messages', m.id)).catch(() => {});
-          }
-        }
+        await updateDoc(doc(db, 'chats', chatId), {
+          hiddenFor: arrayUnion(uid),
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
       } catch (err) {
-        console.warn('Firestore delete chat notice:', err);
+        console.warn('Firestore hide chat notice:', err);
       }
 
       // 4. Remove cached messages

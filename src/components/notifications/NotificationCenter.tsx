@@ -157,10 +157,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
   const handleNotificationClick = async (notif: NotificationItem) => {
     if (Date.now() < suppressClickUntilRef.current) return;
-    const roomMentionDestination = notif.type === 'red_bowl_mention' && notif.roomId
-      ? `/rooms?roomId=${encodeURIComponent(notif.roomId)}${notif.messageId ? `&messageId=${encodeURIComponent(notif.messageId)}` : ''}`
-      : '';
-    const destination = roomMentionDestination || notif.link;
+    const destination = notif.link;
     if (destination) {
       onClose();
       navigate(destination);

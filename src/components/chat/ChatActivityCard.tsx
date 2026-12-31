@@ -152,17 +152,17 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
           <CardIdentityText name={name} username={username} />
         </div>
       </div>
-      {muted && <span title="Muted" aria-label="Muted" className="absolute bottom-2 left-2 z-10 inline-flex"><BellOff className="h-3.5 w-3.5 text-[#777782] dark:text-[#B8B8C2]" /></span>}
-      <div className={`chat-activity-card-bottom flex min-h-0 flex-1 flex-col justify-center border-t border-black/5 px-2 py-1.5 dark:border-white/10 sm:px-3 ${muted ? 'pl-7' : ''}`}>
+      {muted && <span title="Muted" aria-label="Muted" className="absolute bottom-2 left-2 z-10 inline-flex"><BellOff className="h-3.5 w-3.5 text-[#B8B8C6]" /></span>}
+      <div className={`chat-activity-card-bottom flex min-h-0 flex-1 flex-col justify-center border-t border-white/10 px-2 py-1.5 sm:px-3 ${muted ? 'pl-7' : ''}`}>
         <div className="flex min-w-0 items-center gap-1.5">
-          <p className={`min-w-0 flex-1 truncate text-[11px] ${unread ? 'font-bold text-amber-500 dark:text-yellow-400' : 'text-[#555560] dark:text-[#C1C1CA]'}`}>{preview || 'No messages yet'}</p>
+          <p className={`min-w-0 flex-1 truncate text-[11px] ${unread ? 'font-bold text-yellow-400' : 'text-[#D4D4DF]'}`}>{preview || 'No messages yet'}</p>
           {unread > 0 && <span aria-label={`${unread} unread message${unread === 1 ? '' : 's'}`} className="shrink-0 rounded-full bg-yellow-400 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-[#1A1A1F] shadow-sm">{unread > 4 ? '4+' : unread} unread</span>}
         </div>
         <div className="mt-1 flex min-w-0 items-center justify-between gap-1">
-          <span className={`min-w-0 truncate text-[9px] font-semibold ${presenceStatus.isOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#858590] dark:text-[#A5A5B2]'}`}>
+          <span className={`min-w-0 truncate text-[9px] font-semibold ${presenceStatus.isOnline ? 'text-emerald-400' : 'text-[#9E9EAE]'}`}>
             {activityLabel}
           </span>
-          <span className="shrink-0 text-[9px] text-[#777782] dark:text-[#A5A5B2]">{time}</span>
+          <span className="shrink-0 text-[9px] text-[#9E9EAE]">{time}</span>
         </div>
       </div>
       {menu && <div role="menu" onClick={(event) => event.stopPropagation()} className={`chat-card-inline-menu ${closing ? 'chat-card-inline-menu-closing' : ''}`}>

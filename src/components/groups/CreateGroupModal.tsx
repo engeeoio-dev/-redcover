@@ -29,6 +29,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
   const [search, setSearch] = useState('');
   const [selectedUids, setSelectedUids] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
   if (!isOpen) return null;
@@ -39,16 +40,25 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
     );
   };
 
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAvatarURL(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (file.size > 5 * 1024 * 1024) {
+      setSubmitError('Group image must be under 5MB.');
+      return;
+    }
+    setSubmitError('');
+    setIsUploadingAvatar(true);
+    try {
+      const { uploadFileToRedcoverStorage } = await import('../../services/firebase/storageService');
+      const url = await uploadFileToRedcoverStorage('chat_attachments', 'group_avatars', file);
+      setAvatarURL(url);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to upload group image.');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -69,14 +79,17 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
     }
   };
 
-  const filteredUsers = allUsers.filter((u) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      u.displayName.toLowerCase().includes(q) ||
-      u.username.toLowerCase().includes(q)
-    );
-  });
+  const friendUidSet = new Set(friends.map((f) => f.uid));
+  const filteredUsers = allUsers
+    .filter((u) => {
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        u.displayName.toLowerCase().includes(q) ||
+        u.username.toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => Number(friendUidSet.has(b.uid)) - Number(friendUidSet.has(a.uid)));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
@@ -119,10 +132,11 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
             <div>
               <label className="px-3 py-1.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C38] text-xs font-semibold text-[#202020] dark:text-white hover:border-[#E43136] cursor-pointer inline-flex items-center gap-1.5 transition-colors">
                 <ImageIcon className="w-3.5 h-3.5" />
-                <span>Upload Group Image</span>
+                <span>{isUploadingAvatar ? 'Uploading…' : 'Upload Group Image'}</span>
                 <input
                   type="file"
                   accept="image/*"
+                  disabled={isUploadingAvatar}
                   onChange={handleAvatarUpload}
                   className="hidden"
                 />

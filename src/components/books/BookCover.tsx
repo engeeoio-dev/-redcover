@@ -20,16 +20,35 @@ export interface BookCoverProps {
   size?: 'xs' | 'sm' | 'md' | 'lg';
 }
 
-const BookCoverBadges: React.FC<{ book: BookCoverProps['book'] }> = ({ book }) => {
+const BookCoverBadges: React.FC<{ book: BookCoverProps['book']; size?: BookCoverProps['size'] }> = ({ book, size = 'md' }) => {
+  if (size === 'xs' || size === 'sm') {
+    if (book?.ageRating === '18+') {
+      return (
+        <span className="absolute top-1 left-1 z-20 pointer-events-none rounded bg-black/80 px-1 py-[1px] text-[7px] font-bold text-white shadow">
+          18+
+        </span>
+      );
+    }
+    return null;
+  }
+
   const createdAt = book?.createdAt ? new Date(book.createdAt).getTime() : NaN;
   const isNew = Number.isFinite(createdAt) && Date.now() >= createdAt && Date.now() - createdAt < 7 * 24 * 60 * 60 * 1000;
-  const rating = book?.ageRating || 'all';
-  const ratingLabel = rating === '18+' ? '18+' : rating === 'all' ? 'ALL AGES' : rating;
+  const is18Plus = book?.ageRating === '18+';
+  if (!isNew && !is18Plus) return null;
+
   return (
-    <div className="absolute top-2 left-2 z-20 flex flex-wrap gap-1 pointer-events-none">
-      {isNew && <span className="rounded bg-[#E43136] px-1.5 py-0.5 text-[8px] font-extrabold tracking-wide text-white shadow">NEW</span>}
-      {book?.contentType === 'graphic_novel' && <span className="rounded bg-[#E43136] px-1.5 py-0.5 text-[8px] font-bold text-white shadow">NOVEL</span>}
-      <span className="rounded bg-black/75 px-1.5 py-0.5 text-[8px] font-bold text-white shadow">{ratingLabel}</span>
+    <div className="absolute top-1.5 left-1.5 z-20 flex items-center gap-1 pointer-events-none">
+      {isNew && (
+        <span className="rounded bg-[#E43136]/90 px-1.5 py-[1px] text-[7px] font-bold tracking-wide text-white shadow-xs">
+          NEW
+        </span>
+      )}
+      {is18Plus && (
+        <span className="rounded bg-black/80 px-1.5 py-[1px] text-[7px] font-bold text-white shadow-xs">
+          18+
+        </span>
+      )}
     </div>
   );
 };
@@ -204,7 +223,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
           />
         )}
 
-        <BookCoverBadges book={effectiveBook as BookCoverProps['book']} />
+        <BookCoverBadges book={effectiveBook as BookCoverProps['book']} size={size} />
 
         {/* Subtle book spine & edge finish */}
         <div className="absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-black/25 via-white/10 to-transparent pointer-events-none" />

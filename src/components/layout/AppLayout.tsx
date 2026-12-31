@@ -80,12 +80,9 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   }, [dropdownOpen]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [activeReadingInvite, setActiveReadingInvite] = useState<ReadingInvitation | null>(null);
-  const [activeRoomMention, setActiveRoomMention] = useState<import('../../models/types').NotificationItem | null>(null);
-  const [roomMentionExiting, setRoomMentionExiting] = useState(false);
   const [togetherServers, setTogetherServers] = useState<TogetherServer[]>([]);
   const [serverPresence, setServerPresence] = useState<Record<string, boolean>>({});
   const dismissedInvitesRef = useRef<Set<string>>(new Set());
-  const seenRoomMentionsRef = useRef<Set<string>>(new Set());
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
@@ -156,47 +153,12 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     }
   }, [readingInvitations, currentUser?.uid]);
 
-  useEffect(() => {
-    if (!currentUser) { seenRoomMentionsRef.current.clear(); setActiveRoomMention(null); return; }
-    const incoming = notifications
-      .filter((item) => item.type === 'red_bowl_mention' && !seenRoomMentionsRef.current.has(item.id))
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
-    notifications.forEach((item) => { if (item.type === 'red_bowl_mention') seenRoomMentionsRef.current.add(item.id); });
-    if (!incoming || Date.now() - new Date(incoming.createdAt).getTime() > 15_000) return;
-    const openRoomId = location.pathname.startsWith('/rooms') ? new URLSearchParams(location.search).get('roomId') : null;
-    if (openRoomId && incoming.roomId === openRoomId) {
-      void markNotificationRead(incoming.id).catch(() => {});
-      return;
-    }
-    setActiveRoomMention(incoming);
-  }, [notifications, currentUser?.uid, location.pathname, location.search, markNotificationRead]);
-
-  useEffect(() => {
-    const openRoomId = location.pathname.startsWith('/rooms') ? new URLSearchParams(location.search).get('roomId') : null;
-    if (openRoomId && activeRoomMention?.roomId === openRoomId) {
-      setActiveRoomMention(null);
-      void markNotificationRead(activeRoomMention.id).catch(() => {});
-    }
-  }, [location.pathname, location.search, activeRoomMention?.id, activeRoomMention?.roomId, markNotificationRead]);
-
-  useEffect(() => {
-    if (!activeRoomMention) return;
-    setRoomMentionExiting(false);
-    if (typeof window.navigator.vibrate === 'function') window.navigator.vibrate(50);
-    const exitTimer = window.setTimeout(() => setRoomMentionExiting(true), 5000);
-    const closeTimer = window.setTimeout(() => {
-      setActiveRoomMention((current) => current?.id === activeRoomMention.id ? null : current);
-      setRoomMentionExiting(false);
-    }, 5220);
-    return () => { window.clearTimeout(exitTimer); window.clearTimeout(closeTimer); };
-  }, [activeRoomMention?.id]);
-
   const isReaderRoute =
     location.pathname.startsWith('/read/') ||
     location.pathname.startsWith('/graphic-novel/') ||
     location.pathname.startsWith('/co-reading/');
   const isFixedWorkspaceRoute =
-    location.pathname.startsWith('/hub') || location.pathname.startsWith('/rooms') || location.pathname.startsWith('/create');
+    location.pathname.startsWith('/hub') || location.pathname.startsWith('/create');
 
   const isChatOpenOnMobile =
     location.pathname.startsWith('/hub') &&
@@ -204,37 +166,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const isChatActivity =
     location.pathname.startsWith('/hub/chats') || location.pathname.startsWith('/hub/groups');
   const isAuthPage = location.pathname === '/auth';
-  const isRedBallRoute = location.pathname.startsWith('/rooms');
-
-  const dismissRoomMention = (mentionId?: string) => {
-    setRoomMentionExiting(true);
-    window.setTimeout(() => {
-      setActiveRoomMention((current) => !mentionId || current?.id === mentionId ? null : current);
-      setRoomMentionExiting(false);
-    }, 220);
-  };
-
-  const roomMentionPopup = activeRoomMention && (
-    <div role="status" aria-live="polite" className={`fixed right-3 top-16 z-[90] w-[min(25rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-[#9A64E8]/45 bg-white shadow-2xl dark:bg-[#1C1C24] ${roomMentionExiting ? 'animate-out slide-out-to-right-8 fade-out duration-200' : 'animate-in slide-in-from-right-8 fade-in duration-300'}`}>
-      <div className="border-b border-[#EFEAF7] px-4 pb-2.5 pt-3 dark:border-white/10">
-        <p className="truncate text-sm font-bold text-[#25252E] dark:text-white">{activeRoomMention.roomName || 'Red Bowl room'}</p>
-        <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-[#777782] dark:text-[#B6B6C0]">{activeRoomMention.roomDescription || 'A Red Bowl reader community'}</p>
-      </div>
-      <div className="flex items-center gap-2.5 p-3">
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#9A64E8]/10 text-sm font-bold text-[#9A64E8]">@</div>
-        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => {
-          if (!activeRoomMention) return;
-          navigate(activeRoomMention.link || `/rooms?roomId=${encodeURIComponent(activeRoomMention.roomId || '')}&messageId=${encodeURIComponent(activeRoomMention.messageId || '')}`, { replace: true });
-          void markNotificationRead(activeRoomMention.id);
-          dismissRoomMention(activeRoomMention.id);
-        }}>
-          <span className="block truncate text-xs font-bold text-[#202020] dark:text-white">Tagged by @{activeRoomMention.actorUsername || activeRoomMention.actorName}</span>
-          <span className="mt-0.5 block text-[11px] font-semibold text-[#8D5DD2]">Tap to open the tagged message</span>
-        </button>
-        <button type="button" aria-label="Dismiss mention" onClick={() => dismissRoomMention(activeRoomMention.id)} className="rounded-md p-1 text-[#888] hover:bg-black/5 dark:hover:bg-white/10"><X className="h-4 w-4" /></button>
-      </div>
-    </div>
-  );
 
   if (!authInitialized) {
     return (
@@ -256,17 +187,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     return (
       <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-white dark:bg-black text-[#202020] dark:text-[#F5F5F7]">
         {children}
-        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
-      </div>
-    );
-  }
-
-  // Red Ball is a standalone workspace with its own navigation and profile rail.
-  if (isRedBallRoute) {
-    return (
-      <div className="h-[100dvh] w-full overflow-hidden bg-[#FAFAFB] text-[#202020] dark:bg-[#09090D] dark:text-[#F5F5F7]">
-        <main className="h-full min-h-0 w-full overflow-hidden flex flex-col">{children}</main>
-        {roomMentionPopup}
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -693,8 +613,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           </button>
         </div>
       )}
-
-      {roomMentionPopup}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
