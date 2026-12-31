@@ -3,7 +3,8 @@ import { X, Bookmark, BookmarkCheck, Pin, Trash2, Send, ChevronLeft, ChevronRigh
 import { useRedcover } from '../../contexts/RedcoverContext';
 import { Moment } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
-import { deleteExpiredMoment, unsaveMomentForUser } from '../../services/firebase/momentsService';
+import { deleteExpiredMoment } from '../../services/firebase/momentsService';
+import { MOMENT_BACKGROUNDS, MOMENT_FONTS, parseMomentTextStyle } from './momentStyles';
 
 interface MomentViewerModalProps {
   moment: Moment;
@@ -12,6 +13,7 @@ interface MomentViewerModalProps {
   onClose: () => void;
   currentUserId: string;
   onMarkViewed?: (momentId: string) => void;
+  viewerMode?: 'feed' | 'saved' | 'pinned';
 }
 
 type MomentCard =
@@ -37,8 +39,9 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
   onClose,
   currentUserId,
   onMarkViewed,
+  viewerMode = 'feed',
 }) => {
-  const { savedMoments, saveMomentToForYou, toggleMomentHighlight, replyToMoment, addToast } = useRedcover();
+  const { savedMoments, saveMomentToForYou, unsaveMoment, toggleMomentHighlight, replyToMoment, addToast } = useRedcover();
   const queue = useMemo(
     () => (momentsQueue && momentsQueue.length > 0 ? momentsQueue : [initialMoment]),
     [momentsQueue, initialMoment]
@@ -158,10 +161,18 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
     e.stopPropagation();
     try {
       if (isSaved) {
-        await unsaveMomentForUser(moment.id, currentUserId);
+        await unsaveMoment(moment.id);
         setSavedOverride((prev) => ({ ...prev, [moment.id]: false }));
         setHighlightOverride((prev) => ({ ...prev, [moment.id]: false }));
-        addToast('Removed from saved moments.', 'info');
+        if (viewerMode === 'saved') {
+          if (queue.length > 1) {
+            if (queueIndex < queue.length - 1) setQueueIndex((q) => q + 1);
+            else setQueueIndex((q) => Math.max(0, q - 1));
+            setCurrentIndex(0);
+          } else {
+            onClose();
+          }
+        }
       } else {
         await saveMomentToForYou(moment.id);
         setSavedOverride((prev) => ({ ...prev, [moment.id]: true }));
@@ -181,6 +192,15 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
       }
       await toggleMomentHighlight(moment.id, next);
       setHighlightOverride((prev) => ({ ...prev, [moment.id]: next }));
+      if (viewerMode === 'pinned' && !next) {
+        if (queue.length > 1) {
+          if (queueIndex < queue.length - 1) setQueueIndex((q) => q + 1);
+          else setQueueIndex((q) => Math.max(0, q - 1));
+          setCurrentIndex(0);
+        } else {
+          onClose();
+        }
+      }
     } catch {
       addToast('Failed to update pinned moment.', 'error');
     }
@@ -264,41 +284,46 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            {isAuthor && viewerMode !== 'pinned' && (
+              <button
+                type="button"
+                onClick={(e) => void handleSaveToggle(e)}
+                className="p-2 rounded-full bg-black/45 text-white hover:bg-black/65 transition-colors cursor-pointer"
+                title={isSaved ? 'Saved (click to unsave)' : 'Save moment'}
+                aria-label={isSaved ? 'Unsave moment' : 'Save moment'}
+              >
+                {isSaved ? (
+                  <BookmarkCheck className="w-4 h-4 text-emerald-400" />
+                ) : (
+                  <Bookmark className="w-4 h-4 text-white" />
+                )}
+              </button>
+            )}
             {isAuthor && (
-              <>
-                <button
-                  type="button"
-                  onClick={(e) => void handleSaveToggle(e)}
-                  className="p-2 rounded-full bg-black/45 text-white hover:bg-black/65 transition-colors cursor-pointer"
-                  title={isSaved ? 'Saved (click to unsave)' : 'Save moment'}
-                  aria-label={isSaved ? 'Unsave moment' : 'Save moment'}
-                >
-                  {isSaved ? (
-                    <BookmarkCheck className="w-4 h-4 text-emerald-400" />
-                  ) : (
-                    <Bookmark className="w-4 h-4 text-white" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => void handleHighlightToggle(e)}
-                  className="p-2 rounded-full bg-black/45 text-white hover:bg-black/65 transition-colors cursor-pointer"
-                  title={isHighlighted ? 'Pinned to profile (click to unpin)' : 'Pin to profile'}
-                  aria-label={isHighlighted ? 'Unpin from profile' : 'Pin to profile'}
-                >
-                  <Pin
-                    className={`w-4 h-4 ${isHighlighted ? 'text-amber-400' : 'text-white'}`}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => void handleDelete(e)}
-                  className="p-2 rounded-full bg-black/45 text-white hover:bg-red-600 transition-colors cursor-pointer"
-                  title="Delete moment"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={(e) => void handleHighlightToggle(e)}
+                className={`rounded-full bg-black/45 text-white hover:bg-black/65 transition-colors cursor-pointer ${
+                  viewerMode === 'pinned' ? 'px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1' : 'p-2'
+                }`}
+                title={isHighlighted ? 'Unpin from profile' : 'Pin to profile'}
+                aria-label={isHighlighted ? 'Unpin from profile' : 'Pin to profile'}
+              >
+                <Pin
+                  className={`w-4 h-4 ${isHighlighted ? 'text-amber-400' : 'text-white'}`}
+                />
+                {viewerMode === 'pinned' && <span>Unpin</span>}
+              </button>
+            )}
+            {isAuthor && viewerMode === 'feed' && (
+              <button
+                type="button"
+                onClick={(e) => void handleDelete(e)}
+                className="p-2 rounded-full bg-black/45 text-white hover:bg-red-600 transition-colors cursor-pointer"
+                title="Delete moment"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
             )}
             <button
               type="button"
@@ -356,13 +381,24 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
             >
               <img src={activeCard.url} alt="Moment photo" className="w-full h-full object-contain" />
             </div>
-          ) : (
-            <div className="w-full h-full flex items-center justify-center p-8 bg-gradient-to-br from-[#140E12] via-[#0A0A0D] to-[#0D111A] text-center">
-              <p className="text-white text-base sm:text-lg font-normal leading-relaxed whitespace-pre-wrap break-words">
-                {activeCard.text}
-              </p>
-            </div>
-          )}
+          ) : (() => {
+            const styled = parseMomentTextStyle(activeCard.text);
+            const fontObj = MOMENT_FONTS.find((f) => f.id === styled.fontId) || MOMENT_FONTS[0];
+            const bgObj = MOMENT_BACKGROUNDS.find((b) => b.id === styled.bgId) || MOMENT_BACKGROUNDS[0];
+            return (
+              <div
+                className="w-full h-full flex items-center justify-center p-8 text-center"
+                style={{ background: bgObj.css }}
+              >
+                <p
+                  className={`text-lg sm:text-xl leading-relaxed whitespace-pre-wrap break-words ${fontObj.className}`}
+                  style={{ color: styled.textColor, fontFamily: fontObj.fontFamily }}
+                >
+                  {styled.cleanText}
+                </p>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Footer: Quick Emoji Reactions + Reply Composer */}

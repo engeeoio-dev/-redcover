@@ -46,6 +46,7 @@ import {
   subscribeProfileHighlights,
 } from '../services/firebase/momentsService';
 import { MomentViewerModal } from '../components/social/MomentViewerModal';
+import { MOMENT_BACKGROUNDS, MOMENT_FONTS, parseMomentTextStyle } from '../components/social/momentStyles';
 
 export const ProfilePage: React.FC = () => {
   const { userId } = useParams<{ userId: string }>();
@@ -144,7 +145,7 @@ export const ProfilePage: React.FC = () => {
     'overview' | 'books' | 'reviews' | 'activity' | 'about' | 'followers' | 'following' | 'friends' | 'saved-moments'
   >('overview');
   const [profileHighlights, setProfileHighlights] = useState<Moment[]>([]);
-  const [momentViewerQueue, setMomentViewerQueue] = useState<{ list: Moment[]; index: number } | null>(null);
+  const [momentViewerQueue, setMomentViewerQueue] = useState<{ list: Moment[]; index: number; mode: 'pinned' | 'saved' } | null>(null);
   const [showPinPicker, setShowPinPicker] = useState(false);
   const [pinPickerTab, setPinPickerTab] = useState<'saved' | 'upload'>('saved');
   const [newPinText, setNewPinText] = useState('');
@@ -786,20 +787,30 @@ export const ProfilePage: React.FC = () => {
                   </span>
                 </button>
               )}
-              {displayedPinnedMoments.map((m, idx) => (
+              {displayedPinnedMoments.map((m, idx) => {
+                const styled = parseMomentTextStyle(m.text);
+                const bgObj = MOMENT_BACKGROUNDS.find((b) => b.id === styled.bgId) || MOMENT_BACKGROUNDS[0];
+                const fontObj = MOMENT_FONTS.find((f) => f.id === styled.fontId) || MOMENT_FONTS[0];
+                return (
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setMomentViewerQueue({ list: displayedPinnedMoments, index: idx })}
+                  onClick={() => setMomentViewerQueue({ list: displayedPinnedMoments, index: idx, mode: 'pinned' })}
                   className="flex w-[72px] shrink-0 flex-col items-center gap-1.5 cursor-pointer group"
                 >
                   <div className="h-[64px] w-[64px] rounded-full bg-gradient-to-tr from-[#E43136] via-[#F06A5A] to-[#F5B14C] p-[2px]">
-                    <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 border-white bg-[#140E12] dark:border-[#16161A]">
+                    <div
+                      className="flex h-full w-full items-center justify-center overflow-hidden rounded-full border-2 border-white dark:border-[#16161A]"
+                      style={!m.photos[0] ? { background: bgObj.css } : { backgroundColor: '#140E12' }}
+                    >
                       {m.photos[0] ? (
                         <img src={m.photos[0]} alt="Pinned moment" className="h-full w-full object-cover" />
                       ) : (
-                        <span className="line-clamp-2 px-1.5 text-center text-[9px] font-medium leading-tight text-white">
-                          {m.text || 'Pinned'}
+                        <span
+                          className={`line-clamp-2 px-1.5 text-center text-[9px] leading-tight ${fontObj.className}`}
+                          style={{ color: styled.textColor, fontFamily: fontObj.fontFamily }}
+                        >
+                          {styled.cleanText || 'Pinned'}
                         </span>
                       )}
                     </div>
@@ -808,7 +819,8 @@ export const ProfilePage: React.FC = () => {
                     {new Date(m.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                   </span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </section>
         );
@@ -873,12 +885,17 @@ export const ProfilePage: React.FC = () => {
             </div>
             {mySavedMoments.length > 0 ? (
               <div className="grid grid-cols-3 gap-2 sm:gap-3 max-w-xl">
-                {mySavedMoments.map((m, idx) => (
+                {mySavedMoments.map((m, idx) => {
+                  const styled = parseMomentTextStyle(m.text);
+                  const bgObj = MOMENT_BACKGROUNDS.find((b) => b.id === styled.bgId) || MOMENT_BACKGROUNDS[0];
+                  const fontObj = MOMENT_FONTS.find((f) => f.id === styled.fontId) || MOMENT_FONTS[0];
+                  return (
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => setMomentViewerQueue({ list: mySavedMoments, index: idx })}
-                    className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-gradient-to-br from-[#140E12] via-[#0A0A0D] to-[#0D111A] text-left cursor-pointer"
+                    onClick={() => setMomentViewerQueue({ list: mySavedMoments, index: idx, mode: 'saved' })}
+                    className="group relative aspect-[3/4] overflow-hidden rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-left cursor-pointer"
+                    style={!m.photos[0] ? { background: bgObj.css } : { backgroundColor: '#0A0A0D' }}
                   >
                     {m.photos[0] ? (
                       <img
@@ -888,7 +905,12 @@ export const ProfilePage: React.FC = () => {
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center p-3 text-center">
-                        <p className="line-clamp-5 text-xs text-white/90">{m.text || 'Moment'}</p>
+                        <p
+                          className={`line-clamp-5 text-xs ${fontObj.className}`}
+                          style={{ color: styled.textColor, fontFamily: fontObj.fontFamily }}
+                        >
+                          {styled.cleanText || 'Moment'}
+                        </p>
                       </div>
                     )}
                     <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-2">
@@ -897,7 +919,8 @@ export const ProfilePage: React.FC = () => {
                       </p>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <EmptyState
@@ -1419,6 +1442,7 @@ export const ProfilePage: React.FC = () => {
           moment={momentViewerQueue.list[momentViewerQueue.index]}
           momentsQueue={momentViewerQueue.list}
           initialQueueIndex={momentViewerQueue.index}
+          viewerMode={momentViewerQueue.mode}
           onClose={() => setMomentViewerQueue(null)}
           currentUserId={currentUser?.uid || ''}
         />

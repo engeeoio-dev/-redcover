@@ -91,6 +91,7 @@ import {
   subscribeVisibleMoments,
   createMoment as createMomentService,
   saveMomentToForYou as saveMomentToForYouService,
+  unsaveMomentForUser as unsaveMomentForUserService,
   removeSavedMoment as removeSavedMomentService,
   toggleMomentHighlight as toggleMomentHighlightService,
   fetchSavedMoments as fetchSavedMomentsService,
@@ -219,6 +220,7 @@ interface RedcoverContextValue {
   updateSocialPost: (postId: string, text: string) => Promise<void>;
   createMoment: (audienceUids: string[], text: string, photoFiles: File[]) => Promise<void>;
   saveMomentToForYou: (momentId: string) => Promise<void>;
+  unsaveMoment: (momentId: string) => Promise<void>;
   removeSavedMoment: (momentId: string) => Promise<void>;
   toggleMomentHighlight: (momentId: string, makePublic: boolean) => Promise<void>;
   replyToMoment: (moment: Moment, text: string) => Promise<void>;
@@ -4197,6 +4199,33 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [firebaseUser, addToast]
   );
 
+  const unsaveMoment = useCallback(
+    async (momentId: string) => {
+      if (!firebaseUser) return;
+      const uid = firebaseUser.uid;
+      try {
+        await unsaveMomentForUserService(momentId, uid);
+        setSavedMoments((prev) => prev.filter((m) => m.id !== momentId));
+        setMoments((prev) =>
+          prev.map((m) =>
+            m.id === momentId
+              ? {
+                  ...m,
+                  savedBy: (m.savedBy || []).filter((id) => id !== uid),
+                  highlightedBy: (m.highlightedBy || []).filter((id) => id !== uid),
+                }
+              : m
+          )
+        );
+        addToast('Removed from saved moments.', 'info');
+      } catch (err) {
+        addToast('Failed to unsave moment.', 'error');
+        throw err;
+      }
+    },
+    [firebaseUser, addToast]
+  );
+
   const removeSavedMoment = useCallback(
     async (momentId: string) => {
       if (!firebaseUser) return;
@@ -5021,6 +5050,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     updateSocialPost,
     createMoment,
     saveMomentToForYou,
+    unsaveMoment,
     removeSavedMoment,
     toggleMomentHighlight,
     replyToMoment,

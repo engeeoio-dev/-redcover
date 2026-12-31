@@ -3,6 +3,13 @@ import { X, Sparkles, Send, ImagePlus, Trash2, Users, Lock, AlertCircle } from '
 import { useRedcover } from '../../contexts/RedcoverContext';
 import { Friendship, UserProfile } from '../../models/types';
 import { MAX_MOMENT_LENGTH, MAX_MOMENT_PHOTOS } from '../../services/firebase/momentsService';
+import {
+  encodeMomentTextStyle,
+  MOMENT_BACKGROUNDS,
+  MOMENT_FONTS,
+  MOMENT_TEXT_COLORS,
+  MomentFontId,
+} from './momentStyles';
 
 interface CreateMomentModalProps {
   onClose: () => void;
@@ -18,6 +25,9 @@ export const CreateMomentModal: React.FC<CreateMomentModalProps> = ({
 }) => {
   const { createMoment, addToast } = useRedcover();
   const [text, setText] = useState('');
+  const [fontId, setFontId] = useState<MomentFontId>('modern');
+  const [textColor, setTextColor] = useState('#FFFFFF');
+  const [bgId, setBgId] = useState('midnight');
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [audience, setAudience] = useState<'friends' | 'only_me'>('friends');
@@ -81,7 +91,8 @@ export const CreateMomentModal: React.FC<CreateMomentModalProps> = ({
     setError('');
     try {
       const targetAudience = audience === 'only_me' ? [] : friendUids;
-      await createMoment(targetAudience, cleanText, photoFiles);
+      const encodedText = encodeMomentTextStyle(cleanText, fontId, textColor, bgId);
+      await createMoment(targetAudience, encodedText, photoFiles);
       addToast('Moment shared! Visible for 24 hours.', 'success');
       onClose();
     } catch (err) {
@@ -120,30 +131,118 @@ export const CreateMomentModal: React.FC<CreateMomentModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="p-4 space-y-4">
-          {/* Text input */}
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-4 space-y-3.5 max-h-[82vh] overflow-y-auto">
+          {/* Styled Text Card Input */}
           <div>
-            <textarea
-              autoFocus
-              rows={4}
-              maxLength={MAX_MOMENT_LENGTH}
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                if (error) setError('');
-              }}
-              placeholder="Share what you're reading or feeling right now..."
-              className="w-full p-3.5 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#DDDDE3] dark:border-[#2C2C35] text-sm text-[#202020] dark:text-[#F4F4F6] focus:border-[#E43136] focus:outline-none resize-none"
-            />
-            <div className="flex justify-between items-center mt-1 text-[11px] text-[#8E8E98]">
+            {(() => {
+              const activeFont = MOMENT_FONTS.find((f) => f.id === fontId) || MOMENT_FONTS[0];
+              const activeBg = MOMENT_BACKGROUNDS.find((b) => b.id === bgId) || MOMENT_BACKGROUNDS[0];
+              return (
+                <div
+                  className="rounded-2xl p-4 border border-[#DDDDE3] dark:border-[#2C2C35] transition-all"
+                  style={{ background: activeBg.css }}
+                >
+                  <textarea
+                    autoFocus
+                    rows={4}
+                    maxLength={MAX_MOMENT_LENGTH - 60}
+                    value={text}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      if (error) setError('');
+                    }}
+                    placeholder="Share what you're reading or feeling right now..."
+                    className={`w-full bg-transparent text-center text-base sm:text-lg focus:outline-none resize-none placeholder:opacity-55 ${activeFont.className}`}
+                    style={{ color: textColor, fontFamily: activeFont.fontFamily }}
+                  />
+                </div>
+              );
+            })()}
+            <div className="flex justify-between items-center mt-1.5 text-[11px] text-[#8E8E98]">
               <span>
                 {audience === 'only_me'
                   ? 'Visible only to you'
                   : `Visible to ${friendUids.length} ${friendUids.length === 1 ? 'friend' : 'friends'}`}
               </span>
               <span className="tabular-nums">
-                {text.length}/{MAX_MOMENT_LENGTH}
+                {text.length}/{MAX_MOMENT_LENGTH - 60}
               </span>
+            </div>
+          </div>
+
+          {/* Font, Text Color & Card Background Pickers */}
+          <div className="space-y-2.5 rounded-xl border border-[#EFEFF3] dark:border-[#262630] bg-[#FAFAFB] dark:bg-[#111116] p-3">
+            {/* Font Picker */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E98] shrink-0 mr-1">
+                Font
+              </span>
+              {MOMENT_FONTS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFontId(f.id)}
+                  className={`px-2.5 py-1 rounded-lg text-xs shrink-0 cursor-pointer transition-colors ${f.className} ${
+                    fontId === f.id
+                      ? 'bg-[#E43136] text-white'
+                      : 'bg-white dark:bg-[#1C1C24] text-[#202020] dark:text-[#D0D0DC] border border-[#E5E5EB] dark:border-[#2C2C36]'
+                  }`}
+                  style={{ fontFamily: f.fontFamily }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Text Color Picker */}
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E98] shrink-0">
+                Text
+              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {MOMENT_TEXT_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setTextColor(c.hex)}
+                    title={c.label}
+                    aria-label={`Text color ${c.label}`}
+                    className={`w-5 h-5 rounded-full border cursor-pointer transition-transform ${
+                      textColor === c.hex
+                        ? 'scale-115 ring-2 ring-[#E43136] ring-offset-1 dark:ring-offset-[#111116]'
+                        : 'border-black/20 dark:border-white/25'
+                    }`}
+                    style={{ backgroundColor: c.hex }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Card Background / Gradient Picker */}
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E98] shrink-0">
+                Card
+              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {MOMENT_BACKGROUNDS.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => {
+                      setBgId(b.id);
+                      setTextColor(b.defaultTextColor);
+                    }}
+                    title={b.label}
+                    aria-label={`Card style ${b.label}`}
+                    className={`w-6 h-6 rounded-lg border cursor-pointer transition-transform ${
+                      bgId === b.id
+                        ? 'scale-110 ring-2 ring-[#E43136] ring-offset-1 dark:ring-offset-[#111116]'
+                        : 'border-black/15 dark:border-white/20'
+                    }`}
+                    style={{ background: b.css }}
+                  />
+                ))}
+              </div>
             </div>
           </div>
 
