@@ -2479,9 +2479,15 @@ export const AuthPage: React.FC = () => {
   if (!authInitialized) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-live="polite">
-        <div className="flex min-w-[280px] flex-col items-center rounded-3xl border border-white/15 bg-white/[0.06] px-8 py-8 shadow-[0_24px_90px_rgba(0,0,0,0.5)] backdrop-blur-3xl">
-          <span className="mb-4 h-11 w-11 animate-spin rounded-full border-[3px] border-white/20 border-t-[#FF4B50]" />
-          <span className="font-semibold text-sm tracking-wide text-white/90">Preparing Redcover…</span>
+        <div
+          className={`flex min-w-[280px] flex-col items-center rounded-3xl border px-8 py-8 ${
+            isLight
+              ? 'border-[#DDDDE3] bg-white text-[#1A1A1F] shadow-xl'
+              : 'border-white/15 bg-white/[0.06] text-white/90 shadow-[0_24px_90px_rgba(0,0,0,0.5)] backdrop-blur-3xl'
+          }`}
+        >
+          <span className="mb-4 h-11 w-11 animate-spin rounded-full border-[3px] border-[#E43136]/20 border-t-[#E43136]" />
+          <span className="font-semibold text-sm tracking-wide">Preparing Redcover…</span>
         </div>
       </div>
     );
@@ -2495,7 +2501,14 @@ export const AuthPage: React.FC = () => {
       await loginWithGoogle();
       navigate(loginRedirect, { replace: true });
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Could not sign in with Google. Please try again.');
+      const raw = error instanceof Error ? error.message : '';
+      if (raw.includes('popup-closed-by-user') || raw.includes('cancelled-popup-request')) {
+        setFormError('Sign-in popup was closed. Tap "Continue with Google" to try again.');
+      } else if (raw.includes('network-request-failed')) {
+        setFormError('Network error while connecting to Google. Check your connection and try again.');
+      } else {
+        setFormError(raw || 'Could not sign in with Google. Please try again.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -2512,10 +2525,9 @@ export const AuthPage: React.FC = () => {
       <main className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-8 px-4 py-6 sm:gap-10 sm:px-8 sm:py-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:px-14 lg:py-12">
         {/* Left Feature Showcase (moves below the auth card on mobile) */}
         <section className="order-2 max-w-2xl space-y-5 sm:space-y-8 lg:order-1">
-          <div className={`inline-flex items-center gap-2.5 sm:gap-3 rounded-full ${isLight ? 'border-[#DDDDE3] bg-[#F1F1F4]' : 'border-white/20 bg-white/10'} px-3 sm:px-4 py-1.5 sm:py-2 backdrop-blur-2xl shadow-lg`}>
+          <div className={`inline-flex items-center gap-2.5 sm:gap-3 rounded-full ${isLight ? 'border border-[#DDDDE3] bg-[#F1F1F4]' : 'border border-white/20 bg-white/10'} px-3 sm:px-4 py-1.5 sm:py-2 backdrop-blur-2xl shadow-lg`}>
             <img src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg" alt="" className="h-7 w-7 sm:h-8 sm:w-8 rounded-xl object-cover shadow-inner" />
             <span className={`font-display text-base sm:text-lg font-bold tracking-wide ${isLight ? 'text-[#1A1A1F]' : 'text-white'}`}>Redcover</span>
-            <span className={`rounded-full bg-[#E43136]/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wider ${isLight ? 'text-[#E43136]' : 'text-rose-300'} uppercase`}>Beta</span>
           </div>
 
           <div className="space-y-3 sm:space-y-5">
@@ -2580,7 +2592,9 @@ export const AuthPage: React.FC = () => {
             type="button"
             onClick={() => void handleGoogle()}
             disabled={submitting}
-            className="group mt-5 sm:mt-7 inline-flex min-h-[3rem] sm:min-h-[3.25rem] w-full items-center justify-center gap-3 sm:gap-3.5 rounded-2xl bg-white px-4 sm:px-5 py-3 sm:py-3.5 text-xs sm:text-sm font-bold text-[#1A1A1F] shadow-xl transition-all duration-200 hover:bg-gray-100 hover:shadow-2xl active:scale-[0.98] disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+            className={`group mt-5 sm:mt-7 inline-flex min-h-[3rem] sm:min-h-[3.25rem] w-full items-center justify-center gap-3 sm:gap-3.5 rounded-2xl bg-white px-4 sm:px-5 py-3 sm:py-3.5 text-xs sm:text-sm font-bold text-[#1A1A1F] transition-all duration-200 hover:bg-gray-100 active:scale-[0.98] disabled:cursor-wait disabled:opacity-60 cursor-pointer ${
+              isLight ? 'border border-[#D8D8E2] shadow-md hover:shadow-lg' : 'shadow-xl hover:shadow-2xl'
+            }`}
           >
             {submitting ? (
               <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" />
