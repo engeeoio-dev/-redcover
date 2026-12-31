@@ -125,7 +125,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [pendingBundle, setPendingBundle] = useState<
     { file: File; kind: 'image' | 'video'; previewUrl: string }[]
   >([]);
-  const [editorMedia, setEditorMedia] = useState<{ file: File; kind: 'image' | 'video' } | null>(null);
+  const [editorMedia, setEditorMedia] = useState<{ files: File[]; kind: 'image' | 'video' } | null>(null);
   const [sendModeChoice, setSendModeChoice] = useState<
     { files: File[]; kind: 'image' | 'video' } | null
   >(null);
@@ -400,7 +400,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     if (!sendModeChoice) return;
     const { files, kind } = sendModeChoice;
     setSendModeChoice(null);
-    setEditorMedia({ file: files[0], kind });
+    setEditorMedia({ files, kind });
   };
 
   const handleEditorConfirm = async (result: EditedChatMediaResult) => {
@@ -409,24 +409,62 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     setSendError('');
     try {
       const { uploadFileToRedcoverStorage } = await import('../../services/firebase/storageService');
-      const finalUrl = await uploadFileToRedcoverStorage('chat_attachments', 'chat_media', result.file);
-      const safeFilter = (result.filterCss || 'none').replace(/\|/g, ' ');
+      const uploadedItems: Array<{ kind: 'image' | 'video'; url: string; name?: string; filterCss?: string }> = [];
+
+      for (const item of result.items) {
+        const finalUrl = await uploadFileToRedcoverStorage('chat_attachments', 'chat_media', item.file);
+        const safeFilter = (item.filterCss || 'none').replace(/\|/g, ' ');
+        uploadedItems.push({
+          kind: item.kind,
+          url: finalUrl,
+          name: item.file.name,
+          filterCss: safeFilter,
+        });
+      }
+
       const caption = result.captionText || '';
 
       if (result.viewLimit === 1 || result.viewLimit === 2) {
-        const payload = `[attachment:ephemeral:${result.kind}|${result.viewLimit}|${finalUrl}|${safeFilter}] ${caption}`.trim();
-        await onSendMessage(payload, {
-          replyTo: replyingTo || undefined,
-        });
+        if (uploadedItems.length === 1) {
+          const single = uploadedItems[0];
+          const payload = `[attachment:ephemeral:${single.kind}|${result.viewLimit}|${single.url}|${single.filterCss || 'none'}] ${caption}`.trim();
+          await onSendMessage(payload, {
+            replyTo: replyingTo || undefined,
+          });
+        } else {
+          const compactItems = uploadedItems.map((it) => ({
+            kind: it.kind,
+            url: it.url,
+            filterCss: it.filterCss || 'none',
+          }));
+          const payload = `[attachment:ephemeral_bundle:${result.viewLimit}|${JSON.stringify(compactItems)}] ${caption}`.trim();
+          await onSendMessage(payload, {
+            replyTo: replyingTo || undefined,
+          });
+        }
         if (replyingTo) onCancelReply();
       } else {
-        const payload =
-          result.kind === 'image'
-            ? `[attachment:image:${result.file.name}|${finalUrl}] ${caption}`.trim()
-            : `[attachment:video:${result.file.name}|${finalUrl}|${formatBytes(result.file.size)}|${safeFilter}] ${caption}`.trim();
-        await onSendMessage(payload, {
-          replyTo: replyingTo || undefined,
-        });
+        if (uploadedItems.length === 1) {
+          const single = uploadedItems[0];
+          const singleFile = result.items[0].file;
+          const payload =
+            single.kind === 'image'
+              ? `[attachment:image:${singleFile.name}|${single.url}] ${caption}`.trim()
+              : `[attachment:video:${singleFile.name}|${single.url}|${formatBytes(singleFile.size)}|${single.filterCss || 'none'}] ${caption}`.trim();
+          await onSendMessage(payload, {
+            replyTo: replyingTo || undefined,
+          });
+        } else {
+          const compactItems = uploadedItems.map((it) => ({
+            kind: it.kind,
+            url: it.url,
+            name: it.name,
+          }));
+          const payload = `[attachment:bundle:${JSON.stringify(compactItems)}] ${caption}`.trim();
+          await onSendMessage(payload, {
+            replyTo: replyingTo || undefined,
+          });
+        }
         if (replyingTo) onCancelReply();
       }
       textareaRef.current?.focus();
@@ -1241,7 +1279,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
       {editorMedia && (
         <ChatMediaEditorModal
-          file={editorMedia.file}
+          files={editorMedia.files}
           kind={editorMedia.kind}
           onCancel={() => setEditorMedia(null)}
           onConfirm={handleEditorConfirm}

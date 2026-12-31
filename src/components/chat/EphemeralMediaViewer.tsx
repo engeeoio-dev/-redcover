@@ -1,30 +1,44 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ShieldAlert, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ShieldAlert, X } from 'lucide-react';
 
-interface EphemeralMediaViewerProps {
+export interface EphemeralSlideItem {
   kind: 'image' | 'video';
   url: string;
   filterCss?: string;
+}
+
+interface EphemeralMediaViewerProps {
+  kind?: 'image' | 'video';
+  url?: string;
+  filterCss?: string;
+  items?: EphemeralSlideItem[];
   viewLimit: number;
   viewsRemainingAfterThis: number;
   onClose: () => void;
 }
 
 export const EphemeralMediaViewer: React.FC<EphemeralMediaViewerProps> = ({
-  kind,
-  url,
+  kind = 'image',
+  url = '',
   filterCss = 'none',
+  items,
   viewLimit,
   viewsRemainingAfterThis,
   onClose,
 }) => {
+  const slides: EphemeralSlideItem[] =
+    items && items.length > 0 ? items : [{ kind, url, filterCss }];
+  const [slideIndex, setSlideIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const [shieldActive, setShieldActive] = useState(false);
 
-  // Story-style timed countdown for photos (7s)
+  const activeSlide = slides[slideIndex] || slides[0];
+
+  // Story-style timed countdown per photo slide (7s)
   useEffect(() => {
-    if (kind !== 'image') return;
+    setProgress(0);
+    if (activeSlide.kind !== 'image') return;
     const durationMs = 7000;
     const start = Date.now();
     const timer = window.setInterval(() => {
@@ -32,13 +46,17 @@ export const EphemeralMediaViewer: React.FC<EphemeralMediaViewerProps> = ({
       setProgress(ratio * 100);
       if (ratio >= 1) {
         window.clearInterval(timer);
-        onClose();
+        if (slideIndex < slides.length - 1) {
+          setSlideIndex((i) => i + 1);
+        } else {
+          onClose();
+        }
       }
     }, 40);
     return () => window.clearInterval(timer);
-  }, [kind, onClose]);
+  }, [slideIndex, slides.length, activeSlide.kind, onClose]);
 
-  // Screenshot / screen-capture deterrence (blur shield on PrintScreen, window blur, tab switch, save)
+  // Screenshot / screen-capture deterrence
   useEffect(() => {
     const onBlur = () => setShieldActive(true);
     const onFocus = () => setShieldActive(false);
@@ -76,17 +94,21 @@ export const EphemeralMediaViewer: React.FC<EphemeralMediaViewerProps> = ({
       className="fixed inset-0 z-[110] flex flex-col bg-black text-white select-none"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Top Story Progress Bar */}
-      {kind === 'image' && (
-        <div className="px-4 pt-3">
-          <div className="h-1 w-full rounded-full bg-white/25 overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-[#EC4899] via-[#8B5CF6] to-[#3B82F6]"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-        </div>
-      )}
+      {/* Story Progress Bars */}
+      <div className="px-4 pt-3 flex gap-1.5">
+        {slides.map((_, idx) => {
+          const widthPct =
+            idx < slideIndex ? 100 : idx === slideIndex ? (activeSlide.kind === 'image' ? progress : 100) : 0;
+          return (
+            <div key={idx} className="h-1 flex-1 rounded-full bg-white/25 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#EC4899] via-[#8B5CF6] to-[#3B82F6]"
+                style={{ width: `${widthPct}%` }}
+              />
+            </div>
+          );
+        })}
+      </div>
 
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3">
@@ -96,6 +118,7 @@ export const EphemeralMediaViewer: React.FC<EphemeralMediaViewerProps> = ({
             {viewLimit === 1
               ? 'View Once'
               : `${viewLimit}x View · ${viewsRemainingAfterThis} left after this`}
+            {slides.length > 1 ? ` · ${slideIndex + 1}/${slides.length}` : ''}
           </span>
         </div>
         <button
@@ -110,33 +133,59 @@ export const EphemeralMediaViewer: React.FC<EphemeralMediaViewerProps> = ({
 
       {/* Media Content */}
       <div className="relative flex-1 flex items-center justify-center p-4 overflow-hidden">
+        {slides.length > 1 && slideIndex > 0 && (
+          <button
+            type="button"
+            onClick={() => setSlideIndex((i) => i - 1)}
+            className="absolute left-3 z-10 rounded-full bg-white/15 p-2 text-white hover:bg-white/25 cursor-pointer"
+            aria-label="Previous"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
+
         <div
           className={`max-h-full max-w-full flex items-center justify-center transition-all duration-150 ${
             shieldActive ? 'blur-3xl opacity-10 scale-95' : ''
           }`}
         >
-          {kind === 'image' ? (
+          {activeSlide.kind === 'image' ? (
             <img
-              src={url}
+              src={activeSlide.url}
               alt="Protected ephemeral photo"
               draggable={false}
-              style={{ filter: filterCss }}
+              style={{ filter: activeSlide.filterCss || 'none' }}
               className="max-h-[82vh] max-w-full rounded-2xl object-contain pointer-events-none"
             />
           ) : (
             <video
-              src={url}
+              key={activeSlide.url}
+              src={activeSlide.url}
               autoPlay
               playsInline
               controls
               controlsList="nodownload noplaybackrate"
               disablePictureInPicture
-              onEnded={onClose}
-              style={{ filter: filterCss }}
+              onEnded={() => {
+                if (slideIndex < slides.length - 1) setSlideIndex((i) => i + 1);
+                else onClose();
+              }}
+              style={{ filter: activeSlide.filterCss || 'none' }}
               className="max-h-[82vh] max-w-full rounded-2xl object-contain"
             />
           )}
         </div>
+
+        {slides.length > 1 && slideIndex < slides.length - 1 && (
+          <button
+            type="button"
+            onClick={() => setSlideIndex((i) => i + 1)}
+            className="absolute right-3 z-10 rounded-full bg-white/15 p-2 text-white hover:bg-white/25 cursor-pointer"
+            aria-label="Next"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        )}
 
         {shieldActive && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 text-center p-6">

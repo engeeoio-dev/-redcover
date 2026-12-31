@@ -96,10 +96,11 @@ interface BundleMediaItem {
   kind: 'image' | 'video';
   url: string;
   name?: string;
+  filterCss?: string;
 }
 
 interface ParsedAttachment {
-  type: 'image' | 'video' | 'file' | 'voice' | 'book' | 'moment' | 'ephemeral' | 'bundle' | null;
+  type: 'image' | 'video' | 'file' | 'voice' | 'book' | 'moment' | 'ephemeral' | 'ephemeral_bundle' | 'bundle' | null;
   ephemeralKind?: 'image' | 'video';
   ephemeralLimit?: number;
   filterCss?: string;
@@ -131,6 +132,33 @@ function parseMessageAttachment(rawText: string): ParsedAttachment {
           };
         }
       } catch {}
+    }
+  }
+
+  if (rawText.startsWith('[attachment:ephemeral_bundle:')) {
+    const endIdx = rawText.indexOf(']');
+    if (endIdx > 0) {
+      const inner = rawText.slice('[attachment:ephemeral_bundle:'.length, endIdx);
+      const pipeIdx = inner.indexOf('|');
+      if (pipeIdx > 0) {
+        const limitVal = Number(inner.slice(0, pipeIdx)) === 2 ? 2 : 1;
+        const jsonStr = inner.slice(pipeIdx + 1);
+        const remainder = rawText.slice(endIdx + 1).trim();
+        try {
+          const parsed = JSON.parse(jsonStr);
+          if (Array.isArray(parsed)) {
+            const validItems = parsed.filter((x) => x && typeof x.url === 'string') as BundleMediaItem[];
+            return {
+              type: 'ephemeral_bundle',
+              ephemeralLimit: limitVal,
+              url: validItems[0]?.url || '',
+              label: `${validItems.length} items`,
+              cleanText: remainder,
+              bundleItems: validItems,
+            };
+          }
+        } catch {}
+      }
     }
   }
 
@@ -404,9 +432,22 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
   const attachment = parseMessageAttachment(message.text || '');
   const displayText = attachment.type ? attachment.cleanText : (message.text || '');
+  const isEphemeral = attachment.type === 'ephemeral' || attachment.type === 'ephemeral_bundle';
+
+  const deleteEphemeralStorageObjects = () => {
+    const urls =
+      attachment.type === 'ephemeral_bundle'
+        ? (attachment.bundleItems || []).map((item) => item.url).filter(Boolean)
+        : attachment.url
+        ? [attachment.url]
+        : [];
+    for (const u of urls) {
+      void deleteObject(storageRef(storage, u)).catch(() => {});
+    }
+  };
 
   useEffect(() => {
-    if (attachment.type !== 'ephemeral' || !message.chatId || !message.id) return;
+    if (!isEphemeral || !message.chatId || !message.id) return;
     const viewRef = doc(db, 'chats', message.chatId, 'ephemeralViews', message.id);
     return onSnapshot(
       viewRef,
@@ -425,16 +466,16 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           .reduce((sum, [, count]) => sum + Number(count || 0), 0);
         const partnerFinished = partnerViews >= (attachment.ephemeralLimit || 1);
         setEphemeralOpenedByPartner(partnerFinished);
-        if (isOwn && partnerFinished && attachment.url) {
-          void deleteObject(storageRef(storage, attachment.url)).catch(() => {});
+        if (isOwn && partnerFinished) {
+          deleteEphemeralStorageObjects();
         }
       },
       () => {}
     );
-  }, [attachment.type, attachment.ephemeralLimit, message.chatId, message.id, message.senderId, currentUserId]);
+  }, [isEphemeral, attachment.ephemeralLimit, message.chatId, message.id, message.senderId, currentUserId]);
 
   const handleOpenEphemeral = async () => {
-    if (attachment.type !== 'ephemeral' || !attachment.url) return;
+    if (!isEphemeral || (!attachment.url && !(attachment.bundleItems && attachment.bundleItems.length > 0))) return;
     const limit = attachment.ephemeralLimit || 1;
     const currentUsed = Math.max(ephemeralViewsUsed, readLocalEphemeralViews());
     if (isOwn || currentUsed >= limit) return;
@@ -1091,11 +1132,16 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 )}
 
                 {/* 1c. Ephemeral (1x / 2x View Once / Twice) Media Pill */}
-                {attachment.type === 'ephemeral' && (() => {
+                {(attachment.type === 'ephemeral' || attachment.type === 'ephemeral_bundle') && (() => {
                   const limit = attachment.ephemeralLimit || 1;
                   const expired = isOwn ? ephemeralOpenedByPartner : ephemeralViewsUsed >= limit;
                   const remaining = Math.max(0, limit - ephemeralViewsUsed);
-                  const kindLabel = attachment.ephemeralKind === 'video' ? 'Video' : 'Photo';
+                  const kindLabel =
+                    attachment.type === 'ephemeral_bundle'
+                      ? `Bundle (${attachment.bundleItems?.length || 0} items)`
+                      : attachment.ephemeralKind === 'video'
+                      ? 'Video'
+                      : 'Photo';
 
                   return (
                     <button
@@ -1239,37 +1285,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                       redCode={message.bookAttachment.redCode}
                       compact
                     />
-                    {isOwn && onInviteToRead && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const bId = message.bookAttachment?.id || message.bookAttachment?.bookId || '';
-                          const found = allBooks.find((b) => b.id === bId);
-                          const bookObj: Book = (found || {
-                            id: bId,
-                            title: message.bookAttachment?.title || 'Book',
-                            authorName: message.bookAttachment?.author || message.bookAttachment?.authorName || 'Author',
-                            coverURL: message.bookAttachment?.coverURL || '',
-                            format: 'story',
-                            authorId: '',
-                            category: 'Fiction',
-                            status: 'published',
-                            likes: 0,
-                            views: 0,
-                            shares: 0,
-                            rating: 0,
-                            reviewsCount: 0,
-                            createdAt: '',
-                            updatedAt: '',
-                          }) as unknown as Book;
-                          onInviteToRead(bookObj);
-                        }}
-                        className="w-full mt-2 py-1.5 px-3 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer active:scale-95 border border-white/25"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>Invite for Read</span>
-                      </button>
-                    )}
                   </div>
                 )}
 
@@ -1285,16 +1300,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                       redCode={detectedCode!}
                       compact
                     />
-                    {isOwn && onInviteToRead && (
-                      <button
-                        type="button"
-                        onClick={() => onInviteToRead(detectedBook)}
-                        className="w-full mt-2 py-1.5 px-3 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer active:scale-95 border border-white/25"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>Invite for Read</span>
-                      </button>
-                    )}
                   </div>
                 )}
 
@@ -1334,17 +1339,18 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         </div>
       )}
 
-      {ephemeralOpen && attachment.type === 'ephemeral' && attachment.url && (
+      {ephemeralOpen && isEphemeral && (attachment.url || (attachment.bundleItems && attachment.bundleItems.length > 0)) && (
         <EphemeralMediaViewer
           kind={attachment.ephemeralKind || 'image'}
           url={attachment.url}
           filterCss={attachment.filterCss}
+          items={attachment.type === 'ephemeral_bundle' ? attachment.bundleItems : undefined}
           viewLimit={attachment.ephemeralLimit || 1}
           viewsRemainingAfterThis={ephemeralRemainingAtOpen}
           onClose={() => {
             setEphemeralOpen(false);
-            if (ephemeralRemainingAtOpen <= 0 && attachment.url) {
-              void deleteObject(storageRef(storage, attachment.url)).catch(() => {});
+            if (ephemeralRemainingAtOpen <= 0) {
+              deleteEphemeralStorageObjects();
             }
           }}
         />

@@ -16,16 +16,20 @@ import {
   Trash2,
 } from 'lucide-react';
 
-export interface EditedChatMediaResult {
+export interface EditedChatMediaItem {
   file: File;
   kind: 'image' | 'video';
-  viewLimit: 0 | 1 | 2;
   filterCss: string;
+}
+
+export interface EditedChatMediaResult {
+  items: EditedChatMediaItem[];
+  viewLimit: 0 | 1 | 2;
   captionText?: string;
 }
 
 interface ChatMediaEditorModalProps {
-  file: File;
+  files: File[];
   kind: 'image' | 'video';
   onCancel: () => void;
   onConfirm: (result: EditedChatMediaResult) => Promise<void> | void;
@@ -48,6 +52,28 @@ interface DrawStroke {
   points: { xPct: number; yPct: number }[];
 }
 
+interface PerItemEditState {
+  filterId: string;
+  brightness: number;
+  contrast: number;
+  saturate: number;
+  rotationDeg: 0 | 90 | 180 | 270;
+  flipX: boolean;
+  strokes: DrawStroke[];
+  overlays: OverlayItem[];
+}
+
+const DEFAULT_ITEM_EDIT: PerItemEditState = {
+  filterId: 'none',
+  brightness: 100,
+  contrast: 100,
+  saturate: 100,
+  rotationDeg: 0,
+  flipX: false,
+  strokes: [],
+  overlays: [],
+};
+
 const FILTERS = [
   { id: 'none', label: 'Normal', css: 'none' },
   { id: 'vivid', label: 'Vivid', css: 'saturate(1.45) contrast(1.12)' },
@@ -68,28 +94,32 @@ const FONTS = [
 const TEXT_COLORS = ['#FFFFFF', '#111116', '#EC4899', '#F59E0B', '#22D3EE', '#E43136'];
 const STICKERS = ['❤️', '🔥', '😂', '✨', '📚', '🦋', '👀', '🥳', '💯', '🎵'];
 
+function computeFilterCss(edit: PerItemEditState): string {
+  const f = FILTERS.find((x) => x.id === edit.filterId) || FILTERS[0];
+  const parts: string[] = [];
+  if (f.css !== 'none') parts.push(f.css);
+  if (edit.brightness !== 100) parts.push(`brightness(${edit.brightness}%)`);
+  if (edit.contrast !== 100) parts.push(`contrast(${edit.contrast}%)`);
+  if (edit.saturate !== 100) parts.push(`saturate(${edit.saturate}%)`);
+  return parts.length > 0 ? parts.join(' ') : 'none';
+}
+
 export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
-  file,
+  files,
   kind,
   onCancel,
   onConfirm,
 }) => {
-  const [previewUrl, setPreviewUrl] = useState('');
+  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [editsByIndex, setEditsByIndex] = useState<Record<number, PerItemEditState>>({});
   const [activeTool, setActiveTool] = useState<'filter' | 'adjust' | 'draw' | 'text' | 'sticker'>('filter');
-  const [selectedFilter, setSelectedFilter] = useState(FILTERS[0]);
-  const [brightness, setBrightness] = useState(100);
-  const [contrast, setContrast] = useState(100);
-  const [saturate, setSaturate] = useState(100);
-  const [rotationDeg, setRotationDeg] = useState<0 | 90 | 180 | 270>(0);
-  const [flipX, setFlipX] = useState(false);
 
-  const [strokes, setStrokes] = useState<DrawStroke[]>([]);
   const [drawColor, setDrawColor] = useState('#EC4899');
   const [drawWidth, setDrawWidth] = useState(4);
   const isDrawingRef = useRef(false);
 
   const [viewLimit, setViewLimit] = useState<0 | 1 | 2>(1);
-  const [overlays, setOverlays] = useState<OverlayItem[]>([]);
   const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
   const [textInput, setTextInput] = useState('');
   const [textColor, setTextColor] = useState('#FFFFFF');
@@ -101,63 +131,78 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
   const draggingIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    const urls = files.map((f) => URL.createObjectURL(f));
+    setPreviewUrls(urls);
+    setActiveIndex(0);
+    setEditsByIndex({});
+    return () => {
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [files]);
 
-  const combinedFilterCss = useMemo(() => {
-    const parts: string[] = [];
-    if (selectedFilter.css !== 'none') parts.push(selectedFilter.css);
-    if (brightness !== 100) parts.push(`brightness(${brightness}%)`);
-    if (contrast !== 100) parts.push(`contrast(${contrast}%)`);
-    if (saturate !== 100) parts.push(`saturate(${saturate}%)`);
-    return parts.length > 0 ? parts.join(' ') : 'none';
-  }, [selectedFilter.css, brightness, contrast, saturate]);
+  const currentFile = files[activeIndex] || files[0];
+  const currentUrl = previewUrls[activeIndex] || '';
+  const currentKind: 'image' | 'video' = currentFile?.type.startsWith('video/') ? 'video' : kind;
+  const currentEdit = editsByIndex[activeIndex] || DEFAULT_ITEM_EDIT;
+
+  const updateCurrentEdit = (updater: (prev: PerItemEditState) => PerItemEditState) => {
+    setEditsByIndex((prev) => ({
+      ...prev,
+      [activeIndex]: updater(prev[activeIndex] || DEFAULT_ITEM_EDIT),
+    }));
+  };
+
+  const combinedFilterCss = useMemo(() => computeFilterCss(currentEdit), [currentEdit]);
 
   const transformCss = useMemo(() => {
     const ops: string[] = [];
-    if (rotationDeg !== 0) ops.push(`rotate(${rotationDeg}deg)`);
-    if (flipX) ops.push('scaleX(-1)');
+    if (currentEdit.rotationDeg !== 0) ops.push(`rotate(${currentEdit.rotationDeg}deg)`);
+    if (currentEdit.flipX) ops.push('scaleX(-1)');
     return ops.length > 0 ? ops.join(' ') : undefined;
-  }, [rotationDeg, flipX]);
+  }, [currentEdit.rotationDeg, currentEdit.flipX]);
 
   const addTextOverlay = () => {
     const clean = textInput.trim();
     if (!clean) return;
     const id = `txt_${Date.now()}`;
-    setOverlays((prev) => [
+    updateCurrentEdit((prev) => ({
       ...prev,
-      {
-        id,
-        kind: 'text',
-        content: clean,
-        xPct: 50,
-        yPct: 48,
-        color: textColor,
-        fontClass: textFont.className,
-        fontCss: textFont.css,
-      },
-    ]);
+      overlays: [
+        ...prev.overlays,
+        {
+          id,
+          kind: 'text',
+          content: clean,
+          xPct: 50,
+          yPct: 48,
+          color: textColor,
+          fontClass: textFont.className,
+          fontCss: textFont.css,
+        },
+      ],
+    }));
     setSelectedOverlayId(id);
     setTextInput('');
   };
 
   const addStickerOverlay = (emoji: string) => {
     const id = `stk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    setOverlays((prev) => [
+    updateCurrentEdit((prev) => ({
       ...prev,
-      {
-        id,
-        kind: 'sticker',
-        content: emoji,
-        xPct: 45 + Math.round(Math.random() * 14),
-        yPct: 40 + Math.round(Math.random() * 16),
-        color: '#FFFFFF',
-        fontClass: '',
-        fontCss: '44px system-ui, sans-serif',
-      },
-    ]);
+      overlays: [
+        ...prev.overlays,
+        {
+          id,
+          kind: 'sticker',
+          content: emoji,
+          xPct: 45 + Math.round(Math.random() * 14),
+          yPct: 40 + Math.round(Math.random() * 16),
+          color: '#FFFFFF',
+          fontClass: '',
+          fontCss: '44px system-ui, sans-serif',
+        },
+      ],
+    }));
     setSelectedOverlayId(id);
   };
 
@@ -173,23 +218,29 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
   };
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (activeTool === 'draw' && kind === 'image') {
+    if (activeTool === 'draw' && currentKind === 'image') {
       e.currentTarget.setPointerCapture?.(e.pointerId);
       isDrawingRef.current = true;
       const pt = getStagePct(e.clientX, e.clientY);
-      setStrokes((prev) => [...prev, { color: drawColor, width: drawWidth, points: [pt] }]);
+      updateCurrentEdit((prev) => ({
+        ...prev,
+        strokes: [...prev.strokes, { color: drawColor, width: drawWidth, points: [pt] }],
+      }));
       return;
     }
     setSelectedOverlayId(null);
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isDrawingRef.current && activeTool === 'draw' && kind === 'image') {
+    if (isDrawingRef.current && activeTool === 'draw' && currentKind === 'image') {
       const pt = getStagePct(e.clientX, e.clientY);
-      setStrokes((prev) => {
-        if (prev.length === 0) return prev;
-        const last = prev[prev.length - 1];
-        return [...prev.slice(0, -1), { ...last, points: [...last.points, pt] }];
+      updateCurrentEdit((prev) => {
+        if (prev.strokes.length === 0) return prev;
+        const last = prev.strokes[prev.strokes.length - 1];
+        return {
+          ...prev,
+          strokes: [...prev.strokes.slice(0, -1), { ...last, points: [...last.points, pt] }],
+        };
       });
       return;
     }
@@ -197,17 +248,14 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
     const id = draggingIdRef.current;
     if (!id) return;
     const pt = getStagePct(e.clientX, e.clientY);
-    setOverlays((prev) =>
-      prev.map((o) =>
+    updateCurrentEdit((prev) => ({
+      ...prev,
+      overlays: prev.overlays.map((o) =>
         o.id === id
-          ? {
-              ...o,
-              xPct: Math.max(6, Math.min(94, pt.xPct)),
-              yPct: Math.max(6, Math.min(94, pt.yPct)),
-            }
+          ? { ...o, xPct: Math.max(6, Math.min(94, pt.xPct)), yPct: Math.max(6, Math.min(94, pt.yPct)) }
           : o
-      )
-    );
+      ),
+    }));
   };
 
   const handleStagePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -218,29 +266,36 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
     draggingIdRef.current = null;
   };
 
-  const bakeImageWithOverlays = async (): Promise<File> => {
+  const bakeImageForIndex = async (idx: number): Promise<EditedChatMediaItem> => {
+    const targetFile = files[idx];
+    const targetUrl = previewUrls[idx];
+    const targetKind: 'image' | 'video' = targetFile.type.startsWith('video/') ? 'video' : kind;
+    const edit = editsByIndex[idx] || DEFAULT_ITEM_EDIT;
+    const filterCss = computeFilterCss(edit);
+
     if (
-      combinedFilterCss === 'none' &&
-      rotationDeg === 0 &&
-      !flipX &&
-      overlays.length === 0 &&
-      strokes.length === 0
+      targetKind !== 'image' ||
+      (filterCss === 'none' &&
+        edit.rotationDeg === 0 &&
+        !edit.flipX &&
+        edit.overlays.length === 0 &&
+        edit.strokes.length === 0)
     ) {
-      return file;
+      return { file: targetFile, kind: targetKind, filterCss };
     }
 
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
       el.onerror = () => reject(new Error('Could not load image for export.'));
-      el.src = previewUrl;
+      el.src = targetUrl;
     });
 
     const maxDim = 1440;
     const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
     const srcW = Math.max(1, Math.round(img.naturalWidth * scale));
     const srcH = Math.max(1, Math.round(img.naturalHeight * scale));
-    const swapped = rotationDeg === 90 || rotationDeg === 270;
+    const swapped = edit.rotationDeg === 90 || edit.rotationDeg === 270;
     const width = swapped ? srcH : srcW;
     const height = swapped ? srcW : srcH;
 
@@ -248,20 +303,20 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return file;
+    if (!ctx) return { file: targetFile, kind: 'image', filterCss };
 
     ctx.save();
-    ctx.filter = combinedFilterCss;
+    ctx.filter = filterCss;
     ctx.translate(width / 2, height / 2);
-    if (rotationDeg !== 0) ctx.rotate((rotationDeg * Math.PI) / 180);
-    if (flipX) ctx.scale(-1, 1);
+    if (edit.rotationDeg !== 0) ctx.rotate((edit.rotationDeg * Math.PI) / 180);
+    if (edit.flipX) ctx.scale(-1, 1);
     ctx.drawImage(img, -srcW / 2, -srcH / 2, srcW, srcH);
     ctx.restore();
     ctx.filter = 'none';
 
     const baseScale = Math.max(0.8, width / 400);
 
-    for (const stroke of strokes) {
+    for (const stroke of edit.strokes) {
       if (stroke.points.length < 2) continue;
       ctx.save();
       ctx.strokeStyle = stroke.color;
@@ -277,7 +332,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
       ctx.restore();
     }
 
-    for (const item of overlays) {
+    for (const item of edit.overlays) {
       const x = (item.xPct / 100) * width;
       const y = (item.yPct / 100) * height;
       ctx.save();
@@ -300,21 +355,26 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9)
     );
-    if (!blob) return file;
-    const baseName = file.name.replace(/\.[^.]+$/, '') || 'edited';
-    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+    if (!blob) return { file: targetFile, kind: 'image', filterCss };
+    const baseName = targetFile.name.replace(/\.[^.]+$/, '') || `edited_${idx + 1}`;
+    return {
+      file: new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' }),
+      kind: 'image',
+      filterCss: 'none',
+    };
   };
 
   const handleSend = async () => {
     if (exporting) return;
     setExporting(true);
     try {
-      const outputFile = kind === 'image' ? await bakeImageWithOverlays() : file;
+      const exportedItems: EditedChatMediaItem[] = [];
+      for (let i = 0; i < files.length; i++) {
+        exportedItems.push(await bakeImageForIndex(i));
+      }
       await onConfirm({
-        file: outputFile,
-        kind,
+        items: exportedItems,
         viewLimit,
-        filterCss: combinedFilterCss,
         captionText: captionText.trim(),
       });
     } finally {
@@ -339,7 +399,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
           {[
             { id: 'filter' as const, label: 'Filters', icon: Sliders },
             { id: 'adjust' as const, label: 'Adjust', icon: SunMedium },
-            ...(kind === 'image'
+            ...(currentKind === 'image'
               ? [
                   { id: 'draw' as const, label: 'Draw', icon: PenTool },
                   { id: 'text' as const, label: 'Text', icon: Type },
@@ -361,11 +421,16 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
           ))}
         </div>
 
-        {kind === 'image' ? (
+        {currentKind === 'image' ? (
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => setRotationDeg((r) => (((r + 90) % 360) as 0 | 90 | 180 | 270))}
+              onClick={() =>
+                updateCurrentEdit((prev) => ({
+                  ...prev,
+                  rotationDeg: ((prev.rotationDeg + 90) % 360) as 0 | 90 | 180 | 270,
+                }))
+              }
               className="rounded-full bg-white/10 p-2 hover:bg-white/20 cursor-pointer"
               title="Rotate 90°"
               aria-label="Rotate 90 degrees"
@@ -374,9 +439,9 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setFlipX((f) => !f)}
+              onClick={() => updateCurrentEdit((prev) => ({ ...prev, flipX: !prev.flipX }))}
               className={`rounded-full p-2 cursor-pointer ${
-                flipX ? 'bg-[#EC4899] text-white' : 'bg-white/10 hover:bg-white/20'
+                currentEdit.flipX ? 'bg-[#EC4899] text-white' : 'bg-white/10 hover:bg-white/20'
               }`}
               title="Flip horizontal"
               aria-label="Flip horizontal"
@@ -389,7 +454,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
         )}
       </div>
 
-      {/* Center Stage: tightly hugs the media so 0 letterbox mismatch on overlays & drawing */}
+      {/* Center Stage */}
       <div className="flex-1 min-h-0 flex items-center justify-center p-3 overflow-hidden">
         <div
           ref={stageRef}
@@ -398,36 +463,35 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
           onPointerUp={handleStagePointerEnd}
           onPointerCancel={handleStagePointerEnd}
           className={`relative inline-flex items-center justify-center max-h-full max-w-full rounded-2xl overflow-hidden bg-black border border-white/15 touch-none ${
-            activeTool === 'draw' && kind === 'image' ? 'cursor-crosshair' : ''
+            activeTool === 'draw' && currentKind === 'image' ? 'cursor-crosshair' : ''
           }`}
         >
-          {previewUrl &&
-            (kind === 'image' ? (
+          {currentUrl &&
+            (currentKind === 'image' ? (
               <img
-                src={previewUrl}
+                src={currentUrl}
                 alt="Edit preview"
                 draggable={false}
                 style={{ filter: combinedFilterCss, transform: transformCss }}
-                className="block max-h-[54vh] sm:max-h-[60vh] max-w-full w-auto h-auto object-contain pointer-events-none select-none transition-transform duration-200"
+                className="block max-h-[48vh] sm:max-h-[54vh] max-w-full w-auto h-auto object-contain pointer-events-none select-none transition-transform duration-200"
               />
             ) : (
               <video
-                src={previewUrl}
+                src={currentUrl}
                 controls
                 playsInline
                 style={{ filter: combinedFilterCss }}
-                className="block max-h-[54vh] sm:max-h-[60vh] max-w-full w-auto h-auto object-contain"
+                className="block max-h-[48vh] sm:max-h-[54vh] max-w-full w-auto h-auto object-contain"
               />
             ))}
 
-          {/* Freehand Drawing SVG Layer */}
-          {kind === 'image' && strokes.length > 0 && (
+          {currentKind === 'image' && currentEdit.strokes.length > 0 && (
             <svg
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
               className="pointer-events-none absolute inset-0 h-full w-full"
             >
-              {strokes.map((stroke, idx) => (
+              {currentEdit.strokes.map((stroke, idx) => (
                 <polyline
                   key={idx}
                   fill="none"
@@ -441,8 +505,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
             </svg>
           )}
 
-          {/* Draggable Text & Sticker Overlays */}
-          {overlays.map((item) => {
+          {currentEdit.overlays.map((item) => {
             const isSelected = selectedOverlayId === item.id;
             return (
               <div
@@ -472,7 +535,10 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setOverlays((prev) => prev.filter((o) => o.id !== item.id));
+                      updateCurrentEdit((prev) => ({
+                        ...prev,
+                        overlays: prev.overlays.filter((o) => o.id !== item.id),
+                      }));
                       setSelectedOverlayId(null);
                     }}
                     className="ml-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] text-white align-middle cursor-pointer"
@@ -487,43 +553,79 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
         </div>
       </div>
 
+      {/* Multi-File Bundle Thumbnail Switcher (when 2-8 files selected) */}
+      {files.length > 1 && (
+        <div className="shrink-0 flex items-center justify-center gap-1.5 overflow-x-auto px-3 py-1.5 border-t border-white/10 bg-[#0C0C12] no-scrollbar">
+          {files.map((f, idx) => {
+            const url = previewUrls[idx];
+            const isActive = idx === activeIndex;
+            const itemState = editsByIndex[idx];
+            const isModified = Boolean(
+              itemState &&
+                (itemState.filterId !== 'none' ||
+                  itemState.brightness !== 100 ||
+                  itemState.contrast !== 100 ||
+                  itemState.saturate !== 100 ||
+                  itemState.rotationDeg !== 0 ||
+                  itemState.flipX ||
+                  itemState.strokes.length > 0 ||
+                  itemState.overlays.length > 0)
+            );
+            return (
+              <button
+                key={`${f.name}-${idx}`}
+                type="button"
+                onClick={() => {
+                  setSelectedOverlayId(null);
+                  setActiveIndex(idx);
+                }}
+                className={`relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border-2 transition-all cursor-pointer ${
+                  isActive ? 'border-[#EC4899] scale-105' : 'border-white/20 opacity-75 hover:opacity-100'
+                }`}
+              >
+                {url &&
+                  (f.type.startsWith('video/') ? (
+                    <video src={url} muted playsInline className="h-full w-full object-cover" />
+                  ) : (
+                    <img src={url} alt={`Item ${idx + 1}`} className="h-full w-full object-cover" />
+                  ))}
+                <span className="absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 text-[9px] font-bold">
+                  {idx + 1}
+                </span>
+                {isModified && (
+                  <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#EC4899]" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Tool Controls + View Limit + Send */}
       <div className="shrink-0 border-t border-white/10 bg-[#101016] px-3 sm:px-4 py-2.5 space-y-2.5 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
         {activeTool === 'filter' && (
           <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             {FILTERS.map((f) => {
-              const active = selectedFilter.id === f.id;
+              const active = currentEdit.filterId === f.id;
               return (
                 <button
                   key={f.id}
                   type="button"
-                  onClick={() => setSelectedFilter(f)}
+                  onClick={() => updateCurrentEdit((prev) => ({ ...prev, filterId: f.id }))}
                   className="flex shrink-0 flex-col items-center gap-1 cursor-pointer"
                 >
                   <div
-                    className={`h-12 w-12 overflow-hidden rounded-xl border-2 transition-all ${
+                    className={`h-11 w-11 overflow-hidden rounded-xl border-2 transition-all ${
                       active ? 'border-[#EC4899] scale-105' : 'border-white/15'
                     }`}
                   >
-                    {previewUrl && kind === 'image' ? (
-                      <img
-                        src={previewUrl}
-                        alt={f.label}
-                        style={{ filter: f.css }}
-                        className="h-full w-full object-cover"
-                      />
+                    {currentUrl && currentKind === 'image' ? (
+                      <img src={currentUrl} alt={f.label} style={{ filter: f.css }} className="h-full w-full object-cover" />
                     ) : (
-                      <div
-                        className="h-full w-full bg-gradient-to-br from-[#EC4899] via-[#8B5CF6] to-[#3B82F6]"
-                        style={{ filter: f.css }}
-                      />
+                      <div className="h-full w-full bg-gradient-to-br from-[#EC4899] via-[#8B5CF6] to-[#3B82F6]" style={{ filter: f.css }} />
                     )}
                   </div>
-                  <span
-                    className={`text-[10px] font-semibold ${
-                      active ? 'text-[#EC4899]' : 'text-white/70'
-                    }`}
-                  >
+                  <span className={`text-[10px] font-semibold ${active ? 'text-[#EC4899]' : 'text-white/70'}`}>
                     {f.label}
                   </span>
                 </button>
@@ -533,55 +635,53 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
         )}
 
         {activeTool === 'adjust' && (
-          <div className="space-y-2 text-[11px]">
-            <div className="grid grid-cols-3 gap-2.5">
-              <label className="space-y-1">
-                <span className="flex justify-between text-white/75">
-                  <span>Bright</span>
-                  <span>{brightness}%</span>
-                </span>
-                <input
-                  type="range"
-                  min={50}
-                  max={150}
-                  value={brightness}
-                  onChange={(e) => setBrightness(Number(e.target.value))}
-                  className="w-full accent-[#EC4899]"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="flex justify-between text-white/75">
-                  <span>Contrast</span>
-                  <span>{contrast}%</span>
-                </span>
-                <input
-                  type="range"
-                  min={50}
-                  max={150}
-                  value={contrast}
-                  onChange={(e) => setContrast(Number(e.target.value))}
-                  className="w-full accent-[#EC4899]"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="flex justify-between text-white/75">
-                  <span>Saturate</span>
-                  <span>{saturate}%</span>
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={200}
-                  value={saturate}
-                  onChange={(e) => setSaturate(Number(e.target.value))}
-                  className="w-full accent-[#EC4899]"
-                />
-              </label>
-            </div>
+          <div className="grid grid-cols-3 gap-2.5 text-[11px]">
+            <label className="space-y-1">
+              <span className="flex justify-between text-white/75">
+                <span>Bright</span>
+                <span>{currentEdit.brightness}%</span>
+              </span>
+              <input
+                type="range"
+                min={50}
+                max={150}
+                value={currentEdit.brightness}
+                onChange={(e) => updateCurrentEdit((prev) => ({ ...prev, brightness: Number(e.target.value) }))}
+                className="w-full accent-[#EC4899]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="flex justify-between text-white/75">
+                <span>Contrast</span>
+                <span>{currentEdit.contrast}%</span>
+              </span>
+              <input
+                type="range"
+                min={50}
+                max={150}
+                value={currentEdit.contrast}
+                onChange={(e) => updateCurrentEdit((prev) => ({ ...prev, contrast: Number(e.target.value) }))}
+                className="w-full accent-[#EC4899]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="flex justify-between text-white/75">
+                <span>Saturate</span>
+                <span>{currentEdit.saturate}%</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={200}
+                value={currentEdit.saturate}
+                onChange={(e) => updateCurrentEdit((prev) => ({ ...prev, saturate: Number(e.target.value) }))}
+                className="w-full accent-[#EC4899]"
+              />
+            </label>
           </div>
         )}
 
-        {activeTool === 'draw' && kind === 'image' && (
+        {activeTool === 'draw' && currentKind === 'image' && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               {TEXT_COLORS.map((c) => (
@@ -593,7 +693,6 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
                   className={`h-6 w-6 rounded-full border-2 cursor-pointer ${
                     drawColor === c ? 'border-white scale-110' : 'border-white/25'
                   }`}
-                  aria-label={`Brush color ${c}`}
                 />
               ))}
             </div>
@@ -612,8 +711,8 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
               ))}
               <button
                 type="button"
-                disabled={strokes.length === 0}
-                onClick={() => setStrokes((prev) => prev.slice(0, -1))}
+                disabled={currentEdit.strokes.length === 0}
+                onClick={() => updateCurrentEdit((prev) => ({ ...prev, strokes: prev.strokes.slice(0, -1) }))}
                 className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold text-white/85 hover:bg-white/20 disabled:opacity-40 cursor-pointer"
               >
                 <Undo2 className="h-3.5 w-3.5" />
@@ -621,8 +720,8 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
               </button>
               <button
                 type="button"
-                disabled={strokes.length === 0}
-                onClick={() => setStrokes([])}
+                disabled={currentEdit.strokes.length === 0}
+                onClick={() => updateCurrentEdit((prev) => ({ ...prev, strokes: [] }))}
                 className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold text-red-300 hover:bg-red-500/20 disabled:opacity-40 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -631,7 +730,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
           </div>
         )}
 
-        {activeTool === 'text' && kind === 'image' && (
+        {activeTool === 'text' && currentKind === 'image' && (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <input
@@ -665,9 +764,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
                     type="button"
                     onClick={() => setTextFont(font)}
                     className={`rounded-lg px-2 py-1 text-[11px] cursor-pointer ${
-                      textFont.id === font.id
-                        ? 'bg-white text-black font-semibold'
-                        : 'bg-white/10 text-white/75'
+                      textFont.id === font.id ? 'bg-white text-black font-semibold' : 'bg-white/10 text-white/75'
                     }`}
                   >
                     {font.label}
@@ -684,7 +781,6 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
                     className={`h-5 w-5 rounded-full border-2 cursor-pointer ${
                       textColor === c ? 'border-white scale-110' : 'border-white/25'
                     }`}
-                    aria-label={`Color ${c}`}
                   />
                 ))}
               </div>
@@ -692,7 +788,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
           </div>
         )}
 
-        {activeTool === 'sticker' && kind === 'image' && (
+        {activeTool === 'sticker' && currentKind === 'image' && (
           <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             {STICKERS.map((emoji) => (
               <button
@@ -707,7 +803,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
           </div>
         )}
 
-        {/* View Limit Selector (1x / 2x / Unlimited) + Caption + Send */}
+        {/* View Limit Selector + Caption + Send */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1 rounded-full bg-white/10 p-1">
             <Eye className="ml-2 mr-1 h-3.5 w-3.5 text-white/65" />
@@ -749,7 +845,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
               className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#EC4899] via-[#8B5CF6] to-[#3B82F6] px-4 py-2 text-xs font-semibold text-white shadow-lg hover:opacity-95 disabled:opacity-50 cursor-pointer shrink-0"
             >
               {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-              {exporting ? 'Sending…' : 'Send'}
+              {exporting ? 'Sending…' : files.length > 1 ? `Send (${files.length})` : 'Send'}
             </button>
           </div>
         </div>
