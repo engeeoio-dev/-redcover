@@ -651,7 +651,58 @@ export async function recoverFirebaseStorageUrlOnError(failedUrl: string): Promi
   return null;
 }
 
+export function encodePrivacyNameColor(prefs: {
+  profileVisibility?: 'public' | 'private';
+  activityVisibility?: 'public' | 'friends_followers' | 'friends' | 'private';
+  onlineStatusVisibility?: 'everyone' | 'following_friends' | 'friends' | 'nobody';
+}): string {
+  const p = prefs.profileVisibility === 'private' ? 'r' : 'u';
+  const aMap: Record<string, string> = {
+    public: 'p',
+    friends_followers: 'ff',
+    friends: 'f',
+    private: 'r',
+  };
+  const oMap: Record<string, string> = {
+    everyone: 'e',
+    following_friends: 'ff',
+    friends: 'f',
+    nobody: 'n',
+  };
+  const a = aMap[prefs.activityVisibility || 'public'] || 'p';
+  const o = oMap[prefs.onlineStatusVisibility || 'everyone'] || 'e';
+  return `p:${p}|a:${a}|o:${o}`;
+}
+
+export function decodePrivacyNameColor(raw?: string): {
+  profileVisibility?: 'public' | 'private';
+  activityVisibility?: 'public' | 'friends_followers' | 'friends' | 'private';
+  onlineStatusVisibility?: 'everyone' | 'following_friends' | 'friends' | 'nobody';
+} {
+  if (!raw || !raw.startsWith('p:')) return {};
+  const parts = raw.split('|');
+  const out: {
+    profileVisibility?: 'public' | 'private';
+    activityVisibility?: 'public' | 'friends_followers' | 'friends' | 'private';
+    onlineStatusVisibility?: 'everyone' | 'following_friends' | 'friends' | 'nobody';
+  } = {};
+  for (const part of parts) {
+    const [k, v] = part.split(':');
+    if (k === 'p') out.profileVisibility = v === 'r' ? 'private' : 'public';
+    if (k === 'a') {
+      out.activityVisibility =
+        v === 'ff' ? 'friends_followers' : v === 'f' ? 'friends' : v === 'r' ? 'private' : 'public';
+    }
+    if (k === 'o') {
+      out.onlineStatusVisibility =
+        v === 'ff' ? 'following_friends' : v === 'f' ? 'friends' : v === 'n' ? 'nobody' : 'everyone';
+    }
+  }
+  return out;
+}
+
 export function normalizeUserDoc(id: string, raw: Record<string, any>): UserProfile {
+  const decodedPrivacy = decodePrivacyNameColor(typeof raw.nameColor === 'string' ? raw.nameColor : undefined);
   const photoURL = normalizeImageString(
     raw.photoURL ||
       raw.photoUrl ||
@@ -681,7 +732,19 @@ export function normalizeUserDoc(id: string, raw: Record<string, any>): UserProf
     points: Number(raw.points ?? raw.rewardPoints ?? 0),
     isOnline: Boolean(raw.isOnline ?? true),
     showOnlineStatus: Boolean(raw.showOnlineStatus ?? true),
+    onlineStatusVisibility:
+      raw.onlineStatusVisibility ||
+      decodedPrivacy.onlineStatusVisibility ||
+      (raw.showOnlineStatus === false ? 'nobody' : 'everyone'),
     publicActivity: Boolean(raw.publicActivity ?? true),
+    activityVisibility:
+      raw.activityVisibility ||
+      decodedPrivacy.activityVisibility ||
+      (raw.publicActivity === false ? 'private' : 'public'),
+    profileVisibility:
+      raw.profileVisibility ||
+      decodedPrivacy.profileVisibility ||
+      'public',
     pinnedMomentsVisibility:
       raw.pinnedMomentsVisibility === 'network' ||
       raw.pinnedMomentsVisibility === 'following_friends' ||

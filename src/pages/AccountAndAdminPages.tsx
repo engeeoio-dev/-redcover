@@ -583,12 +583,7 @@ export const ProfilePage: React.FC = () => {
               {(() => {
                 if (profileUser.showOnlineStatus === false) return null;
                 const viewerUid = currentUser?.uid || '';
-                let onlineVis: OnlineStatusVisibility = profileUser.onlineStatusVisibility || 'everyone';
-                try {
-                  const raw = localStorage.getItem(`rc_privacy_prefs_${profileUser.uid}`);
-                  const parsed = raw ? JSON.parse(raw) : null;
-                  if (parsed?.onlineStatusVisibility) onlineVis = parsed.onlineStatusVisibility;
-                } catch {}
+                const onlineVis: OnlineStatusVisibility = profileUser.onlineStatusVisibility || 'everyone';
                 const isAcceptedFriend = profileFriendship?.status === 'accepted';
                 const ownerFollowsViewer =
                   Boolean(viewerUid) &&
@@ -704,12 +699,7 @@ export const ProfilePage: React.FC = () => {
 
       {(() => {
         const viewerUid = currentUser?.uid || '';
-        let profileVis: ProfileVisibility = profileUser.profileVisibility || 'public';
-        try {
-          const raw = localStorage.getItem(`rc_privacy_prefs_${profileUser.uid}`);
-          const parsed = raw ? JSON.parse(raw) : null;
-          if (parsed?.profileVisibility) profileVis = parsed.profileVisibility;
-        } catch {}
+        const profileVis: ProfileVisibility = profileUser.profileVisibility || 'public';
         const isAcceptedFriend = profileFriendship?.status === 'accepted';
         const ownerFollowsViewer =
           Boolean(viewerUid) &&
@@ -729,8 +719,8 @@ export const ProfilePage: React.FC = () => {
             </div>
           );
         }
-        return null;
-      })()}
+        return (
+          <>
 
       {/* Public Pinned Moments (+ Add & Visibility Settings for owner) */}
       {(() => {
@@ -911,12 +901,7 @@ export const ProfilePage: React.FC = () => {
               : []),
             { id: 'reviews', label: `Reviews (${userReviews.length})` },
             ...(isSelf || (() => {
-              let actVis: ActivityVisibility = profileUser.activityVisibility || (profileUser.publicActivity ? 'public' : 'private');
-              try {
-                const raw = localStorage.getItem(`rc_privacy_prefs_${profileUser.uid}`);
-                const parsed = raw ? JSON.parse(raw) : null;
-                if (parsed?.activityVisibility) actVis = parsed.activityVisibility;
-              } catch {}
+              const actVis: ActivityVisibility = profileUser.activityVisibility || (profileUser.publicActivity ? 'public' : 'private');
               const viewerIsFriend = friendships.some(
                 (f) => f.status === 'accepted' && ((f.requesterId === currentUser?.uid && f.receiverId === profileUser.uid) || (f.requesterId === profileUser.uid && f.receiverId === currentUser?.uid))
               );
@@ -1197,6 +1182,9 @@ export const ProfilePage: React.FC = () => {
           </p>
         </div>
       )}
+          </>
+        );
+      })()}
 
       {/* 12.4 Edit Profile Modal */}
       {editModalOpen && (
@@ -1828,27 +1816,31 @@ export const SettingsPage: React.FC = () => {
     activityVisibility: ActivityVisibility;
     profileVisibility: ProfileVisibility;
     onlineStatusVisibility: OnlineStatusVisibility;
-  }>(() => {
-    const fallbackAct: ActivityVisibility =
-      currentUser?.activityVisibility || (currentUser?.publicActivity === false ? 'private' : 'public');
-    const fallbackProf: ProfileVisibility = currentUser?.profileVisibility || 'public';
-    const fallbackOnline: OnlineStatusVisibility =
-      currentUser?.onlineStatusVisibility || (currentUser?.showOnlineStatus === false ? 'nobody' : 'everyone');
-    if (!currentUser) {
-      return { activityVisibility: fallbackAct, profileVisibility: fallbackProf, onlineStatusVisibility: fallbackOnline };
-    }
-    try {
-      const raw = localStorage.getItem(`rc_privacy_prefs_${currentUser.uid}`);
-      const parsed = raw ? JSON.parse(raw) : null;
-      return {
-        activityVisibility: parsed?.activityVisibility || fallbackAct,
-        profileVisibility: parsed?.profileVisibility || fallbackProf,
-        onlineStatusVisibility: parsed?.onlineStatusVisibility || fallbackOnline,
-      };
-    } catch {
-      return { activityVisibility: fallbackAct, profileVisibility: fallbackProf, onlineStatusVisibility: fallbackOnline };
-    }
+  }>({
+    activityVisibility:
+      currentUser?.activityVisibility || (currentUser?.publicActivity === false ? 'private' : 'public'),
+    profileVisibility: currentUser?.profileVisibility || 'public',
+    onlineStatusVisibility:
+      currentUser?.onlineStatusVisibility || (currentUser?.showOnlineStatus === false ? 'nobody' : 'everyone'),
   });
+
+  useEffect(() => {
+    if (!currentUser) return;
+    setPrivacyPrefs({
+      activityVisibility:
+        currentUser.activityVisibility || (currentUser.publicActivity === false ? 'private' : 'public'),
+      profileVisibility: currentUser.profileVisibility || 'public',
+      onlineStatusVisibility:
+        currentUser.onlineStatusVisibility || (currentUser.showOnlineStatus === false ? 'nobody' : 'everyone'),
+    });
+  }, [
+    currentUser?.uid,
+    currentUser?.activityVisibility,
+    currentUser?.profileVisibility,
+    currentUser?.onlineStatusVisibility,
+    currentUser?.publicActivity,
+    currentUser?.showOnlineStatus,
+  ]);
 
   const blockedFriendships = useMemo(() => {
     if (!currentUser) return [];

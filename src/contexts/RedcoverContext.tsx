@@ -43,6 +43,7 @@ import {
 import { handleFirestoreError, OperationType } from '../services/firebase/errorHandler';
 import {
   encodeCommentReplyText,
+  encodePrivacyNameColor,
   normalizeBookDoc,
   normalizeChapterDoc,
   normalizePostCommentDoc,
@@ -2821,42 +2822,23 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (updates.photoURL !== undefined) payload.photoURL = updates.photoURL.slice(0, 5000);
           if (updates.coverURL !== undefined) payload.coverURL = updates.coverURL.slice(0, 5000);
           if (updates.showOnlineStatus !== undefined) payload.showOnlineStatus = updates.showOnlineStatus;
-          if (updates.onlineStatusVisibility !== undefined) payload.onlineStatusVisibility = updates.onlineStatusVisibility;
           if (updates.publicActivity !== undefined) payload.publicActivity = updates.publicActivity;
           if (updates.pinnedMomentsVisibility !== undefined) payload.pinnedMomentsVisibility = updates.pinnedMomentsVisibility;
-          if (updates.activityVisibility !== undefined) payload.activityVisibility = updates.activityVisibility;
-          if (updates.profileVisibility !== undefined) payload.profileVisibility = updates.profileVisibility;
           if (updates.chatCardStyle !== undefined) payload.chatCardStyle = updates.chatCardStyle.slice(0, 6000);
 
-          try {
-            localStorage.setItem(
-              `rc_privacy_prefs_${firebaseUser.uid}`,
-              JSON.stringify({
-                activityVisibility: updatedProfile.activityVisibility,
-                profileVisibility: updatedProfile.profileVisibility,
-                onlineStatusVisibility: updatedProfile.onlineStatusVisibility,
-              })
-            );
-          } catch {}
-
-          try {
-            await updateDoc(doc(db, 'users', firebaseUser.uid), payload);
-          } catch (innerErr) {
-            if (
-              payload.activityVisibility !== undefined ||
-              payload.profileVisibility !== undefined ||
-              payload.onlineStatusVisibility !== undefined
-            ) {
-              delete payload.activityVisibility;
-              delete payload.profileVisibility;
-              delete payload.onlineStatusVisibility;
-              if (Object.keys(payload).length > 1) {
-                await updateDoc(doc(db, 'users', firebaseUser.uid), payload);
-              }
-            } else {
-              throw innerErr;
-            }
+          if (
+            updates.profileVisibility !== undefined ||
+            updates.activityVisibility !== undefined ||
+            updates.onlineStatusVisibility !== undefined
+          ) {
+            payload.nameColor = encodePrivacyNameColor({
+              profileVisibility: updatedProfile.profileVisibility,
+              activityVisibility: updatedProfile.activityVisibility,
+              onlineStatusVisibility: updatedProfile.onlineStatusVisibility,
+            });
           }
+
+          await updateDoc(doc(db, 'users', firebaseUser.uid), payload);
           // Card designs are stored only in the named Redcover database.
           // Older profile fields can still be mirrored for legacy readers.
           if (updates.chatCardStyle === undefined) {
@@ -2893,6 +2875,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         addToast('Account preferences updated.', 'success');
       } catch (error) {
         console.warn('Private settings notice:', error);
+        addToast('Could not save settings. Please try again.', 'error');
       }
     },
     [firebaseUser, syncPrivateInfoDoc, addToast]
