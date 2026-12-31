@@ -365,14 +365,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                         <span>Redcover Studio ↗</span>
                       </a>
                       <Link
-                        to="/settings"
-                        onClick={closeDropdown}
-                        className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#202020] dark:text-[#F5F5F7] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"
-                      >
-                        <Settings className="w-3.5 h-3.5 text-[#6E6E77] dark:text-[#9E9EA8]" />
-                        Settings
-                      </Link>
-                      <Link
                         to="/about"
                         onClick={closeDropdown}
                         className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#202020] dark:text-[#F5F5F7] hover:bg-[#FFF3F4] dark:hover:bg-[#121217]"

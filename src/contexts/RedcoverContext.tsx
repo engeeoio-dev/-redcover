@@ -260,7 +260,7 @@ interface RedcoverContextValue {
   ) => Promise<string>;
   deleteBook: (bookId: string, options?: { deleteWholeSeries?: boolean }) => Promise<void>;
   updateBookStatusAdmin: (bookId: string, status: Book['status']) => Promise<void>;
-  updateUserProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'username' | 'bio' | 'photoURL' | 'coverURL' | 'showOnlineStatus' | 'publicActivity' | 'pinnedMomentsVisibility' | 'chatCardStyle'>>) => Promise<void>;
+  updateUserProfile: (updates: Partial<Pick<UserProfile, 'displayName' | 'username' | 'bio' | 'photoURL' | 'coverURL' | 'showOnlineStatus' | 'onlineStatusVisibility' | 'publicActivity' | 'activityVisibility' | 'profileVisibility' | 'pinnedMomentsVisibility' | 'chatCardStyle'>>) => Promise<void>;
   updatePrivateSettings: (updates: Partial<Pick<UserPrivateInfo, 'readingReminders' | 'notificationSettings' | 'theme'>>) => Promise<void>;
   toggleFollowUser: (targetUser: UserProfile) => Promise<void>;
   removeFollowerUser: (followerUid: string) => Promise<void>;
@@ -2740,7 +2740,10 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           | 'photoURL'
           | 'coverURL'
           | 'showOnlineStatus'
+          | 'onlineStatusVisibility'
           | 'publicActivity'
+          | 'activityVisibility'
+          | 'profileVisibility'
           | 'pinnedMomentsVisibility'
           | 'chatCardStyle'
         >
@@ -2777,7 +2780,11 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...(updates.photoURL !== undefined ? { photoURL: updates.photoURL } : {}),
         ...(updates.coverURL !== undefined ? { coverURL: updates.coverURL } : {}),
         ...(updates.showOnlineStatus !== undefined ? { showOnlineStatus: updates.showOnlineStatus } : {}),
+        ...(updates.onlineStatusVisibility !== undefined ? { onlineStatusVisibility: updates.onlineStatusVisibility } : {}),
         ...(updates.publicActivity !== undefined ? { publicActivity: updates.publicActivity } : {}),
+        ...(updates.activityVisibility !== undefined ? { activityVisibility: updates.activityVisibility } : {}),
+        ...(updates.profileVisibility !== undefined ? { profileVisibility: updates.profileVisibility } : {}),
+        ...(updates.pinnedMomentsVisibility !== undefined ? { pinnedMomentsVisibility: updates.pinnedMomentsVisibility } : {}),
         ...(updates.chatCardStyle !== undefined ? { chatCardStyle: updates.chatCardStyle.slice(0, 6000) } : {}),
         updatedAt: new Date().toISOString(),
       };
@@ -2814,10 +2821,42 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (updates.photoURL !== undefined) payload.photoURL = updates.photoURL.slice(0, 5000);
           if (updates.coverURL !== undefined) payload.coverURL = updates.coverURL.slice(0, 5000);
           if (updates.showOnlineStatus !== undefined) payload.showOnlineStatus = updates.showOnlineStatus;
+          if (updates.onlineStatusVisibility !== undefined) payload.onlineStatusVisibility = updates.onlineStatusVisibility;
           if (updates.publicActivity !== undefined) payload.publicActivity = updates.publicActivity;
+          if (updates.pinnedMomentsVisibility !== undefined) payload.pinnedMomentsVisibility = updates.pinnedMomentsVisibility;
+          if (updates.activityVisibility !== undefined) payload.activityVisibility = updates.activityVisibility;
+          if (updates.profileVisibility !== undefined) payload.profileVisibility = updates.profileVisibility;
           if (updates.chatCardStyle !== undefined) payload.chatCardStyle = updates.chatCardStyle.slice(0, 6000);
 
-          await updateDoc(doc(db, 'users', firebaseUser.uid), payload);
+          try {
+            localStorage.setItem(
+              `rc_privacy_prefs_${firebaseUser.uid}`,
+              JSON.stringify({
+                activityVisibility: updatedProfile.activityVisibility,
+                profileVisibility: updatedProfile.profileVisibility,
+                onlineStatusVisibility: updatedProfile.onlineStatusVisibility,
+              })
+            );
+          } catch {}
+
+          try {
+            await updateDoc(doc(db, 'users', firebaseUser.uid), payload);
+          } catch (innerErr) {
+            if (
+              payload.activityVisibility !== undefined ||
+              payload.profileVisibility !== undefined ||
+              payload.onlineStatusVisibility !== undefined
+            ) {
+              delete payload.activityVisibility;
+              delete payload.profileVisibility;
+              delete payload.onlineStatusVisibility;
+              if (Object.keys(payload).length > 1) {
+                await updateDoc(doc(db, 'users', firebaseUser.uid), payload);
+              }
+            } else {
+              throw innerErr;
+            }
+          }
           // Card designs are stored only in the named Redcover database.
           // Older profile fields can still be mirrored for legacy readers.
           if (updates.chatCardStyle === undefined) {

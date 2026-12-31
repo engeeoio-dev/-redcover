@@ -38,6 +38,9 @@ export function isSystemAccount(account?: UserProfile | string | null): boolean 
 }
 
 export type PinnedMomentsVisibility = 'everyone' | 'network' | 'following_friends' | 'friends';
+export type ActivityVisibility = 'public' | 'friends_followers' | 'friends' | 'private';
+export type ProfileVisibility = 'public' | 'private';
+export type OnlineStatusVisibility = 'everyone' | 'following_friends' | 'friends' | 'nobody';
 
 export interface UserProfile {
   uid: string;
@@ -54,7 +57,10 @@ export interface UserProfile {
   points: number;
   isOnline: boolean;
   showOnlineStatus: boolean;
+  onlineStatusVisibility?: OnlineStatusVisibility;
   publicActivity: boolean;
+  activityVisibility?: ActivityVisibility;
+  profileVisibility?: ProfileVisibility;
   pinnedMomentsVisibility?: PinnedMomentsVisibility;
   role: UserRole;
   /** Public decoration shown on this reader's chat activity card. */

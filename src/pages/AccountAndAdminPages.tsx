@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, Navigate, useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { Book, Follow, Friendship, Moment, PinnedMomentsVisibility, UserProfile } from '../models/types';
+import { Book, Follow, Friendship, Moment, PinnedMomentsVisibility, ActivityVisibility, ProfileVisibility, OnlineStatusVisibility, UserProfile } from '../models/types';
 import {
   Edit3,
   UserPlus,
@@ -30,6 +30,7 @@ import {
   ChevronRight,
   User,
   X,
+  Menu,
 } from 'lucide-react';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { defaultDb, db, FIREBASE_PROJECT_INFO, functions } from '../services/firebase/firebaseConfig';
@@ -529,8 +530,19 @@ export const ProfilePage: React.FC = () => {
               ? { backgroundImage: `url(${profileUser.coverURL})`, backgroundSize: 'cover', backgroundPosition: 'center' }
               : undefined
           }
-          className="h-36 sm:h-48 bg-gradient-to-r from-[#FBE5E8] via-[#FFF3F4] to-[#FBE5E8] dark:from-[#2D1619] dark:to-[#16161A]"
-        />
+          className="relative h-36 sm:h-48 bg-gradient-to-r from-[#FBE5E8] via-[#FFF3F4] to-[#FBE5E8] dark:from-[#2D1619] dark:to-[#16161A]"
+        >
+          {isSelf && (
+            <Link
+              to="/settings"
+              aria-label="Settings"
+              title="Settings"
+              className="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md border border-white/20 hover:bg-black/55 transition-colors"
+            >
+              <Menu className="w-5 h-5" />
+            </Link>
+          )}
+        </div>
 
         <div className="px-4 sm:px-8 pb-5 sm:pb-6 -mt-10 flex flex-col justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-4">
@@ -565,12 +577,35 @@ export const ProfilePage: React.FC = () => {
                 </h1>
               </div>
               <p className="text-xs text-[#777780] dark:text-[#9E9EA9]">@{profileUser.username}</p>
-              {profileUser.showOnlineStatus !== false && (
-                <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-[#777780] dark:text-[#A4A4AE]" aria-live="polite">
-                  <span className={`h-2 w-2 rounded-full ${profilePresence.isOnline ? 'bg-emerald-500' : 'bg-[#A4A4AE]'}`} />
-                  {profilePresence.text}
-                </p>
-              )}
+              <p className="mt-0.5 text-[11px] font-semibold text-[#6E6E77] dark:text-[#A4A4AE]">
+                Book · {userPublishedBooks.length}
+              </p>
+              {(() => {
+                if (profileUser.showOnlineStatus === false) return null;
+                const viewerUid = currentUser?.uid || '';
+                let onlineVis: OnlineStatusVisibility = profileUser.onlineStatusVisibility || 'everyone';
+                try {
+                  const raw = localStorage.getItem(`rc_privacy_prefs_${profileUser.uid}`);
+                  const parsed = raw ? JSON.parse(raw) : null;
+                  if (parsed?.onlineStatusVisibility) onlineVis = parsed.onlineStatusVisibility;
+                } catch {}
+                const isAcceptedFriend = profileFriendship?.status === 'accepted';
+                const ownerFollowsViewer =
+                  Boolean(viewerUid) &&
+                  follows.some((f) => f.followerId === profileUser.uid && f.followingId === viewerUid);
+                const canSeeOnline =
+                  isSelf ||
+                  onlineVis === 'everyone' ||
+                  (onlineVis === 'following_friends' && (ownerFollowsViewer || isAcceptedFriend)) ||
+                  (onlineVis === 'friends' && isAcceptedFriend);
+                if (!canSeeOnline) return null;
+                return (
+                  <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-[#777780] dark:text-[#A4A4AE]" aria-live="polite">
+                    <span className={`h-2 w-2 rounded-full ${profilePresence.isOnline ? 'bg-emerald-500' : 'bg-[#A4A4AE]'}`} />
+                    {profilePresence.text}
+                  </p>
+                );
+              })()}
             </div>
           </div>
 
@@ -666,6 +701,36 @@ export const ProfilePage: React.FC = () => {
           <MutualFollowersPreview targetName={profileUser.displayName} people={mutualFollowers} />
         </div>
       </div>
+
+      {(() => {
+        const viewerUid = currentUser?.uid || '';
+        let profileVis: ProfileVisibility = profileUser.profileVisibility || 'public';
+        try {
+          const raw = localStorage.getItem(`rc_privacy_prefs_${profileUser.uid}`);
+          const parsed = raw ? JSON.parse(raw) : null;
+          if (parsed?.profileVisibility) profileVis = parsed.profileVisibility;
+        } catch {}
+        const isAcceptedFriend = profileFriendship?.status === 'accepted';
+        const ownerFollowsViewer =
+          Boolean(viewerUid) &&
+          follows.some((f) => f.followerId === profileUser.uid && f.followingId === viewerUid);
+        const isLockedPrivateProfile =
+          !isSelf && profileVis === 'private' && !ownerFollowsViewer && !isAcceptedFriend;
+        if (isLockedPrivateProfile) {
+          return (
+            <div className="rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] bg-white dark:bg-[#16161A] p-8 text-center space-y-2">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#E43136]/10 text-[#E43136]">
+                <Ban className="h-5 w-5" />
+              </div>
+              <h3 className="text-sm font-bold text-[#202020] dark:text-white">This Account is Private</h3>
+              <p className="text-xs text-[#777780] dark:text-[#9E9EA9] max-w-sm mx-auto">
+                Only people {profileUser.displayName} follows and accepted friends can view their books, pinned moments, and activity.
+              </p>
+            </div>
+          );
+        }
+        return null;
+      })()}
 
       {/* Public Pinned Moments (+ Add & Visibility Settings for owner) */}
       {(() => {
@@ -845,7 +910,24 @@ export const ProfilePage: React.FC = () => {
                 }]
               : []),
             { id: 'reviews', label: `Reviews (${userReviews.length})` },
-            ...(profileUser.publicActivity || isSelf
+            ...(isSelf || (() => {
+              let actVis: ActivityVisibility = profileUser.activityVisibility || (profileUser.publicActivity ? 'public' : 'private');
+              try {
+                const raw = localStorage.getItem(`rc_privacy_prefs_${profileUser.uid}`);
+                const parsed = raw ? JSON.parse(raw) : null;
+                if (parsed?.activityVisibility) actVis = parsed.activityVisibility;
+              } catch {}
+              const viewerIsFriend = friendships.some(
+                (f) => f.status === 'accepted' && ((f.requesterId === currentUser?.uid && f.receiverId === profileUser.uid) || (f.requesterId === profileUser.uid && f.receiverId === currentUser?.uid))
+              );
+              const viewerFollows = follows.some(
+                (f) => f.followerId === currentUser?.uid && f.followingId === profileUser.uid
+              );
+              if (actVis === 'public') return true;
+              if (actVis === 'friends_followers') return viewerIsFriend || viewerFollows;
+              if (actVis === 'friends') return viewerIsFriend;
+              return false;
+            })()
               ? [{ id: 'activity' as const, label: 'Reading Activity' }]
               : []),
             { id: 'followers', label: `Followers (${displayedConnectionCounts.followersCount})` },
@@ -1730,23 +1812,119 @@ export const SettingsPage: React.FC = () => {
     isAdmin,
     books,
     users,
+    friendships,
+    removeFriendship,
     realtimeSyncCount,
     lastSyncedAt,
     defaultDbCount,
     setTheme,
     updateUserProfile,
     updatePrivateSettings,
+    addToast,
     logout,
   } = useRedcover();
 
+  const [privacyPrefs, setPrivacyPrefs] = useState<{
+    activityVisibility: ActivityVisibility;
+    profileVisibility: ProfileVisibility;
+    onlineStatusVisibility: OnlineStatusVisibility;
+  }>(() => {
+    const fallbackAct: ActivityVisibility =
+      currentUser?.activityVisibility || (currentUser?.publicActivity === false ? 'private' : 'public');
+    const fallbackProf: ProfileVisibility = currentUser?.profileVisibility || 'public';
+    const fallbackOnline: OnlineStatusVisibility =
+      currentUser?.onlineStatusVisibility || (currentUser?.showOnlineStatus === false ? 'nobody' : 'everyone');
+    if (!currentUser) {
+      return { activityVisibility: fallbackAct, profileVisibility: fallbackProf, onlineStatusVisibility: fallbackOnline };
+    }
+    try {
+      const raw = localStorage.getItem(`rc_privacy_prefs_${currentUser.uid}`);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return {
+        activityVisibility: parsed?.activityVisibility || fallbackAct,
+        profileVisibility: parsed?.profileVisibility || fallbackProf,
+        onlineStatusVisibility: parsed?.onlineStatusVisibility || fallbackOnline,
+      };
+    } catch {
+      return { activityVisibility: fallbackAct, profileVisibility: fallbackProf, onlineStatusVisibility: fallbackOnline };
+    }
+  });
+
+  const blockedFriendships = useMemo(() => {
+    if (!currentUser) return [];
+    return friendships.filter(
+      (f) =>
+        f.status === 'blocked' &&
+        (f.requesterId === currentUser.uid || f.receiverId === currentUser.uid)
+    );
+  }, [friendships, currentUser]);
+
   return (
-    <div className="max-w-3xl mx-auto space-y-8">
+    <div className="max-w-3xl mx-auto space-y-6 pb-8">
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold">Account Settings</h1>
+        <h1 className="font-display text-2xl sm:text-3xl font-bold">Settings</h1>
         <p className="text-sm text-[#777780]">
-          Manage your reading preferences and privacy controls.
+          Manage your profile privacy, activity visibility, notifications, and appearance.
         </p>
       </div>
+
+      {/* 1. Account & Activity Shortcuts */}
+      {currentUser && (
+        <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <UserAvatar user={currentUser} size="md" showPresence={false} />
+              <div className="min-w-0">
+                <p className="text-sm font-bold truncate">{currentUser.displayName}</p>
+                <p className="text-xs text-[#777780] truncate">
+                  @{currentUser.username} {privateInfo?.email ? `· ${privateInfo.email}` : ''}
+                </p>
+              </div>
+            </div>
+            <Link
+              to={`/profile/${currentUser.uid}`}
+              className="shrink-0 px-3 py-1.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] text-xs font-semibold"
+            >
+              View Profile
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[#F1F1F4] dark:border-[#2C2C35]">
+            <Link
+              to="/hub/books"
+              className="p-3 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#EFEFF3] dark:border-[#252530] hover:border-[#E43136] transition-colors"
+            >
+              <Bookmark className="w-4 h-4 text-[#E43136] mb-1.5" />
+              <p className="text-xs font-semibold">Saved Books</p>
+              <p className="text-[10px] text-[#777780]">Your library</p>
+            </Link>
+            <Link
+              to={`/profile/${currentUser.uid}`}
+              className="p-3 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#EFEFF3] dark:border-[#252530] hover:border-[#E43136] transition-colors"
+            >
+              <Sparkles className="w-4 h-4 text-[#E43136] mb-1.5" />
+              <p className="text-xs font-semibold">Saved Moments</p>
+              <p className="text-[10px] text-[#777780]">Pins & archive</p>
+            </Link>
+            <Link
+              to="/explore"
+              className="p-3 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#EFEFF3] dark:border-[#252530] hover:border-[#E43136] transition-colors"
+            >
+              <Award className="w-4 h-4 text-[#E43136] mb-1.5" />
+              <p className="text-xs font-semibold">Discover</p>
+              <p className="text-[10px] text-[#777780]">Browse books</p>
+            </Link>
+            <Link
+              to="/hub/history"
+              className="p-3 rounded-xl bg-[#FAFAFB] dark:bg-[#0F0F12] border border-[#EFEFF3] dark:border-[#252530] hover:border-[#E43136] transition-colors"
+            >
+              <Eye className="w-4 h-4 text-[#E43136] mb-1.5" />
+              <p className="text-xs font-semibold">History</p>
+              <p className="text-[10px] text-[#777780]">Recent reads</p>
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Developer / Admin-Only Firebase Diagnostics Card */}
       {isAdmin && (
@@ -1774,100 +1952,310 @@ export const SettingsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Preferences */}
-      <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-6 space-y-5">
-        <h2 className="text-base font-semibold">Preferences & Privacy</h2>
-
-        <div className="py-2 border-b border-[#F1F1F4] dark:border-[#2C2C35] space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium">Platform Themes</p>
-              <p className="text-xs text-[#777780]">
-                Choose the appearance that feels right for Redcover.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {[
-              { id: 'light', label: 'Classic Light', icon: '☀️', desc: 'Clean crisp paper white' },
-              { id: 'aurora-dark', label: 'Aurora Dark', icon: '🌌', desc: 'Bright aurora ribbons over deep midnight glass' },
-            ].map((t) => {
-              const isSelected = theme === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTheme(t.id as any)}
-                  className={`p-3 rounded-2xl text-left border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-[#E43136] bg-[#E43136]/10 ring-2 ring-[#E43136]'
-                      : 'border-[#DDDDE3] dark:border-[#2C2C35] hover:border-black/30'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm font-bold flex items-center gap-1.5">
-                      <span>{t.icon}</span>
-                      <span>{t.label}</span>
-                    </span>
-                    {isSelected && (
-                      <span className="w-2 h-2 rounded-full bg-[#E43136]"></span>
-                    )}
-                  </div>
-                  <p className="text-xs text-[#777780]">{t.desc}</p>
-                </button>
-              );
-            })}
-          </div>
+      {/* 2. Appearance */}
+      <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-semibold">Appearance</h2>
+          <p className="text-xs text-[#777780]">Choose the theme that feels right for Redcover.</p>
         </div>
 
-        {currentUser && (
-          <>
-            <div className="flex items-center justify-between py-2 border-b border-[#F1F1F4] dark:border-[#2C2C35]">
-              <div>
-                <p className="text-sm font-medium">Show Online Status</p>
-                <p className="text-xs text-[#777780]">Allow friends to see when you are active on Redcover</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={currentUser.showOnlineStatus}
-                onChange={(e) => updateUserProfile({ showOnlineStatus: e.target.checked })}
-                className="w-4 h-4 accent-[#E43136] cursor-pointer"
-              />
-            </div>
-
-            <div className="flex items-center justify-between py-2 border-b border-[#F1F1F4] dark:border-[#2C2C35]">
-              <div>
-                <p className="text-sm font-medium">Public Reading Activity</p>
-                <p className="text-xs text-[#777780]">Display your reading progress on your public profile</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={currentUser.publicActivity}
-                onChange={(e) => updateUserProfile({ publicActivity: e.target.checked })}
-                className="w-4 h-4 accent-[#E43136] cursor-pointer"
-              />
-            </div>
-
-            <div className="flex items-center justify-between py-2">
-              <div>
-                <p className="text-sm font-medium">Daily Reading Reminders</p>
-                <p className="text-xs text-[#777780]">Choose whether to receive daily reading reminders</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={privateInfo?.readingReminders ?? true}
-                onChange={(e) => updatePrivateSettings({ readingReminders: e.target.checked })}
-                className="w-4 h-4 accent-[#E43136] cursor-pointer"
-              />
-            </div>
-          </>
-        )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {[
+            { id: 'light', label: 'Classic Light', icon: '☀️', desc: 'Clean crisp paper white' },
+            { id: 'aurora-dark', label: 'Aurora Dark', icon: '🌌', desc: 'Bright aurora ribbons over deep midnight glass' },
+          ].map((t) => {
+            const isSelected = theme === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTheme(t.id as any)}
+                className={`p-3 rounded-2xl text-left border transition-all cursor-pointer ${
+                  isSelected
+                    ? 'border-[#E43136] bg-[#E43136]/10 ring-2 ring-[#E43136]'
+                    : 'border-[#DDDDE3] dark:border-[#2C2C35] hover:border-black/30'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-sm font-bold flex items-center gap-1.5">
+                    <span>{t.icon}</span>
+                    <span>{t.label}</span>
+                  </span>
+                  {isSelected && <span className="w-2 h-2 rounded-full bg-[#E43136]" />}
+                </div>
+                <p className="text-xs text-[#777780]">{t.desc}</p>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Administration & Account Actions */}
-      <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
+      {/* 3. Privacy & Visibility Controls */}
+      {currentUser && (
+        <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-6 space-y-5">
+          <div>
+            <h2 className="text-base font-semibold">Privacy & Visibility</h2>
+            <p className="text-xs text-[#777780]">Control who can view your profile, reading activity, and pinned moments.</p>
+          </div>
+
+          {/* Profile Privacy: Public vs Private */}
+          <div className="py-2 border-b border-[#F1F1F4] dark:border-[#2C2C35] space-y-2.5">
+            <div>
+              <p className="text-sm font-medium">Profile Privacy</p>
+              <p className="text-xs text-[#777780]">
+                Private profiles only show content to people you follow & accepted friends.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: 'public', label: 'Public Profile', desc: 'Anyone can view' },
+                  { id: 'private', label: 'Private Profile', desc: 'Following & friends only' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setPrivacyPrefs((p) => ({ ...p, profileVisibility: opt.id }));
+                    void updateUserProfile({ profileVisibility: opt.id });
+                    addToast(`Profile set to ${opt.label}`, 'success');
+                  }}
+                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    privacyPrefs.profileVisibility === opt.id
+                      ? 'border-[#E43136] bg-[#E43136]/10'
+                      : 'border-[#DDDDE3] dark:border-[#2C2C35] hover:border-black/25'
+                  }`}
+                >
+                  <p className="text-xs font-semibold">{opt.label}</p>
+                  <p className="text-[10px] text-[#777780]">{opt.desc}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Activity Visibility */}
+          <div className="py-2 border-b border-[#F1F1F4] dark:border-[#2C2C35] space-y-2.5">
+            <div>
+              <p className="text-sm font-medium">Reading Activity Visibility</p>
+              <p className="text-xs text-[#777780]">Choose who can see your Reading Activity tab.</p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {(
+                [
+                  { id: 'public', label: 'Public' },
+                  { id: 'friends_followers', label: 'Friends & Followers' },
+                  { id: 'friends', label: 'Friends Only' },
+                  { id: 'private', label: 'Only Me' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setPrivacyPrefs((p) => ({ ...p, activityVisibility: opt.id }));
+                    void updateUserProfile({
+                      activityVisibility: opt.id,
+                      publicActivity: opt.id !== 'private',
+                    });
+                    addToast(`Reading activity: ${opt.label}`, 'success');
+                  }}
+                  className={`py-2 px-2.5 rounded-xl border text-xs font-semibold text-center transition-all cursor-pointer ${
+                    privacyPrefs.activityVisibility === opt.id
+                      ? 'border-[#E43136] bg-[#E43136] text-white'
+                      : 'border-[#DDDDE3] dark:border-[#2C2C35] hover:border-black/25'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Pinned Moments Visibility */}
+          <div className="py-2 border-b border-[#F1F1F4] dark:border-[#2C2C35] space-y-2.5">
+            <div>
+              <p className="text-sm font-medium">Pinned Moments Visibility</p>
+              <p className="text-xs text-[#777780]">Choose who can see your Pinned Moments on your profile.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: 'everyone', label: 'Everyone' },
+                  { id: 'network', label: 'Followers, Following & Friends' },
+                  { id: 'following_friends', label: 'Following & Friends' },
+                  { id: 'friends', label: 'Friends Only' },
+                ] as const
+              ).map((opt) => {
+                const active = (currentUser.pinnedMomentsVisibility || 'everyone') === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      void updateUserProfile({ pinnedMomentsVisibility: opt.id });
+                      addToast(`Pinned moments: ${opt.label}`, 'success');
+                    }}
+                    className={`py-2 px-3 rounded-xl border text-xs font-semibold text-left transition-all cursor-pointer ${
+                      active
+                        ? 'border-[#E43136] bg-[#E43136]/10 text-[#E43136]'
+                        : 'border-[#DDDDE3] dark:border-[#2C2C35] hover:border-black/25'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Who can see Online Status */}
+          <div className="py-2 space-y-2.5">
+            <div>
+              <p className="text-sm font-medium">Who Can See Online Status</p>
+              <p className="text-xs text-[#777780]">Choose who can see when you are active on Redcover.</p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {(
+                [
+                  { id: 'everyone', label: 'Everyone' },
+                  { id: 'following_friends', label: 'Following & Friends' },
+                  { id: 'friends', label: 'Friends Only' },
+                  { id: 'nobody', label: 'Nobody' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setPrivacyPrefs((p) => ({ ...p, onlineStatusVisibility: opt.id }));
+                    void updateUserProfile({
+                      onlineStatusVisibility: opt.id,
+                      showOnlineStatus: opt.id !== 'nobody',
+                    });
+                    addToast(`Online status: ${opt.label}`, 'success');
+                  }}
+                  className={`py-2 px-2.5 rounded-xl border text-xs font-semibold text-center transition-all cursor-pointer ${
+                    privacyPrefs.onlineStatusVisibility === opt.id
+                      ? 'border-[#E43136] bg-[#E43136] text-white'
+                      : 'border-[#DDDDE3] dark:border-[#2C2C35] hover:border-black/25'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Notifications & Reminders */}
+      {currentUser && (
+        <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-6 space-y-4">
+          <h2 className="text-base font-semibold">Notifications & Reminders</h2>
+
+          <div className="py-2 border-b border-[#F1F1F4] dark:border-[#2C2C35] space-y-2.5">
+            <p className="text-sm font-medium">Notification Level</p>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'important', label: 'Important' },
+                  { id: 'none', label: 'Muted' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    void updatePrivateSettings({ notificationSettings: opt.id });
+                    addToast(`Notifications: ${opt.label}`, 'success');
+                  }}
+                  className={`py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all ${
+                    (privateInfo?.notificationSettings || 'all') === opt.id
+                      ? 'border-[#E43136] bg-[#E43136] text-white'
+                      : 'border-[#DDDDE3] dark:border-[#2C2C35] hover:border-black/25'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between py-1">
+            <div>
+              <p className="text-sm font-medium">Daily Reading Reminders</p>
+              <p className="text-xs text-[#777780]">Receive gentle daily reading reminders</p>
+            </div>
+            <input
+              type="checkbox"
+              checked={privateInfo?.readingReminders ?? true}
+              onChange={(e) => updatePrivateSettings({ readingReminders: e.target.checked })}
+              className="w-4 h-4 accent-[#E43136] cursor-pointer"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 5. Blocked Users */}
+      {currentUser && (
+        <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-6 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Ban className="w-4 h-4 text-[#E43136]" />
+              <h2 className="text-base font-semibold">Blocked Accounts ({blockedFriendships.length})</h2>
+            </div>
+          </div>
+          {blockedFriendships.length === 0 ? (
+            <p className="text-xs text-[#777780]">You haven't blocked anyone.</p>
+          ) : (
+            <div className="divide-y divide-[#F1F1F4] dark:divide-[#2C2C35]">
+              {blockedFriendships.map((f) => {
+                const otherUid = f.requesterId === currentUser.uid ? f.receiverId : f.requesterId;
+                const blockedUser = users.find((u) => u.uid === otherUid);
+                return (
+                  <div key={f.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <UserAvatar user={blockedUser} name={blockedUser?.displayName || 'User'} size="sm" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate">{blockedUser?.displayName || 'Reader'}</p>
+                        <p className="text-[10px] text-[#777780] truncate">@{blockedUser?.username || otherUid}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await removeFriendship(f.id);
+                        addToast('User unblocked.', 'info');
+                      }}
+                      className="px-3 py-1 rounded-lg border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold hover:border-[#E43136] hover:text-[#E43136] cursor-pointer"
+                    >
+                      Unblock
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 6. About, Support & Sign Out */}
+      <div className="bg-white dark:bg-[#16161A] rounded-2xl border border-[#DDDDE3] dark:border-[#2C2C35] p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            to="/about"
+            className="py-2 px-3.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] text-xs font-semibold"
+          >
+            About Redcover
+          </Link>
+          <Link
+            to="/contact"
+            className="py-2 px-3.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136] text-xs font-semibold"
+          >
+            Contact Support
+          </Link>
           {isAdmin && (
             <Link
               to="/admin"
@@ -1883,7 +2271,7 @@ export const SettingsPage: React.FC = () => {
           <button
             type="button"
             onClick={logout}
-            className="py-2 px-4 rounded-xl bg-[#D9363E] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="py-2 px-4 rounded-xl bg-[#D9363E] hover:bg-[#B9272D] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             Sign Out
