@@ -10,29 +10,60 @@ import { AppLayout } from './components/layout/AppLayout';
 import { TOGETHER_SERVERS_ENABLED } from './config/featureFlags';
 import { isStudioHost, isStudioPathname } from './config/studio';
 
-const HomePage = React.lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
-const ExplorePage = React.lazy(() => import('./pages/ExploreAndSearchPage').then((m) => ({ default: m.ExplorePage })));
-const SearchPage = React.lazy(() => import('./pages/ExploreAndSearchPage').then((m) => ({ default: m.SearchPage })));
-const BookDetailsPage = React.lazy(() => import('./pages/BookDetailsAndReaderPage').then((m) => ({ default: m.BookDetailsPage })));
-const ReaderPage = React.lazy(() => import('./pages/BookDetailsAndReaderPage').then((m) => ({ default: m.ReaderPage })));
-const GraphicNovelReaderPage = React.lazy(() => import('./pages/GraphicNovelReaderPage').then((m) => ({ default: m.GraphicNovelReaderPage })));
-const GraphicNovelSeriesPage = React.lazy(() => import('./pages/GraphicNovelSeriesPage').then((m) => ({ default: m.GraphicNovelSeriesPage })));
-const CoReadingRoomPage = React.lazy(() => import('./pages/CoReadingRoomPage').then((m) => ({ default: m.CoReadingRoomPage })));
-const HubPage = React.lazy(() => import('./pages/HubPage').then((m) => ({ default: m.HubPage })));
-const CreateBookPage = React.lazy(() => import('./pages/CreateBookPage').then((m) => ({ default: m.CreateBookPage })));
-const StudioPage = React.lazy(() => import('./pages/StudioPage').then((m) => ({ default: m.StudioPage })));
-const ProfilePage = React.lazy(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.ProfilePage })));
-const NotificationsPage = React.lazy(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.NotificationsPage })));
-const SettingsPage = React.lazy(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.SettingsPage })));
-const AdminPage = React.lazy(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.AdminPage })));
-const AuthPage = React.lazy(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.AuthPage })));
-const AnalyticsPage = React.lazy(() => import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
-const AboutPage = React.lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
-const ContactPage = React.lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
-const PrivacyPolicyPage = React.lazy(() => import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })));
-const TermsPage = React.lazy(() => import('./pages/TermsPage').then((m) => ({ default: m.TermsPage })));
-const CommunityGuidelinesPage = React.lazy(() => import('./pages/CommunityGuidelinesPage').then((m) => ({ default: m.CommunityGuidelinesPage })));
-const CopyrightPolicyPage = React.lazy(() => import('./pages/CopyrightPolicyPage').then((m) => ({ default: m.CopyrightPolicyPage })));
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  importer: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return React.lazy(async () => {
+    try {
+      const mod = await importer();
+      try {
+        sessionStorage.removeItem('rc_chunk_reload_at');
+      } catch {}
+      return mod;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error || '');
+      const isChunkError =
+        msg.includes('Failed to fetch dynamically imported module') ||
+        msg.includes('Importing a module script failed') ||
+        msg.includes('error loading dynamically imported module');
+      if (isChunkError && typeof window !== 'undefined') {
+        try {
+          const last = Number(sessionStorage.getItem('rc_chunk_reload_at') || 0);
+          if (Date.now() - last > 10_000) {
+            sessionStorage.setItem('rc_chunk_reload_at', String(Date.now()));
+            window.location.reload();
+            return new Promise<never>(() => {});
+          }
+        } catch {}
+      }
+      throw error;
+    }
+  });
+}
+
+const HomePage = lazyWithRetry(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const ExplorePage = lazyWithRetry(() => import('./pages/ExploreAndSearchPage').then((m) => ({ default: m.ExplorePage })));
+const SearchPage = lazyWithRetry(() => import('./pages/ExploreAndSearchPage').then((m) => ({ default: m.SearchPage })));
+const BookDetailsPage = lazyWithRetry(() => import('./pages/BookDetailsAndReaderPage').then((m) => ({ default: m.BookDetailsPage })));
+const ReaderPage = lazyWithRetry(() => import('./pages/BookDetailsAndReaderPage').then((m) => ({ default: m.ReaderPage })));
+const GraphicNovelReaderPage = lazyWithRetry(() => import('./pages/GraphicNovelReaderPage').then((m) => ({ default: m.GraphicNovelReaderPage })));
+const GraphicNovelSeriesPage = lazyWithRetry(() => import('./pages/GraphicNovelSeriesPage').then((m) => ({ default: m.GraphicNovelSeriesPage })));
+const CoReadingRoomPage = lazyWithRetry(() => import('./pages/CoReadingRoomPage').then((m) => ({ default: m.CoReadingRoomPage })));
+const HubPage = lazyWithRetry(() => import('./pages/HubPage').then((m) => ({ default: m.HubPage })));
+const CreateBookPage = lazyWithRetry(() => import('./pages/CreateBookPage').then((m) => ({ default: m.CreateBookPage })));
+const StudioPage = lazyWithRetry(() => import('./pages/StudioPage').then((m) => ({ default: m.StudioPage })));
+const ProfilePage = lazyWithRetry(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.ProfilePage })));
+const NotificationsPage = lazyWithRetry(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.NotificationsPage })));
+const SettingsPage = lazyWithRetry(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.SettingsPage })));
+const AdminPage = lazyWithRetry(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.AdminPage })));
+const AuthPage = lazyWithRetry(() => import('./pages/AccountAndAdminPages').then((m) => ({ default: m.AuthPage })));
+const AnalyticsPage = lazyWithRetry(() => import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
+const AboutPage = lazyWithRetry(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
+const ContactPage = lazyWithRetry(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
+const PrivacyPolicyPage = lazyWithRetry(() => import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })));
+const TermsPage = lazyWithRetry(() => import('./pages/TermsPage').then((m) => ({ default: m.TermsPage })));
+const CommunityGuidelinesPage = lazyWithRetry(() => import('./pages/CommunityGuidelinesPage').then((m) => ({ default: m.CommunityGuidelinesPage })));
+const CopyrightPolicyPage = lazyWithRetry(() => import('./pages/CopyrightPolicyPage').then((m) => ({ default: m.CopyrightPolicyPage })));
 
 const AuthLoading: React.FC = () => (
   <div className="min-h-[60vh] flex items-center justify-center bg-white dark:bg-[#121216]">
