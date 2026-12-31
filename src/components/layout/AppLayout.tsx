@@ -28,6 +28,7 @@ import { PublicFooter } from './PublicFooter';
 import { subscribeTogetherServers } from '../../services/firebase/togetherServerService';
 import { subscribeUserPresence, UserPresenceState } from '../../services/firebase/presenceService';
 import { TOGETHER_SERVERS_ENABLED } from '../../config/featureFlags';
+import { isReadingInviteExpired } from '../notifications/notificationBundles';
 
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
@@ -141,6 +142,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       (inv) =>
         inv.inviteeId === currentUser.uid &&
         inv.status === 'pending' &&
+        !isReadingInviteExpired(inv.createdAt) &&
         !dismissedInvitesRef.current.has(inv.id)
     );
     if (pending) {
@@ -397,7 +399,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
                           {[
-                            { id: 'aurora-light', label: '🌌 Aurora Light', bg: 'linear-gradient(135deg, #E7FBFF, #E9E1FF 58%, #FFE0F0)', text: '#302458' },
+                            { id: 'light', label: '☀️ Classic Light', bg: 'linear-gradient(135deg, #FFFFFF, #F4F4F8)', text: '#202020' },
                             { id: 'aurora-dark', label: '🌌 Aurora Dark', bg: 'linear-gradient(135deg, #111831, #7738A8, #28BDEB)', text: '#FFFFFF' },
                           ].map((t) => {
                             const isSelected = theme === t.id;

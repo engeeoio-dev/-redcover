@@ -187,31 +187,33 @@
   gap: 8px;
 }
 .chat-activity-card {
-  background: linear-gradient(150deg, #171721 0%, #211828 58%, #131823 100%);
-  border-color: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(155deg, #ffffff 0%, #faf9fd 60%, #f3f2fa 100%);
+  border-color: #e4e4ee;
   transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
 }
 .dark .chat-activity-card {
-  background: linear-gradient(150deg, #14141d 0%, #1e1626 58%, #111622 100%);
+  background: linear-gradient(150deg, #151520 0%, #201728 58%, #121824 100%);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 .chat-activity-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(10, 10, 22, 0.28);
+  box-shadow: 0 10px 24px rgba(32, 32, 54, 0.08);
 }
 .dark .chat-activity-card:hover { box-shadow: 0 14px 30px rgba(0, 0, 0, .42); }
 .chat-activity-card-unread {
-  background: linear-gradient(150deg, #2b1521 0%, #25172d 58%, #171d2e 100%);
+  background: linear-gradient(155deg, #fff5f6 0%, #fdf4fa 58%, #f5f3ff 100%);
 }
 .dark .chat-activity-card-unread {
   background: linear-gradient(150deg, #2f1723 0%, #271830 58%, #182032 100%);
 }
 .chat-activity-avatar { background: linear-gradient(135deg, #fb7185, #a855f7 55%, #38bdf8); }
 .chat-activity-card-bottom {
-  background: rgba(10, 10, 16, 0.72);
-  border-top-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.85);
+  border-top-color: rgba(0, 0, 0, 0.06);
 }
 .dark .chat-activity-card-bottom {
   background: rgba(7, 9, 16, 0.78);
+  border-top-color: rgba(255, 255, 255, 0.08);
 }
 .chat-card-inline-menu {
   position: absolute;

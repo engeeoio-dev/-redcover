@@ -578,6 +578,12 @@ export const BookDetailsPage: React.FC = () => {
   const [followAuthorBusy, setFollowAuthorBusy] = useState(false);
 
   useEffect(() => {
+    if (searchParams.get('openComments') === '1' && book) {
+      setShowCommentsModal(true);
+    }
+  }, [searchParams, book?.id]);
+
+  useEffect(() => {
     if (!showCommentsModal) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';

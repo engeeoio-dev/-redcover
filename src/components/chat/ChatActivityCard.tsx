@@ -80,7 +80,7 @@ const CardIdentityText: React.FC<{ name: string; username: string }> = ({ name, 
 
   return <div className="min-w-0 flex-1 pt-0.5">
     <div ref={nameBox} className="overflow-hidden"><span ref={nameText} title={name} className="inline-block whitespace-nowrap text-[12px] font-extrabold leading-[1.15] sm:text-sm">{name}</span></div>
-    <div ref={userBox} className="mt-1 overflow-hidden"><span ref={userText} title={`@${username}`} className="inline-block whitespace-nowrap text-[10px] font-medium text-white/80">@{username}</span></div>
+    <div ref={userBox} className="mt-1 overflow-hidden"><span ref={userText} title={`@${username}`} className="inline-block whitespace-nowrap text-[10px] font-medium opacity-75">@{username}</span></div>
   </div>;
 };
 
@@ -130,6 +130,7 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
   const activityLabel = user?.showOnlineStatus === false ? '' : presenceStatus.isOnline ? 'Active now' : presenceStatus.text || 'Activity unavailable';
   const cardStyle = parseChatCardStyle(user?.chatCardStyle);
   const cardPreset = cardStyle?.presetId ? CHAT_CARD_PRESETS.find((preset) => preset.id === cardStyle.presetId) : undefined;
+  const hasCustomTopBg = Boolean(cardStyle?.backgroundUrl || cardPreset);
   return <>
     <div ref={cardRef} role="button" tabIndex={0} aria-label={`Open chat with ${name}`} aria-haspopup="menu"
       onPointerDown={(e) => { if (e.button !== 0) return; held.current = false; start.current = { x: e.clientX, y: e.clientY }; cancel(); hold.current = setTimeout(openMenu, 480); }}
@@ -138,13 +139,17 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
       onContextMenu={(e) => { e.preventDefault(); cancel(); openMenu(); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); openMenu(); } }}
       onClick={(event) => { if (held.current) { held.current = false; return; } onOpen(event.currentTarget.getBoundingClientRect()); }}
-      className={`chat-activity-card relative flex h-auto w-[150px] aspect-[20/23] min-w-0 cursor-pointer select-none flex-col overflow-hidden rounded-[1.15rem] border text-left shadow-sm transition-[border-color,border-width,box-shadow] duration-200 ${unread ? 'chat-activity-card-unread border-2 border-[#E43136] shadow-[0_0_0_1px_rgba(228,49,54,0.12)]' : 'border-[#DDDDE5] dark:border-[#34343E]'}`}>
+      className={`chat-activity-card relative flex h-auto w-[150px] aspect-[20/23] min-w-0 cursor-pointer select-none flex-col overflow-hidden rounded-[1.15rem] border text-left shadow-sm transition-[border-color,border-width,box-shadow] duration-200 ${unread ? 'chat-activity-card-unread border-2 border-[#E43136] shadow-[0_0_0_1px_rgba(228,49,54,0.12)]' : 'border-[#E2E2EC] dark:border-[#34343E]'}`}>
       <div className="chat-activity-card-top relative flex min-h-0 flex-[2] flex-col p-2.5 sm:p-3">
         {cardStyle?.backgroundUrl && <div aria-hidden="true" className="absolute inset-0" style={{ backgroundImage: `linear-gradient(135deg,rgba(9,12,24,.32),rgba(25,12,35,.44)),url("${cardStyle.backgroundUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center' }} />}
         {!cardStyle?.backgroundUrl && cardPreset && <div aria-hidden="true" className="absolute inset-0" style={{ background: cardPreset.background }} />}
         {cardStyle?.emoji && <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-3 z-[1] text-3xl drop-shadow-lg">{cardStyle.emoji}</span>}
-        {pinned && <Pin aria-label="Pinned" className="absolute right-2 top-2 z-[2] h-3.5 w-3.5 fill-white text-white drop-shadow" />}
-        <div className="relative z-[1] flex min-w-0 items-start gap-1.5 rounded-2xl border border-white/20 bg-black/15 p-2 pr-7 text-white shadow-sm backdrop-blur-[2px] [text-shadow:0_1px_3px_rgba(0,0,0,0.8)] sm:gap-2 sm:p-2.5 sm:pr-7">
+        {pinned && <Pin aria-label="Pinned" className={`absolute right-2 top-2 z-[2] h-3.5 w-3.5 drop-shadow ${hasCustomTopBg ? 'fill-white text-white' : 'fill-[#E43136] text-[#E43136] dark:fill-white dark:text-white'}`} />}
+        <div className={`relative z-[1] flex min-w-0 items-start gap-1.5 rounded-2xl border p-2 pr-7 shadow-xs backdrop-blur-[2px] sm:gap-2 sm:p-2.5 sm:pr-7 ${
+          hasCustomTopBg
+            ? 'border-white/20 bg-black/25 text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.8)]'
+            : 'border-[#E6E6F0] bg-white/80 text-[#202020] dark:border-white/15 dark:bg-black/25 dark:text-white dark:[text-shadow:0_1px_3px_rgba(0,0,0,0.8)]'
+        }`}>
           <div className="chat-activity-avatar relative shrink-0 rounded-full p-[2px]">
             <UserAvatar user={user} name={name} size="sm" />
             {presenceStatus.isOnline && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#1D1D25]" />}
@@ -152,17 +157,17 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
           <CardIdentityText name={name} username={username} />
         </div>
       </div>
-      {muted && <span title="Muted" aria-label="Muted" className="absolute bottom-2 left-2 z-10 inline-flex"><BellOff className="h-3.5 w-3.5 text-[#B8B8C6]" /></span>}
-      <div className={`chat-activity-card-bottom flex min-h-0 flex-1 flex-col justify-center border-t border-white/10 px-2 py-1.5 sm:px-3 ${muted ? 'pl-7' : ''}`}>
+      {muted && <span title="Muted" aria-label="Muted" className="absolute bottom-2 left-2 z-10 inline-flex"><BellOff className="h-3.5 w-3.5 text-[#777782] dark:text-[#B8B8C6]" /></span>}
+      <div className={`chat-activity-card-bottom flex min-h-0 flex-1 flex-col justify-center border-t border-black/5 px-2 py-1.5 dark:border-white/10 sm:px-3 ${muted ? 'pl-7' : ''}`}>
         <div className="flex min-w-0 items-center gap-1.5">
-          <p className={`min-w-0 flex-1 truncate text-[11px] ${unread ? 'font-bold text-yellow-400' : 'text-[#D4D4DF]'}`}>{preview || 'No messages yet'}</p>
+          <p className={`min-w-0 flex-1 truncate text-[11px] ${unread ? 'font-bold text-[#E43136] dark:text-yellow-400' : 'text-[#4A4A55] dark:text-[#D4D4DF]'}`}>{preview || 'No messages yet'}</p>
           {unread > 0 && <span aria-label={`${unread} unread message${unread === 1 ? '' : 's'}`} className="shrink-0 rounded-full bg-yellow-400 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-[#1A1A1F] shadow-sm">{unread > 4 ? '4+' : unread} unread</span>}
         </div>
         <div className="mt-1 flex min-w-0 items-center justify-between gap-1">
-          <span className={`min-w-0 truncate text-[9px] font-semibold ${presenceStatus.isOnline ? 'text-emerald-400' : 'text-[#9E9EAE]'}`}>
+          <span className={`min-w-0 truncate text-[9px] font-semibold ${presenceStatus.isOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#777782] dark:text-[#9E9EAE]'}`}>
             {activityLabel}
           </span>
-          <span className="shrink-0 text-[9px] text-[#9E9EAE]">{time}</span>
+          <span className="shrink-0 text-[9px] text-[#777782] dark:text-[#9E9EAE]">{time}</span>
         </div>
       </div>
       {menu && <div role="menu" onClick={(event) => event.stopPropagation()} className={`chat-card-inline-menu ${closing ? 'chat-card-inline-menu-closing' : ''}`}>

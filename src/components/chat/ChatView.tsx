@@ -299,12 +299,26 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
   };
 
+  const brightnessKey = `redcover_wallpaper_brightness_${currentUserId}_${chat.id}`;
+  const readLocalBrightness = () => {
+    try {
+      const v = Number(localStorage.getItem(brightnessKey));
+      return Number.isFinite(v) && v >= 30 && v <= 130 ? v : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
   useEffect(() => {
     setHasSharedWallpaper(false);
-    let fallbackWallpaper = { type: 'default' as const, value: '#FAFAFB' };
+    let fallbackWallpaper: ChatWallpaperConfig = { type: 'default' as const, value: '#FAFAFB' };
     try {
       const savedWallpaper = localStorage.getItem(`redcover_wallpaper_${currentUserId}_${chat.id}`);
       if (savedWallpaper) fallbackWallpaper = JSON.parse(savedWallpaper);
+      const localBrightness = readLocalBrightness();
+      if (localBrightness !== undefined && fallbackWallpaper.brightness === undefined) {
+        fallbackWallpaper.brightness = localBrightness;
+      }
       const savedBubbleColors = localStorage.getItem(bubbleColorsKey);
       setWallpaper(fallbackWallpaper);
       setBubbleColors(
@@ -316,6 +330,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       setBubbleColors({ incoming: '', outgoing: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 55%, #3B82F6 100%)' });
     }
     return onSnapshot(wallpaperSettingsRef, (snapshot) => {
+      const localBrightness = readLocalBrightness();
       if (!snapshot.exists()) {
         setWallpaper(fallbackWallpaper);
         setHasSharedWallpaper(false);
@@ -324,7 +339,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
       const saved = snapshot.data().wallpaper;
       if (saved && ['default', 'solid', 'preset', 'custom'].includes(saved.type) && typeof saved.value === 'string') {
         const config = saved as ChatWallpaperConfig;
-        setWallpaper(config);
+        setWallpaper({
+          ...config,
+          brightness: localBrightness ?? config.brightness ?? 100,
+        });
         setHasSharedWallpaper(true);
       } else {
         setHasSharedWallpaper(false);
@@ -350,6 +368,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setBubbleColors(newBubbleColors);
     try {
       localStorage.setItem(`redcover_wallpaper_${currentUserId}_${chat.id}`, JSON.stringify(newWallpaper));
+      if (typeof newWallpaper.brightness === 'number') {
+        localStorage.setItem(brightnessKey, String(newWallpaper.brightness));
+      }
       localStorage.setItem(bubbleColorsKey, JSON.stringify(newBubbleColors));
     } catch {}
 
@@ -548,10 +569,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
     .map((id) => messages.find((message) => message.id === id))
     .filter((message): message is ChatMessage => Boolean(message && !message.isDeleted && !message.isDeletedForEveryone));
 
+  const myLiveUser = allUsers.find((u) => u.uid === currentUserId);
   const myDisplayName =
-    chat.participantA === currentUserId
+    myLiveUser?.displayName ||
+    (chat.participantA === currentUserId
       ? chat.participantAName || 'Reader'
-      : chat.participantBName || 'Reader';
+      : chat.participantBName || 'Reader');
   const otherIdForPresence =
     chat.participantA === currentUserId ? chat.participantB : chat.participantA;
 
@@ -607,7 +630,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
       : `rgba(255, 255, 255, ${Math.min(0.45, Math.max(0, (wallpaperBrightness - 100) / 100)).toFixed(2)})`;
 
   return (
-    <div className="rc-chat-appearance flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]" style={getWallpaperStyle()}>
+    <div className="rc-chat-appearance flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0"
+        style={{
+          ...getWallpaperStyle(),
+          filter: wallpaperBrightness !== 100 ? `brightness(${wallpaperBrightness}%)` : undefined,
+        }}
+      />
       {wallpaperBrightnessOverlay && (
         <div
           aria-hidden="true"
@@ -820,11 +851,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   };
                   const pinnedTarget = msg.systemTargetId ? messages.find((item) => item.id === msg.systemTargetId) : undefined;
                   const isRawTimeline = /^(📞|🎨|📌|📏)\s/.test(msg.text || '');
+                  const liveActorName = msg.senderId === currentUserId ? myDisplayName : (otherUser?.displayName || otherName);
+                  const formatLiveSystemText = (raw: string) => {
+                    const m = raw.match(/^(📞|🎨|📌|📏)\s+.+?\s+(started a voice call|changed the chat theme|pinned a message|unpinned a message|updated chat size)([\s\S]*)$/);
+                    if (m) return `${m[1]} ${liveActorName} ${m[2]}${m[3]}`;
+                    return raw;
+                  };
                   return <React.Fragment key={msg.id}>
                     {currentDay !== previousDay && <div className="flex justify-center py-3"><span className="rounded-full bg-black/5 dark:bg-white/10 px-3 py-1 text-[10px] font-medium text-[#777780] dark:text-[#B8B8C1]">{formatDayLabel(msg.createdAt)}</span></div>}
                     <div className="flex justify-center py-1 pointer-events-none select-none">
                       <span className="inline-flex max-w-[92%] flex-wrap items-center justify-center gap-x-1.5 rounded-full bg-black/15 dark:bg-white/10 backdrop-blur-md px-3 py-1 text-[10px] text-[#4E4E59] dark:text-white/75 text-center">
-                        <span>{isRawTimeline ? msg.text : `${actor} ${eventLabel[msg.systemEvent || ''] || msg.text}`}{pinnedTarget ? `: “${pinnedTarget.text.slice(0, 72)}”` : ''}</span>
+                        <span>{isRawTimeline ? formatLiveSystemText(msg.text) : `${actor} ${eventLabel[msg.systemEvent || ''] || msg.text}`}{pinnedTarget ? `: “${pinnedTarget.text.slice(0, 72)}”` : ''}</span>
                         <time className="whitespace-nowrap text-[9px] opacity-70" dateTime={msg.createdAt}>{new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(msg.createdAt))}</time>
                       </span>
                     </div>

@@ -46,6 +46,7 @@ import {
   subscribeProfileHighlights,
 } from '../services/firebase/momentsService';
 import { MomentViewerModal } from '../components/social/MomentViewerModal';
+import { bundleNotifications } from '../components/notifications/notificationBundles';
 import { MOMENT_BACKGROUNDS, MOMENT_FONTS, parseMomentTextStyle } from '../components/social/momentStyles';
 
 export const ProfilePage: React.FC = () => {
@@ -1452,80 +1453,264 @@ export const ProfilePage: React.FC = () => {
 };
 
 export const NotificationsPage: React.FC = () => {
-  const { notifications, markNotificationRead, markAllNotificationsRead } = useRedcover();
-  const [categoryFilter, setCategoryFilter] = useState<'all' | 'social' | 'messages' | 'books'>('all');
+  const {
+    notifications,
+    friendships,
+    markNotificationRead,
+    markAllNotificationsRead,
+    deleteNotification,
+    updateFriendshipStatus,
+    acceptGroupInvitation,
+    declineGroupInvitation,
+    addToast,
+  } = useRedcover();
+  const navigate = useNavigate();
+  const [section, setSection] = useState<'all' | 'requests' | 'comments' | 'books' | 'system'>('all');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [busyId, setBusyId] = useState('');
+  const [clearingAll, setClearingAll] = useState(false);
 
-  const filtered = useMemo(
-    () =>
-      categoryFilter === 'all'
-        ? notifications
-        : notifications.filter((n) => n.category === categoryFilter),
-    [notifications, categoryFilter]
-  );
+  const getSection = (n: (typeof notifications)[number]) => {
+    if (n.category === 'system' || n.type === 'system_announcement') return 'system';
+    if (n.type === 'book_comment' || n.type === 'comment_reply') return 'comments';
+    if (n.category === 'books' || n.type === 'book_like' || n.type === 'reading_invite') return 'books';
+    if (n.type === 'friend_request' || n.type === 'group_invite' || n.actionState === 'pending') return 'requests';
+    return 'all';
+  };
+
+  const filtered = useMemo(() => {
+    const bySection = section === 'all' ? notifications : notifications.filter((n) => getSection(n) === section);
+    return unreadOnly ? bySection.filter((n) => !n.read) : bySection;
+  }, [notifications, section, unreadOnly]);
+
+  const bundled = useMemo(() => bundleNotifications(filtered), [filtered]);
+
+  const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
+
+  const handleClearAll = async () => {
+    if (clearingAll || notifications.length === 0) return;
+    setClearingAll(true);
+    try {
+      await Promise.allSettled(notifications.map((n) => deleteNotification(n.id)));
+      addToast('All notifications cleared.', 'info');
+    } finally {
+      setClearingAll(false);
+    }
+  };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="max-w-3xl mx-auto space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold">Notifications</h1>
+          <h1 className="font-display text-2xl font-bold flex items-center gap-2">
+            <span>Notifications</span>
+            {unreadCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#E43136] text-white">
+                {unreadCount} new
+              </span>
+            )}
+          </h1>
           <p className="text-xs text-[#777780]">Real-time updates from your Redcover community</p>
         </div>
-        {notifications.some((n) => !n.read) && (
-          <button
-            type="button"
-            onClick={markAllNotificationsRead}
-            className="py-2 px-3.5 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#E43136] cursor-pointer"
-          >
-            <CheckCheck className="w-3.5 h-3.5 text-[#E43136]" />
-            Mark All as Read
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={markAllRead => void markAllNotificationsRead()}
+              className="py-2 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#E43136] cursor-pointer"
+            >
+              <CheckCheck className="w-3.5 h-3.5 text-[#E43136]" />
+              Mark all read
+            </button>
+          )}
+          {notifications.length > 0 && (
+            <button
+              type="button"
+              disabled={clearingAll}
+              onClick={() => void handleClearAll()}
+              className="py-2 px-3 rounded-xl border border-[#DDDDE3] dark:border-[#2C2C35] text-xs font-semibold text-[#777780] hover:text-[#E43136] hover:border-[#E43136] cursor-pointer disabled:opacity-50"
+            >
+              {clearingAll ? 'Clearing…' : 'Clear all'}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {(['all', 'social', 'messages', 'books'] as const).map((cat) => (
+        {(['all', 'requests', 'comments', 'books', 'system'] as const).map((cat) => (
           <button
             key={cat}
             type="button"
-            onClick={() => setCategoryFilter(cat)}
-            className={`py-2 px-4 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
-              categoryFilter === cat
+            onClick={() => setSection(cat)}
+            className={`py-2 px-3.5 rounded-lg text-xs font-semibold capitalize shrink-0 cursor-pointer transition-colors ${
+              section === cat
                 ? 'bg-[#E43136] text-white'
-                : 'bg-white dark:bg-[#16161A] border border-[#DDDDE3] dark:border-[#2C2C35]'
+                : 'bg-white dark:bg-[#16161A] border border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136]'
             }`}
           >
             {cat}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setUnreadOnly((v) => !v)}
+          className={`ml-auto py-2 px-3.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer transition-colors ${
+            unreadOnly
+              ? 'bg-[#202027] text-white dark:bg-white dark:text-[#15151A]'
+              : 'bg-white dark:bg-[#16161A] border border-[#DDDDE3] dark:border-[#2C2C35]'
+          }`}
+        >
+          Unread
+        </button>
       </div>
 
-      {filtered.length > 0 ? (
+      {bundled.length > 0 ? (
         <div className="space-y-2.5">
-          {filtered.map((n) => (
-            <div
-              key={n.id}
-              onClick={() => !n.read && markNotificationRead(n.id)}
-              className={`p-4 rounded-xl border flex items-start justify-between gap-4 transition-colors cursor-pointer ${
-                n.read
-                  ? 'bg-white dark:bg-[#16161A] border-[#DDDDE3] dark:border-[#2C2C35]'
-                  : 'bg-[#FFF3F4] dark:bg-[#2D1619] border-[#E43136]/40'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <Bell className="w-4 h-4 text-[#E43136] mt-0.5 shrink-0" />
-                <div>
-                  <h3 className="text-sm font-semibold">{n.title}</h3>
-                  <p className="text-xs text-[#777780] dark:text-[#9E9EA9] mt-0.5">{n.body}</p>
-                  <span className="text-[11px] text-[#777780] mt-1 block">
-                    {new Date(n.createdAt).toLocaleString()}
-                  </span>
+          {bundled.map((bundle) => {
+            const n = bundle.primary;
+            const pendingFriendReq =
+              n.type === 'friend_request'
+                ? friendships.find(
+                    (f) =>
+                      f.status === 'pending' &&
+                      f.receiverId === n.recipientId &&
+                      (f.id === n.targetId || f.requesterId === n.actorId)
+                  )
+                : undefined;
+
+            return (
+              <div
+                key={bundle.key}
+                onClick={() => {
+                  const unreadItems = bundle.items.filter((i) => !i.read);
+                  if (unreadItems.length > 0) {
+                    void Promise.allSettled(unreadItems.map((i) => markNotificationRead(i.id)));
+                  }
+                  if (bundle.destination) navigate(bundle.destination);
+                }}
+                className={`p-4 rounded-xl border flex items-start justify-between gap-3 transition-colors cursor-pointer ${
+                  !bundle.unread
+                    ? 'bg-white dark:bg-[#16161A] border-[#DDDDE3] dark:border-[#2C2C35] hover:border-[#E43136]/40'
+                    : 'bg-[#FFF3F4] dark:bg-[#2D1619] border-[#E43136]/40'
+                }`}
+              >
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  {n.actorName && n.type !== 'system_announcement' ? (
+                    <UserAvatar photoURL={n.actorAvatar} name={n.actorName} size="sm" />
+                  ) : (
+                    <div className="w-8 h-8 rounded-lg bg-[#E43136]/10 text-[#E43136] flex items-center justify-center shrink-0">
+                      <Bell className="w-4 h-4" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold">{bundle.displayTitle}</h3>
+                    <p className="text-xs text-[#777780] dark:text-[#9E9EA9] mt-0.5">{bundle.displayBody}</p>
+                    <span className="text-[11px] text-[#777780] mt-1 block">
+                      {new Date(n.createdAt).toLocaleString()}
+                    </span>
+
+                    {pendingFriendReq && (
+                      <div className="mt-2.5 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          disabled={busyId === n.id}
+                          onClick={async () => {
+                            setBusyId(n.id);
+                            try {
+                              await updateFriendshipStatus(pendingFriendReq.id, 'accepted');
+                            } finally {
+                              setBusyId('');
+                            }
+                          }}
+                          className="px-3 py-1 rounded-lg text-xs font-semibold bg-[#E43136] text-white inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === n.id}
+                          onClick={async () => {
+                            setBusyId(n.id);
+                            try {
+                              await updateFriendshipStatus(pendingFriendReq.id, 'rejected');
+                            } finally {
+                              setBusyId('');
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg text-xs font-medium text-[#777780] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    )}
+
+                    {n.type === 'group_invite' && n.targetId && (
+                      <div className="mt-2.5 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          disabled={busyId === n.id}
+                          onClick={async () => {
+                            setBusyId(n.id);
+                            try {
+                              let groupId = '';
+                              try {
+                                groupId = new URL(n.link, window.location.origin).searchParams.get('groupId') || '';
+                              } catch {}
+                              await acceptGroupInvitation(n.targetId!, groupId || n.targetId!);
+                              await deleteNotification(n.id);
+                              if (n.link) navigate(n.link);
+                            } finally {
+                              setBusyId('');
+                            }
+                          }}
+                          className="px-3 py-1 rounded-lg text-xs font-semibold bg-[#E43136] text-white inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Join Group
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === n.id}
+                          onClick={async () => {
+                            setBusyId(n.id);
+                            try {
+                              let groupId = '';
+                              try {
+                                groupId = new URL(n.link, window.location.origin).searchParams.get('groupId') || '';
+                              } catch {}
+                              await declineGroupInvitation(n.targetId!, groupId || n.targetId!);
+                              await deleteNotification(n.id);
+                            } finally {
+                              setBusyId('');
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg text-xs font-medium text-[#777780] hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {bundle.unread && <span className="w-2 h-2 rounded-full bg-[#E43136]" />}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void Promise.allSettled(bundle.items.map((i) => deleteNotification(i.id)));
+                    }}
+                    className="p-1.5 rounded-lg text-[#8E8E98] hover:text-red-500 cursor-pointer"
+                    title="Delete notification"
+                    aria-label="Delete notification"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
-              {!n.read && (
-                <span className="text-[11px] font-semibold text-[#E43136] shrink-0">Unread</span>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <EmptyState
@@ -1605,11 +1790,8 @@ export const SettingsPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {[
-              { id: 'aurora-light', label: 'Neon Aurora Light', icon: '🌌', desc: 'Glowing cyan, violet and rose on luminous surfaces' },
-              { id: 'aurora-dark', label: 'Neon Aurora Dark', icon: '🌌', desc: 'Bright aurora ribbons over deep midnight glass' },
               { id: 'light', label: 'Classic Light', icon: '☀️', desc: 'Clean crisp paper white' },
-              { id: 'dark', label: 'Classic Dark', icon: '🌙', desc: 'Obsidian dark reader mode' },
-              { id: 'sepia', label: 'Sepia Mode', icon: '🟫', desc: 'Warm paper-like sepia tone' },
+              { id: 'aurora-dark', label: 'Aurora Dark', icon: '🌌', desc: 'Bright aurora ribbons over deep midnight glass' },
             ].map((t) => {
               const isSelected = theme === t.id;
               return (

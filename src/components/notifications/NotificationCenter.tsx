@@ -17,6 +17,12 @@ import {
   Trash,
 } from 'lucide-react';
 import { Friendship, NotificationItem } from '../../models/types';
+import { UserAvatar } from '../common/UIPrimitives';
+import {
+  bundleNotifications,
+  BundledNotification,
+  isReadingInviteExpired,
+} from './notificationBundles';
 
 interface NotificationCenterProps {
   notifications: NotificationItem[];
@@ -55,6 +61,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const [section, setSection] = useState<'all' | 'requests' | 'comments' | 'system'>('all');
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [busyNotificationId, setBusyNotificationId] = useState('');
+  const [clearingAll, setClearingAll] = useState(false);
   const [shakeNotificationIds, setShakeNotificationIds] = useState<string[]>([]);
   const [swiping, setSwiping] = useState<{ id: string; deltaX: number; settling?: boolean } | null>(null);
   const wasOpenRef = useRef(false);
@@ -83,6 +90,15 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     return () => window.clearTimeout(timer);
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const getSection = (n: NotificationItem) => {
@@ -99,6 +115,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     ? notifications
     : notifications.filter((n) => getSection(n) === section);
   const filtered = unreadOnly ? sectionNotifications.filter((n) => !n.read) : sectionNotifications;
+  const bundled = bundleNotifications(filtered);
   const unreadCount = notifications.filter((n) => !n.read).length;
   const sectionUnreadCount = (key: typeof section) => key === 'all'
     ? unreadCount
@@ -155,27 +172,25 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     }
   };
 
-  const handleNotificationClick = async (notif: NotificationItem) => {
+  const handleNotificationClick = async (bundle: BundledNotification) => {
     if (Date.now() < suppressClickUntilRef.current) return;
-    const destination = notif.link;
-    if (destination) {
+    if (bundle.destination) {
       onClose();
-      navigate(destination);
+      navigate(bundle.destination);
     }
-    if (!notif.read) {
-      // Read-state rules/network errors should never prevent opening the
-      // notification's destination (especially a tagged room message).
-      void onMarkRead(notif.id).catch((error) => {
+    const unreadItems = bundle.items.filter((i) => !i.read);
+    if (unreadItems.length > 0) {
+      void Promise.allSettled(unreadItems.map((i) => onMarkRead(i.id))).catch((error) => {
         console.warn('Could not mark notification as read:', error);
       });
     }
   };
 
-  const handleSwipeStart = (event: React.PointerEvent<HTMLDivElement>, notificationId: string) => {
+  const handleSwipeStart = (event: React.PointerEvent<HTMLDivElement>, bundleKey: string) => {
     if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
     if ((event.target as HTMLElement).closest('button, a, input, textarea, select')) return;
     swipeStartRef.current = {
-      id: notificationId,
+      id: bundleKey,
       x: event.clientX,
       y: event.clientY,
       deltaX: 0,
@@ -199,15 +214,16 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     setSwiping({ id: start.id, deltaX: start.deltaX });
   };
 
-  const handleSwipeEnd = () => {
+  const handleSwipeEnd = (bundleItems?: NotificationItem[]) => {
     const start = swipeStartRef.current;
     swipeStartRef.current = null;
     if (!start?.horizontal) return;
     suppressClickUntilRef.current = Date.now() + 500;
     if (Math.abs(start.deltaX) >= 100) {
       setSwiping({ id: start.id, deltaX: Math.sign(start.deltaX) * Math.max(window.innerWidth, 520), settling: true });
+      const idsToDelete = bundleItems ? bundleItems.map((i) => i.id) : [start.id];
       window.setTimeout(() => {
-        void onDeleteNotification(start.id).catch((error) => {
+        void Promise.allSettled(idsToDelete.map((id) => onDeleteNotification(id))).catch((error) => {
           console.warn('Could not dismiss notification:', error);
         }).finally(() => setSwiping(null));
       }, 180);
@@ -227,8 +243,21 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
     return `${Math.floor(diff / 86400)}d ago`;
   };
 
+  const handleClearAll = async () => {
+    if (clearingAll || notifications.length === 0) return;
+    setClearingAll(true);
+    try {
+      await Promise.allSettled(notifications.map((n) => onDeleteNotification(n.id)));
+    } finally {
+      setClearingAll(false);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-end sm:p-4 pt-14 bg-black/40 backdrop-blur-2xs animate-in fade-in duration-150">
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-end sm:p-4 pt-14 bg-black/45 backdrop-blur-xs animate-in fade-in duration-150"
+      onClick={onClose}
+    >
       <div
         className="w-full sm:max-w-md h-[calc(100dvh-3.5rem)] sm:h-[650px] bg-white dark:bg-[#121217] sm:rounded-2xl shadow-2xl border border-[#E5E5EB] dark:border-[#22222A] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -250,15 +279,29 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           <div className="flex items-center gap-2">
             {unreadCount > 0 && (
               <button
+                type="button"
                 onClick={onMarkAllRead}
                 className="text-xs font-semibold text-[#E43136] hover:underline cursor-pointer"
               >
                 Mark all read
               </button>
             )}
+            {notifications.length > 0 && (
+              <button
+                type="button"
+                disabled={clearingAll}
+                onClick={() => void handleClearAll()}
+                className="text-xs font-medium text-[#777780] hover:text-[#E43136] transition-colors cursor-pointer disabled:opacity-50"
+                title="Clear all notifications"
+              >
+                {clearingAll ? 'Clearing…' : 'Clear all'}
+              </button>
+            )}
             <button
+              type="button"
               onClick={onClose}
-              className="p-1 rounded-lg text-[#8E8E98] hover:text-[#202020] dark:hover:text-white"
+              aria-label="Close notifications"
+              className="p-1 rounded-lg text-[#8E8E98] hover:text-[#202020] dark:hover:text-white cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -300,15 +343,18 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
         {/* Notifications Stream */}
         <div className="flex-1 overflow-y-auto divide-y divide-[#E5E5EB]/60 dark:divide-[#22222A]/60">
-          {filtered.length === 0 ? (
+          {bundled.length === 0 ? (
             <div className="text-center py-20 text-xs text-[#8E8E98]">
               <Bell className="w-8 h-8 text-[#CCC] dark:text-[#444] mx-auto mb-2" />
               <p>No notifications to display.</p>
             </div>
           ) : (
-            filtered.map((notif) => (
-              <div key={notif.id} className="relative overflow-hidden">
-                {swiping?.id === notif.id && Math.abs(swiping.deltaX) > 14 && (
+            bundled.map((bundle) => {
+              const notif = bundle.primary;
+              const inviteExpired = notif.type === 'reading_invite' && isReadingInviteExpired(notif.createdAt);
+              return (
+              <div key={bundle.key} className="relative overflow-hidden">
+                {swiping?.id === bundle.key && Math.abs(swiping.deltaX) > 14 && (
                   <div className="absolute inset-0 flex items-center bg-rose-600 px-5 text-white">
                     <div className={`flex w-full items-center ${swiping.deltaX > 0 ? 'justify-start' : 'justify-end'}`}>
                       <Trash className="h-5 w-5" />
@@ -316,34 +362,43 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                   </div>
                 )}
                 <div
-                  onClick={() => handleNotificationClick(notif)}
-                  onPointerDown={(event) => handleSwipeStart(event, notif.id)}
+                  onClick={() => handleNotificationClick(bundle)}
+                  onPointerDown={(event) => handleSwipeStart(event, bundle.key)}
                   onPointerMove={handleSwipeMove}
-                  onPointerUp={handleSwipeEnd}
-                  onPointerCancel={handleSwipeEnd}
+                  onPointerUp={() => handleSwipeEnd(bundle.items)}
+                  onPointerCancel={() => handleSwipeEnd(bundle.items)}
                   style={{
-                    transform: swiping?.id === notif.id ? `translateX(${swiping.deltaX}px)` : undefined,
-                    transition: swiping?.id === notif.id && !swiping.settling ? 'none' : 'transform 180ms cubic-bezier(.2,.8,.2,1)',
+                    transform: swiping?.id === bundle.key ? `translateX(${swiping.deltaX}px)` : undefined,
+                    transition: swiping?.id === bundle.key && !swiping.settling ? 'none' : 'transform 180ms cubic-bezier(.2,.8,.2,1)',
                     touchAction: 'pan-y',
                   }}
                   className={`group relative p-3.5 flex gap-3 cursor-grab active:cursor-grabbing ${
-                    shakeNotificationIds.includes(notif.id) ? 'notification-spring-shake' : ''
+                    bundle.items.some((i) => shakeNotificationIds.includes(i.id)) ? 'notification-spring-shake' : ''
                   } ${
-                    !notif.read
+                    bundle.unread
                       ? 'bg-[#FFF9F9] dark:bg-[#E43136]/5 hover:bg-[#FFF2F2] dark:hover:bg-[#E43136]/10'
                       : 'bg-white dark:bg-[#121217] hover:bg-[#FAFAFB] dark:hover:bg-[#181820]'
                   }`}
                 >
                 <div className="shrink-0 mt-0.5">
-                  <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#1A1A22] border border-[#E5E5EB] dark:border-[#2A2A38] flex items-center justify-center shadow-2xs">
-                    {getNotificationIcon(notif.category, notif.type)}
-                  </div>
+                  {notif.actorName && notif.type !== 'system_announcement' ? (
+                    <div className="relative">
+                      <UserAvatar photoURL={notif.actorAvatar} name={notif.actorName} size="sm" />
+                      <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-white dark:bg-[#1A1A22] border border-[#E5E5EB] dark:border-[#2A2A38] shadow-xs">
+                        {getNotificationIcon(notif.category, notif.type)}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#1A1A22] border border-[#E5E5EB] dark:border-[#2A2A38] flex items-center justify-center shadow-2xs">
+                      {getNotificationIcon(notif.category, notif.type)}
+                    </div>
+                  )}
                 </div>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-1 mb-0.5">
                     <h4 className="text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">
-                      {notif.title}
+                      {bundle.displayTitle}
                     </h4>
                     <span className="text-[10px] text-[#8E8E98] shrink-0">
                       {formatRelativeTime(notif.createdAt)}
@@ -351,7 +406,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                   </div>
 
                   <p className="text-xs text-[#555] dark:text-[#AAA] leading-relaxed line-clamp-2">
-                    {notif.body}
+                    {bundle.displayBody}
                   </p>
 
                   {/* Inline Action Buttons for Interactive Invitations */}
@@ -437,7 +492,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     </div>
                   )}
 
-                  {notif.type === 'reading_invite' && onAcceptReadingInvite && onDeclineReadingInvite && (
+                  {notif.type === 'reading_invite' && !inviteExpired && onAcceptReadingInvite && onDeclineReadingInvite && (
                     <div
                       className="mt-2.5 flex items-center gap-2"
                       onClick={(e) => e.stopPropagation()}
@@ -468,26 +523,34 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                       </button>
                     </div>
                   )}
+                  {notif.type === 'reading_invite' && inviteExpired && (
+                    <span className="mt-2 inline-flex rounded-md bg-black/5 px-2 py-1 text-[10px] font-medium text-[#777780] dark:bg-white/5 dark:text-[#AAA]">
+                      Invitation expired (3h limit)
+                    </span>
+                  )}
                 </div>
 
                 <div className="shrink-0 flex flex-col items-center justify-between">
-                  {!notif.read && (
+                  {bundle.unread && (
                     <span className="w-2 h-2 rounded-full bg-[#E43136]" />
                   )}
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onDeleteNotification(notif.id);
+                      void Promise.allSettled(bundle.items.map((i) => onDeleteNotification(i.id)));
                     }}
-                    className="p-1 rounded-md text-[#8E8E98] hover:text-red-500 opacity-0 group-hover:opacity-100 hover:opacity-100 transition-opacity cursor-pointer"
+                    className="p-1 rounded-md text-[#8E8E98] hover:text-red-500 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 hover:opacity-100 transition-opacity cursor-pointer"
                     title="Delete"
+                    aria-label="Delete notification"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

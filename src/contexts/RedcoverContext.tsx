@@ -116,9 +116,9 @@ import {
 } from '../services/firebase/readingSessionService';
 import { getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 
-function normalizeAppTheme(value: unknown, fallback: AppTheme = 'aurora-light'): AppTheme {
-  if (value === 'aurora') return 'aurora-dark';
-  if (value === 'light' || value === 'dark' || value === 'aurora-light' || value === 'aurora-dark' || value === 'sepia') return value;
+function normalizeAppTheme(value: unknown, fallback: AppTheme = 'light'): AppTheme {
+  if (value === 'dark' || value === 'aurora' || value === 'aurora-dark') return 'aurora-dark';
+  if (value === 'light' || value === 'aurora-light' || value === 'sepia') return 'light';
   return fallback;
 }
 
@@ -392,14 +392,14 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle('dark', theme === 'dark' || theme === 'aurora' || theme === 'aurora-dark');
-    root.classList.toggle('theme-aurora', theme === 'aurora' || theme === 'aurora-dark');
-    root.classList.toggle('theme-aurora-light', theme === 'aurora-light');
-    root.classList.toggle('theme-sepia', theme === 'sepia');
-    root.dataset.theme = theme;
+    const isAuroraDark = theme === 'aurora-dark' || theme === 'aurora' || theme === 'dark';
+    root.classList.toggle('dark', isAuroraDark);
+    root.classList.toggle('theme-aurora', isAuroraDark);
+    root.classList.remove('theme-aurora-light', 'theme-sepia');
+    root.dataset.theme = isAuroraDark ? 'aurora-dark' : 'light';
     document.getElementById('rc-custom-theme-styles')?.remove();
-    localStorage.setItem('rc_theme', theme);
-    localStorage.removeItem('rc_custom_theme');
+    localStorage.setItem('rc_theme', isAuroraDark ? 'aurora-dark' : 'light');
+    localStorage.removeItem('rc_custom-theme');
   }, [theme]);
 
   const bumpSync = useCallback(() => {
@@ -1913,6 +1913,26 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           try {
             await updateDoc(doc(defaultDb, 'books', book.id), { saves: increment(1) });
           } catch {}
+          if (book.authorId && book.authorId !== firebaseUser.uid) {
+            const notifId = `notif_save_${firebaseUser.uid}_${safeBookId}_${Date.now()}`.slice(0, 120);
+            const actorName = (currentUser?.displayName || firebaseUser.displayName || 'Reader').slice(0, 100);
+            const actorAvatar = currentUser?.photoURL && currentUser.photoURL.length <= 5000 ? currentUser.photoURL : '';
+            await setDoc(doc(db, 'notifications', notifId), {
+              id: notifId,
+              recipientId: sanitizeId(book.authorId, 'user'),
+              actorId: firebaseUser.uid,
+              actorName,
+              actorAvatar,
+              category: 'books',
+              title: 'Book Saved',
+              body: `${actorName} saved "${book.title}" to their library.`,
+              link: `/book/${safeBookId}`,
+              read: false,
+              targetId: safeBookId,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }).catch(() => {});
+          }
           addToast(`Saved "${book.title}" to your library.`, 'success');
         }
       } catch (error) {
@@ -4867,6 +4887,11 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const safeRecip = sanitizeId(recipientUid, 'user');
           const notifId = `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
           const isReply = Boolean(options?.parentId);
+          const rawLink = options?.link || (backingPost?.bookId ? `/book/${backingPost.bookId}` : '/');
+          const resolvedLink =
+            rawLink.startsWith('/book/post_') && backingPost?.bookId
+              ? `/book/${backingPost.bookId}`
+              : rawLink;
           await setDoc(doc(db, 'notifications', notifId), {
             id: notifId,
             recipientId: safeRecip,
@@ -4877,9 +4902,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             type: isReply ? 'comment_reply' : 'book_comment',
             title: isReply ? 'New Reply to Your Comment' : 'New Comment',
             body: `${resolvedName} ${isReply ? 'replied' : 'commented'}: "${rawBody.slice(0, 90)}"`,
-            link: (options?.link || '/').slice(0, 300),
+            link: resolvedLink.slice(0, 300),
             read: false,
-            targetId: commentId,
+            targetId: backingPost?.bookId || commentId,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           }).catch(() => {});
