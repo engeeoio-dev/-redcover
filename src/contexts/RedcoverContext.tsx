@@ -2093,12 +2093,45 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const incrementBookView = useCallback(async (book: Book) => {
     if (!book?.id || !firebaseUser) return;
+    const safeBookId = sanitizeId(book.id, 'book');
+    const localKey = `rc_book_viewed_${firebaseUser.uid}_${safeBookId}`;
     try {
-      await httpsCallable(functions, "recordQualifiedBookView")({ bookId: book.id });
-    } catch (error) {
-      console.warn("Could not record book view:", error);
+      if (localStorage.getItem(localKey)) return;
+    } catch {}
+
+    let counted = false;
+    try {
+      const res = await httpsCallable<{ bookId: string }, { counted?: boolean }>(
+        functions,
+        'recordQualifiedBookView'
+      )({ bookId: book.id });
+      counted = Boolean(res?.data?.counted);
+      if (res?.data && res.data.counted === false) {
+        try { localStorage.setItem(localKey, '1'); } catch {}
+        return;
+      }
+    } catch {
+      try {
+        await updateDoc(doc(db, 'books', safeBookId), {
+          views: increment(1),
+          updatedAt: serverTimestamp(),
+        });
+        counted = true;
+      } catch (err) {
+        console.warn('Could not record book view:', err);
+      }
     }
-  }, [firebaseUser]);
+
+    if (counted) {
+      try { localStorage.setItem(localKey, '1'); } catch {}
+      const bump = (list: Book[]) =>
+        list.map((b) => (b.id === book.id || b.id === safeBookId ? { ...b, views: (b.views || 0) + 1 } : b));
+      setFirestoreBooks(bump);
+      setDefaultDbBooks(bump);
+      setRtdbBooks(bump);
+      setMyAuthoredBooks(bump);
+    }
+  }, [firebaseUser, sanitizeId]);
 
   const incrementPostView = useCallback(
     async (postId: string) => {

@@ -14,7 +14,7 @@ const ratingRank = { all: 0, '12+': 12, '16+': 16, '18+': 18 } as const;
 export const GraphicNovelReaderPage: React.FC = () => {
   const { bookId = '' } = useParams();
   const navigate = useNavigate();
-  const { books, booksLoading, firebaseUser, addToast, loginWithGoogle, isAdmin } = useRedcover();
+  const { books, booksLoading, firebaseUser, addToast, loginWithGoogle, isAdmin, incrementBookView } = useRedcover();
   const book = useMemo(() => books.find((item) => item.id === bookId), [books, bookId]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
@@ -48,6 +48,13 @@ export const GraphicNovelReaderPage: React.FC = () => {
       setBookmarkedPage(null);
     }
   }, [bookmarkKey]);
+
+  useEffect(() => {
+    if (!book || totalPages <= 0) return;
+    if (page >= Math.min(3, totalPages)) {
+      void incrementBookView(book);
+    }
+  }, [book?.id, page, totalPages, incrementBookView]);
 
   const toggleBookmark = () => {
     if (bookmarkedPage === page) {

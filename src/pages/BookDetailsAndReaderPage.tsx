@@ -1631,12 +1631,12 @@ export const ReaderPage: React.FC = () => {
   // Count only after the reader reaches page three.
   useEffect(() => {
     const reachedThirdPage = readingMode === 'pdf'
-      ? maxPdfPageReached >= Math.min(3, totalPdfPages) && totalPdfPages > 1
+      ? totalPdfPages > 0 && maxPdfPageReached >= Math.min(3, totalPdfPages)
       : readingMode === 'text' && (prefs.layoutFlow === 'paginated'
         ? paginatedSectionIdx >= 2
-        : currentParagraphIdx >= 14);
+        : currentParagraphIdx >= 5);
     if (book && reachedThirdPage) {
-      incrementBookView(book);
+      void incrementBookView(book);
     }
   }, [book?.id, incrementBookView, readingMode, maxPdfPageReached, totalPdfPages, prefs.layoutFlow, paginatedSectionIdx, currentParagraphIdx]);
 
