@@ -151,7 +151,7 @@ export const ChatActivityCard: React.FC<Props> = ({ id, user, name, username, un
             : 'border-[#E6E6F0] bg-white/80 text-[#202020] dark:border-white/15 dark:bg-black/25 dark:text-white dark:[text-shadow:0_1px_3px_rgba(0,0,0,0.8)]'
         }`}>
           <div className="chat-activity-avatar relative shrink-0 rounded-full p-[2px]">
-            <UserAvatar user={user} name={name} size="sm" />
+            <UserAvatar user={user} name={name} size="sm" showPresence={false} />
             {presenceStatus.isOnline && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#1D1D25]" />}
           </div>
           <CardIdentityText name={name} username={username} />

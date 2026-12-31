@@ -672,7 +672,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           )}
 
           <button type="button" onClick={() => setProfilePreviewOpen(true)} className="relative shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E43136]" aria-label={`Preview ${otherName}'s profile`}>
-            <UserAvatar user={{ displayName: otherName, photoURL: otherAvatar, isOnline: presenceStatus.isOnline, showOnlineStatus: otherUser?.showOnlineStatus ?? true }} size="md" />
+            <UserAvatar user={{ displayName: otherName, photoURL: otherAvatar, isOnline: presenceStatus.isOnline, showOnlineStatus: otherUser?.showOnlineStatus ?? true }} size="md" showPresence={false} />
             {presenceStatus.isOnline && (
               <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#121217]" />
             )}

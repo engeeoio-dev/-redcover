@@ -55,6 +55,7 @@ import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage
 import { db, storage } from '../services/firebase/firebaseConfig';
 import { toIsoString } from '../services/firebase/storageService';
 import { markRtdbMessagesRead } from '../services/firebase/rtdbChatService';
+import { canViewerSeeOnlineStatus } from '../services/firebase/presenceService';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { Book, Chapter, Chat, ChatMessage, Friendship, getBookReaderPath, GroupMessage, UserProfile } from '../models/types';
 import { BookCover, EmptyState, UserAvatar } from '../components/common/UIPrimitives';
@@ -867,7 +868,10 @@ const AuthenticatedHubPage: React.FC<{
       'reader';
     const photoURL = foundUser?.photoURL || fallbackAvatar || '';
     const bio = foundUser?.bio || '';
-    const isOnline = Boolean(foundUser?.isOnline && foundUser.showOnlineStatus !== false);
+    const canSeeOnline = foundUser
+      ? canViewerSeeOnlineStatus(foundUser, currentUser?.uid, follows, friendships)
+      : true;
+    const isOnline = Boolean(foundUser?.isOnline && canSeeOnline);
 
     // Nickname support (per-user custom alias)
     const localNick = currentUser ? localStorage.getItem(`rc_nick_${currentUser.uid}_${partnerId}`) : null;
@@ -886,9 +890,9 @@ const AuthenticatedHubPage: React.FC<{
       photoURL,
       bio,
       isOnline,
-      showOnlineStatus: foundUser?.showOnlineStatus ?? true,
+      showOnlineStatus: canSeeOnline,
       userObj: foundUser
-        ? { ...foundUser, displayName: effectiveDisplayName }
+        ? { ...foundUser, displayName: effectiveDisplayName, showOnlineStatus: canSeeOnline }
         : {
             uid: partnerId,
             displayName: effectiveDisplayName,

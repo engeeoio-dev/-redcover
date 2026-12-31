@@ -115,3 +115,34 @@ export function formatPresenceStatus(
   const diffDays = Math.floor(diffHours / 24);
   return { isOnline: false, text: diffDays === 1 ? 'Active yesterday' : `Active ${diffDays} days ago` };
 }
+
+export function canViewerSeeOnlineStatus(
+  targetUser: {
+    uid?: string;
+    showOnlineStatus?: boolean;
+    onlineStatusVisibility?: 'everyone' | 'following_friends' | 'friends' | 'nobody';
+  } | null | undefined,
+  viewerUid: string | null | undefined,
+  follows: Array<{ followerId: string; followingId: string }> = [],
+  friendships: Array<{ requesterId: string; receiverId: string; status: string }> = []
+): boolean {
+  if (!targetUser || targetUser.showOnlineStatus === false) return false;
+  const targetUid = targetUser.uid || '';
+  if (viewerUid && targetUid === viewerUid) return true;
+  const vis = targetUser.onlineStatusVisibility || 'everyone';
+  if (vis === 'everyone') return true;
+  if (vis === 'nobody') return false;
+  if (!viewerUid || !targetUid) return false;
+
+  const isAcceptedFriend = friendships.some(
+    (f) =>
+      f.status === 'accepted' &&
+      ((f.requesterId === viewerUid && f.receiverId === targetUid) ||
+        (f.requesterId === targetUid && f.receiverId === viewerUid))
+  );
+  if (vis === 'friends') return isAcceptedFriend;
+  const targetFollowsViewer = follows.some(
+    (f) => f.followerId === targetUid && f.followingId === viewerUid
+  );
+  return isAcceptedFriend || targetFollowsViewer;
+}
