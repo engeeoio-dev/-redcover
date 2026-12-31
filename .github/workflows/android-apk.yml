@@ -33,8 +33,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build web assets & sync Capacitor
-        run: npm run build && npx cap sync android
+      - name: Prepare Capacitor webDir & sync Android
+        run: |
+          mkdir -p dist
+          echo '<!doctype html><html><head><meta charset="utf-8"><title>Redcover</title></head><body></body></html>' > dist/index.html
+          npx cap sync android
 
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
