@@ -2203,10 +2203,11 @@ service cloud.firestore {
             && data.keys().hasOnly(['wallpaper', 'updatedAt'])
             && data.wallpaper is map
             && data.wallpaper.keys().hasAll(['type', 'value'])
-            && data.wallpaper.keys().hasOnly(['type', 'value'])
+            && data.wallpaper.keys().hasOnly(['type', 'value', 'brightness'])
             && data.wallpaper.type in ['default', 'solid', 'preset', 'custom']
             && data.wallpaper.value is string
             && data.wallpaper.value.size() <= 700000
+            && (!data.wallpaper.keys().hasAny(['brightness']) || (data.wallpaper.brightness is number && data.wallpaper.brightness >= 20 && data.wallpaper.brightness <= 150))
             && data.updatedAt is timestamp;
         }
 

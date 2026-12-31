@@ -452,9 +452,10 @@ export const ComicFlipReader: React.FC<ComicFlipReaderProps> = ({
   if (loading) {
     return (
       <div className="grid h-full w-full place-items-center bg-[#09090D] text-white/80">
-        <div className="flex flex-col items-center gap-3">
+        <div className="flex flex-col items-center gap-2.5 text-center px-4">
           <Loader2 className="h-8 w-8 animate-spin text-[#E43136]" />
           <p className="text-xs">{loadingText}</p>
+          <p className="text-[11px] text-white/55">🎧 Headphones + music for best experience</p>
         </div>
       </div>
     );

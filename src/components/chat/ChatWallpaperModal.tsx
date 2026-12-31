@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Check, Image as ImageIcon, Sparkles, Palette, Wallpaper } from 'lucide-react';
+import { X, Check, Image as ImageIcon, Sparkles, Palette, Wallpaper, SunMedium } from 'lucide-react';
 import { ChatBubbleColors, ChatWallpaperConfig } from '../../models/types';
 
 interface ChatWallpaperModalProps {
@@ -7,7 +7,11 @@ interface ChatWallpaperModalProps {
   onClose: () => void;
   currentWallpaper: ChatWallpaperConfig;
   currentBubbleColors: ChatBubbleColors;
-  onSelectTheme: (wallpaper: ChatWallpaperConfig, bubbleColors: ChatBubbleColors) => Promise<void> | void;
+  onSelectTheme: (
+    wallpaper: ChatWallpaperConfig,
+    bubbleColors: ChatBubbleColors,
+    scope: 'all' | 'me'
+  ) => Promise<void> | void;
 }
 
 interface ThemeBundle {
@@ -192,6 +196,17 @@ function getWallpaperPreviewStyle(wallpaper: ChatWallpaperConfig): React.CSSProp
   return {};
 }
 
+function getWallpaperBrightnessOverlay(brightness?: number): string | undefined {
+  const b = typeof brightness === 'number' ? brightness : 100;
+  if (b === 100) return undefined;
+  if (b < 100) {
+    const alpha = Math.min(0.8, Math.max(0, (100 - b) / 100));
+    return `rgba(0, 0, 0, ${alpha.toFixed(2)})`;
+  }
+  const alpha = Math.min(0.45, Math.max(0, (b - 100) / 100));
+  return `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+}
+
 export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
   isOpen,
   onClose,
@@ -202,6 +217,7 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
   const [tab, setTab] = useState<'themes' | 'bubbles' | 'wallpaper'>('themes');
   const [selected, setSelected] = useState<ChatWallpaperConfig>(currentWallpaper);
   const [selectedBubbles, setSelectedBubbles] = useState<ChatBubbleColors>(currentBubbleColors);
+  const [scope, setScope] = useState<'all' | 'me'>('all');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
@@ -238,7 +254,7 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
     setSaving(true);
     setSaveError('');
     try {
-      await onSelectTheme(selected, selectedBubbles);
+      await onSelectTheme(selected, selectedBubbles, scope);
       onClose();
     } catch (error) {
       setSaveError(
@@ -286,6 +302,13 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
             style={getWallpaperPreviewStyle(selected)}
             className="relative overflow-hidden rounded-2xl border border-black/10 dark:border-white/15 bg-[#FAFAFB] dark:bg-[#0E0E12]"
           >
+            {getWallpaperBrightnessOverlay(selected.brightness) && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{ backgroundColor: getWallpaperBrightnessOverlay(selected.brightness) }}
+              />
+            )}
             {/* Frosted mini header */}
             <div className="relative flex items-center justify-between px-3 py-2 backdrop-blur-xl bg-white/65 dark:bg-[#161620]/65 border-b border-white/25 dark:border-white/10">
               <div
@@ -303,7 +326,7 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
             </div>
 
             {/* Bubbles */}
-            <div className="p-3 flex flex-col gap-2">
+            <div className="relative p-3 flex flex-col gap-2">
               <div
                 style={selectedBubbles.incoming ? { background: selectedBubbles.incoming } : undefined}
                 className="max-w-[75%] rounded-2xl rounded-tl-xs bg-white/90 dark:bg-[#1E1E28]/90 backdrop-blur-md px-3 py-1.5 text-xs text-[#202020] dark:text-white shadow-xs"
@@ -375,7 +398,10 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
                     key={bundle.id}
                     type="button"
                     onClick={() => {
-                      setSelected(bundle.wallpaper);
+                      setSelected((prev) => ({
+                        ...bundle.wallpaper,
+                        brightness: prev.brightness ?? 100,
+                      }));
                       setSelectedBubbles({
                         outgoing: bundle.outgoing,
                         incoming: bundle.incoming,
@@ -489,6 +515,40 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
 
           {tab === 'wallpaper' && (
             <div className="space-y-5">
+              {/* Wallpaper Brightness Slider */}
+              <div className="rounded-2xl border border-[#E5E5EB] dark:border-white/10 bg-[#F6F6FA] dark:bg-[#191922] p-3 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#202020] dark:text-white">
+                    <SunMedium className="h-3.5 w-3.5 text-[#EC4899]" />
+                    Wallpaper Brightness
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelected((prev) => ({ ...prev, brightness: 100 }))}
+                    className="font-mono text-[11px] font-semibold text-[#EC4899] hover:underline cursor-pointer"
+                    title="Reset brightness to 100%"
+                  >
+                    {selected.brightness ?? 100}%
+                  </button>
+                </div>
+                <input
+                  type="range"
+                  min={30}
+                  max={130}
+                  step={5}
+                  value={selected.brightness ?? 100}
+                  onChange={(e) =>
+                    setSelected((prev) => ({ ...prev, brightness: Number(e.target.value) }))
+                  }
+                  className="w-full accent-[#EC4899] cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-[#777780] dark:text-white/45">
+                  <span>Darker (30%)</span>
+                  <span>Normal (100%)</span>
+                  <span>Brighter (130%)</span>
+                </div>
+              </div>
+
               <div>
                 <h4 className="text-[11px] font-semibold text-[#6E6E77] dark:text-white/60 uppercase tracking-wider mb-2.5">
                   Gradient & Pattern Backdrops
@@ -500,7 +560,13 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => setSelected({ type: 'preset', value: p.id })}
+                        onClick={() =>
+                          setSelected((prev) => ({
+                            type: 'preset',
+                            value: p.id,
+                            brightness: prev.brightness ?? 100,
+                          }))
+                        }
                         className={`h-16 rounded-xl border p-3 flex items-center justify-between text-left transition-all cursor-pointer ${
                           isSelected
                             ? 'border-[#EC4899] ring-2 ring-[#EC4899]/30 shadow-sm'
@@ -542,7 +608,13 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
                       <button
                         key={color.label}
                         type="button"
-                        onClick={() => setSelected({ type: color.type, value: color.value })}
+                        onClick={() =>
+                          setSelected((prev) => ({
+                            type: color.type,
+                            value: color.value,
+                            brightness: prev.brightness ?? 100,
+                          }))
+                        }
                         className={`h-12 rounded-xl border flex flex-col items-center justify-center relative transition-all cursor-pointer ${
                           isSelected
                             ? 'border-[#EC4899] ring-2 ring-[#EC4899]/30'
@@ -584,12 +656,38 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-[#E5E5EB] dark:border-white/10 bg-[#FAFAFB] dark:bg-[#0E0E13]">
+        <div className="p-4 border-t border-[#E5E5EB] dark:border-white/10 bg-[#FAFAFB] dark:bg-[#0E0E13] space-y-3">
           {saveError && (
-            <p role="alert" className="mb-2.5 text-xs text-red-500">
+            <p role="alert" className="text-xs text-red-500">
               {saveError}
             </p>
           )}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-[#6E6E77] dark:text-white/65">
+              Apply changes:
+            </span>
+            <div className="inline-flex rounded-xl bg-[#EDEDF2] p-0.5 dark:bg-[#1B1B24]">
+              {(
+                [
+                  { value: 'all', label: 'For everyone' },
+                  { value: 'me', label: 'For me only' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setScope(opt.value)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    scope === opt.value
+                      ? 'bg-white text-[#202020] shadow-xs dark:bg-[#2A2A36] dark:text-white'
+                      : 'text-[#6E6E77] dark:text-white/60'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"

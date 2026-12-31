@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Type,
@@ -12,6 +13,7 @@ import {
   FlipHorizontal,
   Undo2,
   SunMedium,
+  Trash2,
 } from 'lucide-react';
 
 export interface EditedChatMediaResult {
@@ -47,7 +49,7 @@ interface DrawStroke {
 }
 
 const FILTERS = [
-  { id: 'none', label: 'Original', css: 'none' },
+  { id: 'none', label: 'Normal', css: 'none' },
   { id: 'vivid', label: 'Vivid', css: 'saturate(1.45) contrast(1.12)' },
   { id: 'warm', label: 'Warm', css: 'sepia(0.28) saturate(1.25) brightness(1.04)' },
   { id: 'cool', label: 'Cool', css: 'hue-rotate(18deg) saturate(1.15) contrast(1.05)' },
@@ -88,6 +90,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
 
   const [viewLimit, setViewLimit] = useState<0 | 1 | 2>(1);
   const [overlays, setOverlays] = useState<OverlayItem[]>([]);
+  const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
   const [textInput, setTextInput] = useState('');
   const [textColor, setTextColor] = useState('#FFFFFF');
   const [textFont, setTextFont] = useState(FONTS[0]);
@@ -122,10 +125,11 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
   const addTextOverlay = () => {
     const clean = textInput.trim();
     if (!clean) return;
+    const id = `txt_${Date.now()}`;
     setOverlays((prev) => [
       ...prev,
       {
-        id: `txt_${Date.now()}`,
+        id,
         kind: 'text',
         content: clean,
         xPct: 50,
@@ -135,14 +139,16 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
         fontCss: textFont.css,
       },
     ]);
+    setSelectedOverlayId(id);
     setTextInput('');
   };
 
   const addStickerOverlay = (emoji: string) => {
+    const id = `stk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     setOverlays((prev) => [
       ...prev,
       {
-        id: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        id,
         kind: 'sticker',
         content: emoji,
         xPct: 45 + Math.round(Math.random() * 14),
@@ -152,26 +158,32 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
         fontCss: '44px system-ui, sans-serif',
       },
     ]);
+    setSelectedOverlayId(id);
   };
 
   const getStagePct = (clientX: number, clientY: number) => {
     const stage = stageRef.current;
     if (!stage) return { xPct: 50, yPct: 50 };
     const rect = stage.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return { xPct: 50, yPct: 50 };
     return {
       xPct: Math.max(2, Math.min(98, ((clientX - rect.left) / rect.width) * 100)),
       yPct: Math.max(2, Math.min(98, ((clientY - rect.top) / rect.height) * 100)),
     };
   };
 
-  const handleStagePointerDown = (e: React.PointerEvent) => {
-    if (activeTool !== 'draw' || kind !== 'image') return;
-    isDrawingRef.current = true;
-    const pt = getStagePct(e.clientX, e.clientY);
-    setStrokes((prev) => [...prev, { color: drawColor, width: drawWidth, points: [pt] }]);
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeTool === 'draw' && kind === 'image') {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      isDrawingRef.current = true;
+      const pt = getStagePct(e.clientX, e.clientY);
+      setStrokes((prev) => [...prev, { color: drawColor, width: drawWidth, points: [pt] }]);
+      return;
+    }
+    setSelectedOverlayId(null);
   };
 
-  const handleStagePointerMove = (e: React.PointerEvent) => {
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isDrawingRef.current && activeTool === 'draw' && kind === 'image') {
       const pt = getStagePct(e.clientX, e.clientY);
       setStrokes((prev) => {
@@ -190,15 +202,18 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
         o.id === id
           ? {
               ...o,
-              xPct: Math.max(8, Math.min(92, pt.xPct)),
-              yPct: Math.max(8, Math.min(92, pt.yPct)),
+              xPct: Math.max(6, Math.min(94, pt.xPct)),
+              yPct: Math.max(6, Math.min(94, pt.yPct)),
             }
           : o
       )
     );
   };
 
-  const handleStagePointerEnd = () => {
+  const handleStagePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    }
     isDrawingRef.current = false;
     draggingIdRef.current = null;
   };
@@ -246,7 +261,6 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
 
     const baseScale = Math.max(0.8, width / 400);
 
-    // Bake freehand strokes
     for (const stroke of strokes) {
       if (stroke.points.length < 2) continue;
       ctx.save();
@@ -263,7 +277,6 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
       ctx.restore();
     }
 
-    // Bake text & stickers
     for (const item of overlays) {
       const x = (item.xPct / 100) * width;
       const y = (item.yPct / 100) * height;
@@ -309,17 +322,17 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[80] flex flex-col bg-black/95 text-white select-none">
+  const modalContent = (
+    <div className="fixed inset-0 z-[100] flex flex-col bg-[#08080C] text-white select-none">
       {/* Top Bar */}
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-3 sm:px-4 border-b border-white/10">
+      <div className="flex h-13 shrink-0 items-center justify-between gap-2 px-3 sm:px-4 border-b border-white/10">
         <button
           type="button"
           onClick={onCancel}
           className="rounded-full bg-white/10 p-2 hover:bg-white/20 cursor-pointer shrink-0"
           aria-label="Cancel editor"
         >
-          <X className="h-5 w-5" />
+          <X className="h-4 w-4 sm:h-5 sm:w-5" />
         </button>
 
         <div className="flex items-center gap-1 rounded-full bg-white/10 p-1 overflow-x-auto no-scrollbar">
@@ -338,12 +351,12 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
               key={id}
               type="button"
               onClick={() => setActiveTool(id)}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 activeTool === id ? 'bg-white text-black' : 'text-white/75 hover:text-white'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{label}</span>
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -372,19 +385,19 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
             </button>
           </div>
         ) : (
-          <div className="w-9 shrink-0" />
+          <div className="w-8 shrink-0" />
         )}
       </div>
 
-      {/* Center Stage */}
-      <div className="flex-1 min-h-0 flex items-center justify-center p-3 sm:p-5 overflow-hidden">
+      {/* Center Stage: tightly hugs the media so 0 letterbox mismatch on overlays & drawing */}
+      <div className="flex-1 min-h-0 flex items-center justify-center p-3 overflow-hidden">
         <div
           ref={stageRef}
           onPointerDown={handleStagePointerDown}
           onPointerMove={handleStagePointerMove}
           onPointerUp={handleStagePointerEnd}
-          onPointerLeave={handleStagePointerEnd}
-          className={`relative max-h-full max-w-md w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[#0E0E14] border border-white/15 flex items-center justify-center touch-none ${
+          onPointerCancel={handleStagePointerEnd}
+          className={`relative inline-flex items-center justify-center max-h-full max-w-full rounded-2xl overflow-hidden bg-black border border-white/15 touch-none ${
             activeTool === 'draw' && kind === 'image' ? 'cursor-crosshair' : ''
           }`}
         >
@@ -393,8 +406,9 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
               <img
                 src={previewUrl}
                 alt="Edit preview"
+                draggable={false}
                 style={{ filter: combinedFilterCss, transform: transformCss }}
-                className="h-full w-full object-contain pointer-events-none transition-transform duration-200"
+                className="block max-h-[54vh] sm:max-h-[60vh] max-w-full w-auto h-auto object-contain pointer-events-none select-none transition-transform duration-200"
               />
             ) : (
               <video
@@ -402,7 +416,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
                 controls
                 playsInline
                 style={{ filter: combinedFilterCss }}
-                className="h-full w-full object-contain"
+                className="block max-h-[54vh] sm:max-h-[60vh] max-w-full w-auto h-auto object-contain"
               />
             ))}
 
@@ -428,61 +442,102 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
           )}
 
           {/* Draggable Text & Sticker Overlays */}
-          {overlays.map((item) => (
-            <div
-              key={item.id}
-              onPointerDown={(e) => {
-                if (activeTool === 'draw') return;
-                e.stopPropagation();
-                draggingIdRef.current = item.id;
-              }}
-              onDoubleClick={() =>
-                setOverlays((prev) => prev.filter((o) => o.id !== item.id))
-              }
-              style={{
-                left: `${item.xPct}%`,
-                top: `${item.yPct}%`,
-                color: item.color,
-                transform: 'translate(-50%, -50%)',
-              }}
-              title="Drag to move · Double-click to remove"
-              className={`absolute cursor-grab active:cursor-grabbing drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)] ${
-                item.kind === 'sticker' ? 'text-4xl' : `text-xl sm:text-2xl ${item.fontClass}`
-              }`}
-            >
-              {item.content}
-            </div>
-          ))}
+          {overlays.map((item) => {
+            const isSelected = selectedOverlayId === item.id;
+            return (
+              <div
+                key={item.id}
+                onPointerDown={(e) => {
+                  if (activeTool === 'draw') return;
+                  e.stopPropagation();
+                  draggingIdRef.current = item.id;
+                  setSelectedOverlayId(item.id);
+                }}
+                style={{
+                  left: `${item.xPct}%`,
+                  top: `${item.yPct}%`,
+                  color: item.color,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className={`absolute cursor-grab active:cursor-grabbing drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)] ${
+                  isSelected ? 'ring-1 ring-white/70 rounded-lg px-1.5 py-0.5 bg-black/25' : ''
+                } ${
+                  item.kind === 'sticker' ? 'text-4xl' : `text-lg sm:text-2xl whitespace-nowrap ${item.fontClass}`
+                }`}
+              >
+                {item.content}
+                {isSelected && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOverlays((prev) => prev.filter((o) => o.id !== item.id));
+                      setSelectedOverlayId(null);
+                    }}
+                    className="ml-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] text-white align-middle cursor-pointer"
+                    aria-label="Delete overlay"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
       {/* Tool Controls + View Limit + Send */}
-      <div className="shrink-0 border-t border-white/10 bg-[#101016] px-4 py-3 space-y-3">
+      <div className="shrink-0 border-t border-white/10 bg-[#101016] px-3 sm:px-4 py-2.5 space-y-2.5 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
         {activeTool === 'filter' && (
           <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-            {FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setSelectedFilter(f)}
-                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                  selectedFilter.id === f.id
-                    ? 'border-[#EC4899] bg-[#EC4899]/20 text-white'
-                    : 'border-white/15 bg-white/5 text-white/70 hover:text-white'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+            {FILTERS.map((f) => {
+              const active = selectedFilter.id === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setSelectedFilter(f)}
+                  className="flex shrink-0 flex-col items-center gap-1 cursor-pointer"
+                >
+                  <div
+                    className={`h-12 w-12 overflow-hidden rounded-xl border-2 transition-all ${
+                      active ? 'border-[#EC4899] scale-105' : 'border-white/15'
+                    }`}
+                  >
+                    {previewUrl && kind === 'image' ? (
+                      <img
+                        src={previewUrl}
+                        alt={f.label}
+                        style={{ filter: f.css }}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div
+                        className="h-full w-full bg-gradient-to-br from-[#EC4899] via-[#8B5CF6] to-[#3B82F6]"
+                        style={{ filter: f.css }}
+                      />
+                    )}
+                  </div>
+                  <span
+                    className={`text-[10px] font-semibold ${
+                      active ? 'text-[#EC4899]' : 'text-white/70'
+                    }`}
+                  >
+                    {f.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
 
         {activeTool === 'adjust' && (
           <div className="space-y-2 text-[11px]">
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
               <label className="space-y-1">
                 <span className="flex justify-between text-white/75">
-                  <span>Brightness</span>
+                  <span>Bright</span>
                   <span>{brightness}%</span>
                 </span>
                 <input
@@ -510,7 +565,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
               </label>
               <label className="space-y-1">
                 <span className="flex justify-between text-white/75">
-                  <span>Saturation</span>
+                  <span>Saturate</span>
                   <span>{saturate}%</span>
                 </span>
                 <input
@@ -559,10 +614,18 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
                 type="button"
                 disabled={strokes.length === 0}
                 onClick={() => setStrokes((prev) => prev.slice(0, -1))}
-                className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/85 hover:bg-white/20 disabled:opacity-40 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold text-white/85 hover:bg-white/20 disabled:opacity-40 cursor-pointer"
               >
                 <Undo2 className="h-3.5 w-3.5" />
                 Undo
+              </button>
+              <button
+                type="button"
+                disabled={strokes.length === 0}
+                onClick={() => setStrokes([])}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold text-red-300 hover:bg-red-500/20 disabled:opacity-40 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -581,7 +644,7 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
                     addTextOverlay();
                   }
                 }}
-                placeholder="Type text to add (drag to move)..."
+                placeholder="Type text to add (tap & drag on photo)..."
                 maxLength={80}
                 className="flex-1 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white placeholder-white/45 outline-none focus:border-[#EC4899]"
               />
@@ -693,4 +756,6 @@ export const ChatMediaEditorModal: React.FC<ChatMediaEditorModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

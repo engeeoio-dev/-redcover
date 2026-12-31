@@ -367,6 +367,7 @@ export type ChatWallpaperType = 'default' | 'solid' | 'preset' | 'custom';
 export interface ChatWallpaperConfig {
   type: ChatWallpaperType;
   value: string;
+  brightness?: number;
 }
 
 export interface ChatBubbleColors {

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Reply,
   Forward,
@@ -24,9 +25,15 @@ import {
   Eye,
   EyeOff,
   Bomb,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { doc, increment, onSnapshot, setDoc } from 'firebase/firestore';
-import { db } from '../../services/firebase/firebaseConfig';
+import { deleteObject, ref as storageRef } from 'firebase/storage';
+import { db, storage } from '../../services/firebase/firebaseConfig';
 import { EphemeralMediaViewer } from './EphemeralMediaViewer';
 import { ChatBubbleColors, ChatMessage, ChatMessageReply, UserProfile, Book } from '../../models/types';
 import { RedCodeCard } from '../books/RedCodeCard';
@@ -85,11 +92,18 @@ const QUICK_REACTION_EMOJIS = ['❤️', '👍', '😂', '😮', '😢', '🙏']
 /**
  * Parses attachment tokens like [attachment:image:LABEL|URL] or [attachment:file:...] or [attachment:voice:...]
  */
+interface BundleMediaItem {
+  kind: 'image' | 'video';
+  url: string;
+  name?: string;
+}
+
 interface ParsedAttachment {
-  type: 'image' | 'video' | 'file' | 'voice' | 'book' | 'moment' | 'ephemeral' | null;
+  type: 'image' | 'video' | 'file' | 'voice' | 'book' | 'moment' | 'ephemeral' | 'bundle' | null;
   ephemeralKind?: 'image' | 'video';
   ephemeralLimit?: number;
   filterCss?: string;
+  bundleItems?: BundleMediaItem[];
   url: string;
   label: string;
   extra?: string;
@@ -99,6 +113,26 @@ interface ParsedAttachment {
 
 function parseMessageAttachment(rawText: string): ParsedAttachment {
   if (!rawText) return { type: null, url: '', label: '', cleanText: '' };
+
+  if (rawText.startsWith('[attachment:bundle:')) {
+    const endIdx = rawText.indexOf(']');
+    if (endIdx > 0) {
+      const jsonStr = rawText.slice('[attachment:bundle:'.length, endIdx);
+      const remainder = rawText.slice(endIdx + 1).trim();
+      try {
+        const parsed = JSON.parse(jsonStr);
+        if (Array.isArray(parsed)) {
+          return {
+            type: 'bundle',
+            url: parsed[0]?.url || '',
+            label: `${parsed.length} items`,
+            cleanText: remainder,
+            bundleItems: parsed.filter((x) => x && typeof x.url === 'string'),
+          };
+        }
+      } catch {}
+    }
+  }
 
   const match = rawText.match(/^\[attachment:(image|video|file|voice|book|moment|ephemeral):([^\]]+)\](.*)$/s);
   if (!match) {
@@ -276,10 +310,21 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const closeMenuTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suppressTap = useRef(false);
   const lastTouchAt = useRef(0);
+  const ephemeralStorageKey = `rc_ephemeral_views_${currentUserId}_${message.chatId}_${message.id}`;
+  const readLocalEphemeralViews = () => {
+    try {
+      return Number(localStorage.getItem(ephemeralStorageKey) || 0) || 0;
+    } catch {
+      return 0;
+    }
+  };
+
   const [swipeOffset, setSwipeOffset] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(0);
+  const [lightboxZoom, setLightboxZoom] = useState(1);
   const [ephemeralOpen, setEphemeralOpen] = useState(false);
-  const [ephemeralViewsUsed, setEphemeralViewsUsed] = useState(0);
+  const [ephemeralViewsUsed, setEphemeralViewsUsed] = useState<number>(readLocalEphemeralViews);
   const [ephemeralOpenedByPartner, setEphemeralOpenedByPartner] = useState(false);
   const [ephemeralRemainingAtOpen, setEphemeralRemainingAtOpen] = useState(0);
 
@@ -372,11 +417,17 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           return;
         }
         const viewsBy = (snap.data()?.viewsBy || {}) as Record<string, number>;
-        setEphemeralViewsUsed(Number(viewsBy[currentUserId] || 0));
+        const serverCount = Number(viewsBy[currentUserId] || 0);
+        const mergedCount = Math.max(serverCount, readLocalEphemeralViews());
+        setEphemeralViewsUsed(mergedCount);
         const partnerViews = Object.entries(viewsBy)
           .filter(([uid]) => uid !== message.senderId)
           .reduce((sum, [, count]) => sum + Number(count || 0), 0);
-        setEphemeralOpenedByPartner(partnerViews >= (attachment.ephemeralLimit || 1));
+        const partnerFinished = partnerViews >= (attachment.ephemeralLimit || 1);
+        setEphemeralOpenedByPartner(partnerFinished);
+        if (isOwn && partnerFinished && attachment.url) {
+          void deleteObject(storageRef(storage, attachment.url)).catch(() => {});
+        }
       },
       () => {}
     );
@@ -385,8 +436,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const handleOpenEphemeral = async () => {
     if (attachment.type !== 'ephemeral' || !attachment.url) return;
     const limit = attachment.ephemeralLimit || 1;
-    if (isOwn || ephemeralViewsUsed >= limit) return;
-    const nextUsed = ephemeralViewsUsed + 1;
+    const currentUsed = Math.max(ephemeralViewsUsed, readLocalEphemeralViews());
+    if (isOwn || currentUsed >= limit) return;
+    const nextUsed = currentUsed + 1;
+    try {
+      localStorage.setItem(ephemeralStorageKey, String(nextUsed));
+    } catch {}
     setEphemeralViewsUsed(nextUsed);
     setEphemeralRemainingAtOpen(Math.max(0, limit - nextUsed));
     setEphemeralOpen(true);
@@ -958,13 +1013,17 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                       src={attachment.url}
                       alt={attachment.label || 'Photo'}
                       loading="lazy"
-                      onClick={() => setLightboxOpen(true)}
+                      onClick={() => {
+                        setLightboxIndex(0);
+                        setLightboxZoom(1);
+                        setLightboxOpen(true);
+                      }}
                       className="max-h-72 w-full object-cover hover:scale-102 transition-transform cursor-pointer"
                     />
                   </div>
                 )}
 
-                {/* 1b. Video Attachment Player */}
+                {/* 1b. Video Attachment Player (with Download button) */}
                 {attachment.type === 'video' && attachment.url && (
                   <div className="mb-2 rounded-xl overflow-hidden shadow-xs border border-black/15 bg-black">
                     <video
@@ -975,12 +1034,59 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                       style={{ filter: attachment.filterCss || 'none' }}
                       className="max-h-72 w-full object-contain bg-black"
                     />
-                    {attachment.label && (
-                      <div className="px-2.5 py-1 text-[10px] text-white/75 flex items-center justify-between gap-2 bg-black/60">
-                        <span className="truncate">{attachment.label}</span>
-                        {attachment.extra && <span className="shrink-0">{attachment.extra}</span>}
+                    <div className="px-2.5 py-1 text-[10px] text-white/80 flex items-center justify-between gap-2 bg-black/70">
+                      <span className="truncate">{attachment.label || 'Video'}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {attachment.extra && <span>{attachment.extra}</span>}
+                        <a
+                          href={attachment.url}
+                          download={attachment.label || 'video.mp4'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-white hover:text-[#EC4899]"
+                          title="Download video"
+                        >
+                          <Download className="w-3 h-3" />
+                        </a>
                       </div>
-                    )}
+                    </div>
+                  </div>
+                )}
+
+                {/* 1d. Photo / Video Bundle Grid */}
+                {attachment.type === 'bundle' && attachment.bundleItems && attachment.bundleItems.length > 0 && (
+                  <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl overflow-hidden max-w-[260px]">
+                    {attachment.bundleItems.slice(0, 4).map((item, idx) => {
+                      const extraCount = attachment.bundleItems!.length - 4;
+                      return (
+                        <button
+                          key={`${item.url}-${idx}`}
+                          type="button"
+                          onClick={() => {
+                            setLightboxIndex(idx);
+                            setLightboxZoom(1);
+                            setLightboxOpen(true);
+                          }}
+                          className="relative aspect-square overflow-hidden bg-black cursor-pointer group"
+                        >
+                          {item.kind === 'video' ? (
+                            <>
+                              <video src={item.url} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/30">
+                                <Play className="w-6 h-6 text-white fill-white/80" />
+                              </span>
+                            </>
+                          ) : (
+                            <img src={item.url} alt={item.name || 'Photo'} loading="lazy" className="h-full w-full object-cover group-hover:scale-105 transition-transform" />
+                          )}
+                          {idx === 3 && extraCount > 0 && (
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-base font-bold text-white">
+                              +{extraCount}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -1235,23 +1341,134 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           filterCss={attachment.filterCss}
           viewLimit={attachment.ephemeralLimit || 1}
           viewsRemainingAfterThis={ephemeralRemainingAtOpen}
-          onClose={() => setEphemeralOpen(false)}
+          onClose={() => {
+            setEphemeralOpen(false);
+            if (ephemeralRemainingAtOpen <= 0 && attachment.url) {
+              void deleteObject(storageRef(storage, attachment.url)).catch(() => {});
+            }
+          }}
         />
       )}
 
-      {/* Lightbox Modal for Photo */}
-      {lightboxOpen && attachment.url && (
-        <div
-          onClick={() => setLightboxOpen(false)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4 cursor-zoom-out animate-in fade-in duration-150"
-        >
-          <img
-            src={attachment.url}
-            alt={attachment.label || 'Photo preview'}
-            className="max-w-[90vw] max-h-[90vh] object-contain rounded-xl shadow-2xl"
-          />
-        </div>
-      )}
+      {/* Zoomable + Downloadable Lightbox Modal for Photos, Videos & Bundles */}
+      {lightboxOpen && (attachment.url || (attachment.bundleItems && attachment.bundleItems.length > 0)) && (() => {
+        const items: BundleMediaItem[] =
+          attachment.type === 'bundle' && attachment.bundleItems?.length
+            ? attachment.bundleItems
+            : [{ kind: attachment.type === 'video' ? 'video' : 'image', url: attachment.url, name: attachment.label }];
+        const active = items[lightboxIndex] || items[0];
+
+        const modal = (
+          <div
+            onClick={() => setLightboxOpen(false)}
+            onWheel={(e) => {
+              if (active.kind !== 'image') return;
+              setLightboxZoom((z) => Math.max(1, Math.min(3.5, Number((z + (e.deltaY < 0 ? 0.25 : -0.25)).toFixed(2)))));
+            }}
+            className="fixed inset-0 z-[110] bg-black/92 backdrop-blur-md flex flex-col justify-between p-4"
+          >
+            <div className="flex items-center justify-between gap-2 text-white" onClick={(e) => e.stopPropagation()}>
+              <span className="text-xs font-semibold text-white/75 truncate">
+                {items.length > 1 ? `${lightboxIndex + 1} / ${items.length}` : active.name || 'Media'}
+              </span>
+              <div className="flex items-center gap-1.5">
+                {active.kind === 'image' && (
+                  <div className="flex items-center gap-1 rounded-full bg-white/10 px-2 py-1">
+                    <button
+                      type="button"
+                      onClick={() => setLightboxZoom((z) => Math.max(1, Number((z - 0.5).toFixed(2))))}
+                      className="p-1 hover:text-[#EC4899] cursor-pointer"
+                      title="Zoom out"
+                    >
+                      <ZoomOut className="w-4 h-4" />
+                    </button>
+                    <span className="text-[11px] font-mono w-10 text-center">{Math.round(lightboxZoom * 100)}%</span>
+                    <button
+                      type="button"
+                      onClick={() => setLightboxZoom((z) => Math.min(3.5, Number((z + 0.5).toFixed(2))))}
+                      className="p-1 hover:text-[#EC4899] cursor-pointer"
+                      title="Zoom in"
+                    >
+                      <ZoomIn className="w-4 h-4" />
+                    </button>
+                    {lightboxZoom > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxZoom(1)}
+                        className="p-1 hover:text-[#EC4899] cursor-pointer"
+                        title="Reset zoom"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+                <a
+                  href={active.url}
+                  download={active.name || (active.kind === 'video' ? 'video.mp4' : 'photo.jpg')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-semibold text-white"
+                  title="Download"
+                >
+                  <Download className="w-4 h-4" />
+                  <span className="hidden sm:inline">Download</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(false)}
+                  className="rounded-full bg-white/15 hover:bg-white/25 p-2 cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="relative flex-1 flex items-center justify-center overflow-auto" onClick={(e) => e.stopPropagation()}>
+              {items.length > 1 && lightboxIndex > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLightboxIndex((i) => i - 1);
+                    setLightboxZoom(1);
+                  }}
+                  className="absolute left-2 z-10 rounded-full bg-black/60 p-2 text-white hover:bg-black/80 cursor-pointer"
+                  aria-label="Previous"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+              {active.kind === 'video' ? (
+                <video src={active.url} controls autoPlay playsInline className="max-h-[80vh] max-w-[92vw] rounded-xl" />
+              ) : (
+                <img
+                  src={active.url}
+                  alt={active.name || 'Photo preview'}
+                  style={{ transform: `scale(${lightboxZoom})`, transformOrigin: 'center' }}
+                  className="max-w-[90vw] max-h-[80vh] object-contain rounded-xl shadow-2xl transition-transform duration-150"
+                />
+              )}
+              {items.length > 1 && lightboxIndex < items.length - 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLightboxIndex((i) => i + 1);
+                    setLightboxZoom(1);
+                  }}
+                  className="absolute right-2 z-10 rounded-full bg-black/60 p-2 text-white hover:bg-black/80 cursor-pointer"
+                  aria-label="Next"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+            <div className="h-2" />
+          </div>
+        );
+
+        return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
+      })()}
     </div>
   );
 };

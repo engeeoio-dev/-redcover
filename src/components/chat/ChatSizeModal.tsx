@@ -1,5 +1,5 @@
-import React from 'react';
-import { X, Sliders, Type, Check, RotateCcw } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Sliders, Type, RotateCcw } from 'lucide-react';
 
 export interface ChatSizeModalProps {
   isOpen: boolean;
@@ -9,6 +9,7 @@ export interface ChatSizeModalProps {
   onUpdateTextScale: (size: number) => void;
   onUpdateDensity: (density: 'compact' | 'normal' | 'comfortable') => void;
   onReset: () => void;
+  onApplyScope?: (scope: 'all' | 'me') => void;
 }
 
 export const ChatSizeModal: React.FC<ChatSizeModalProps> = ({
@@ -19,7 +20,9 @@ export const ChatSizeModal: React.FC<ChatSizeModalProps> = ({
   onUpdateTextScale,
   onUpdateDensity,
   onReset,
+  onApplyScope,
 }) => {
+  const [scope, setScope] = useState<'all' | 'me'>('me');
   if (!isOpen) return null;
 
   const presets = [
@@ -210,6 +213,34 @@ export const ChatSizeModal: React.FC<ChatSizeModalProps> = ({
           </div>
         </div>
 
+        {/* Apply Scope */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-[#6E6E77] dark:text-[#9E9EA8]">
+            Apply size:
+          </span>
+          <div className="inline-flex rounded-xl bg-[#F4F4F6] p-0.5 dark:bg-[#20202A]">
+            {(
+              [
+                { value: 'me', label: 'For me only' },
+                { value: 'all', label: 'For everyone' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setScope(opt.value)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  scope === opt.value
+                    ? 'bg-white text-[#202020] shadow-xs dark:bg-[#2E2E3A] dark:text-white'
+                    : 'text-[#6E6E77] dark:text-[#9E9EA8]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Bottom Actions */}
         <div className="flex items-center justify-between pt-2 border-t border-[#F0F0F3] dark:border-[#262632]">
           <button
@@ -222,7 +253,10 @@ export const ChatSizeModal: React.FC<ChatSizeModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              onApplyScope?.(scope);
+              onClose();
+            }}
             className="px-4 py-1.5 rounded-xl bg-[#E43136] hover:bg-[#D92D32] text-white text-xs font-semibold shadow-xs cursor-pointer"
           >
             Done

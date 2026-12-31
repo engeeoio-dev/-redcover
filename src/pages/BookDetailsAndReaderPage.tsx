@@ -4692,6 +4692,9 @@ export const ReaderPage: React.FC = () => {
         >
           {loadingChapters ? (
             <div className={`mx-auto ${widthClass} space-y-5 animate-pulse`}>
+              <p className="text-xs font-medium opacity-75">
+                🎧 Headphones + music for best experience
+              </p>
               <div className="h-4 w-32 bg-current/10 rounded" />
               <div className="h-9 w-3/4 bg-current/10 rounded" />
               <div className="h-px w-full bg-current/10 my-6" />

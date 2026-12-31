@@ -367,7 +367,7 @@ const AuthenticatedHubPage: React.FC<{
 
   const [sessionChapters, setSessionChapters] = useState<Chapter[]>([]);
   useEffect(() => {
-    if (!activeReadingSession) {
+    if (!activeReadingSession || !activeReadingSession.bookId) {
       setSessionChapters([]);
       return;
     }
@@ -1078,25 +1078,6 @@ const AuthenticatedHubPage: React.FC<{
     clearChatUnreadCount(chatId);
   };
 
-  useEffect(() => {
-    const origin = chatPendingOriginRef.current;
-    const panel = chatPanelRef.current;
-    if (mobileChatView !== 'chat' || !origin || !panel) return;
-    chatPendingOriginRef.current = null;
-    const panelRect = panel.getBoundingClientRect();
-    const fromTransform = `translate(${origin.left - panelRect.left}px, ${origin.top - panelRect.top}px) scale(${Math.max(0.02, origin.width / panelRect.width)}, ${Math.max(0.02, origin.height / panelRect.height)})`;
-    panel.style.transformOrigin = 'top left';
-    const animation = panel.animate(
-      [
-        { transform: fromTransform, borderRadius: '18px', opacity: 0.72, filter: 'saturate(.85)' },
-        { transform: 'translate(0, 0) scale(1, 1)', borderRadius: '0px', opacity: 1, filter: 'saturate(1)' },
-      ],
-      { duration: 390, easing: 'cubic-bezier(.18,.78,.22,1)' }
-    );
-    chatAnimationRef.current = animation;
-    void animation.finished.then(() => { panel.style.transformOrigin = ''; }).catch(() => { panel.style.transformOrigin = ''; });
-  }, [mobileChatView, selectedChatId]);
-
   // Initialize without auto-opening a chat
   useEffect(() => {
     setSelectedChatId(null);
@@ -1104,21 +1085,13 @@ const AuthenticatedHubPage: React.FC<{
   }, []);
 
   const handleCloseConversation = async () => {
-    if (chatClosingRef.current) return;
-    chatClosingRef.current = true;
     chatAnimationRef.current?.cancel();
     chatPendingOriginRef.current = null;
-    
-    // Animate closing with a smooth fade/scale vanish
     setMobileChatView('list');
-    
-    // Wait for the animation to finish before clearing active chat
-    setTimeout(() => {
-      setSelectedChatId(null);
-      setSearchParams({}, { replace: true });
-      chatOpenOriginRef.current = null;
-      chatClosingRef.current = false;
-    }, 300);
+    setSelectedChatId(null);
+    setSearchParams({}, { replace: true });
+    chatOpenOriginRef.current = null;
+    chatClosingRef.current = false;
   };
 
 
@@ -1718,17 +1691,17 @@ const AuthenticatedHubPage: React.FC<{
           {/* RIGHT PANEL: Overlay/Modal-style chat on desktop, full-screen on mobile */}
           <div
             ref={chatPanelRef}
-            className={`min-h-0 bg-white dark:bg-[#16161A] md:fixed md:inset-0 md:z-[100] md:flex md:items-center md:justify-center md:bg-black/40 md:backdrop-blur-sm transition-all duration-300 ${
+            className={`min-h-0 bg-white dark:bg-[#16161A] md:fixed md:inset-0 md:z-[100] md:flex md:items-center md:justify-center md:bg-black/40 md:backdrop-blur-sm ${
               mobileChatView === 'list'
-                ? 'opacity-0 pointer-events-none'
-                : 'opacity-100 fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]'
+                ? 'hidden md:hidden'
+                : 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]'
             }`}
             onClick={(e) => {
               if (e.target === chatPanelRef.current) handleCloseConversation();
             }}
           >
             {activeChat && activePartner && (
-              <div className={`flex h-full w-full flex-col md:h-[85vh] md:max-h-[800px] md:w-[90vw] md:max-w-[1000px] md:rounded-3xl md:bg-white md:shadow-2xl md:dark:bg-[#16161A] overflow-hidden transition-transform duration-300 ${mobileChatView === 'list' ? 'scale-95' : 'scale-100'}`}>
+              <div className="flex h-full w-full flex-col md:h-[85vh] md:max-h-[800px] md:w-[90vw] md:max-w-[1000px] md:rounded-3xl md:bg-white md:shadow-2xl md:dark:bg-[#16161A] overflow-hidden">
                 <ChatView
                   key={activeChat.id}
                   chat={activeChat}

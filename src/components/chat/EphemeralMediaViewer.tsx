@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ShieldAlert, X } from 'lucide-react';
 
 interface EphemeralMediaViewerProps {
@@ -70,9 +71,9 @@ export const EphemeralMediaViewer: React.FC<EphemeralMediaViewerProps> = ({
     };
   }, [onClose]);
 
-  return (
+  const viewerContent = (
     <div
-      className="fixed inset-0 z-[90] flex flex-col bg-black text-white select-none"
+      className="fixed inset-0 z-[110] flex flex-col bg-black text-white select-none"
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Top Story Progress Bar */}
@@ -149,4 +150,6 @@ export const EphemeralMediaViewer: React.FC<EphemeralMediaViewerProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(viewerContent, document.body) : viewerContent;
 };

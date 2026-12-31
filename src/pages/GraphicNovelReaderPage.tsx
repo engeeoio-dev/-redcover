@@ -119,7 +119,7 @@ export const GraphicNovelReaderPage: React.FC = () => {
     } finally { setCheckingAge(false); }
   };
 
-  if (booksLoading && !book) return <div className="min-h-[50vh] grid place-items-center"><div className="text-center"><div className="mx-auto mb-3 h-8 w-8 rounded-full border-2 border-[#E43136] border-t-transparent animate-spin"/><p className="text-sm text-[#777780]">Loading comic…</p></div></div>;
+  if (booksLoading && !book) return <div className="min-h-[50vh] grid place-items-center"><div className="text-center space-y-1.5"><div className="mx-auto mb-3 h-8 w-8 rounded-full border-2 border-[#E43136] border-t-transparent animate-spin"/><p className="text-sm text-[#777780]">Loading comic…</p><p className="text-xs text-[#8E8E98]">🎧 Headphones + music for best experience</p></div></div>;
   if (!book || book.contentType !== 'graphic_novel') return <div className="max-w-lg mx-auto my-16 rounded-2xl border border-[#E8E8EC] dark:border-[#292930] p-8 text-center"><h1 className="font-semibold text-xl">Comic not found</h1><button onClick={() => navigate('/explore')} className="mt-4 text-sm text-[#E43136]">Browse books</button></div>;
 
   const rating = book.ageRating || 'all';

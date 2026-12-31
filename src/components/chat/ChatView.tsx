@@ -288,7 +288,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
         messageIds: isPinned ? arrayRemove(message.id) : arrayUnion(message.id),
         updatedAt: serverTimestamp(),
       }, { merge: true });
-      await sendRtdbChatSystemEvent(chat, currentUserId, isPinned ? 'message_unpinned' : 'message_pinned', { targetId: message.id });
+      await onSendMessage(
+        isPinned
+          ? `📌 ${myDisplayName} unpinned a message`
+          : `📌 ${myDisplayName} pinned a message`
+      );
     } catch (error) {
       setPinnedMessageIds(pinnedMessageIds);
       console.warn('Could not update pinned message:', error);
@@ -303,9 +307,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
       if (savedWallpaper) fallbackWallpaper = JSON.parse(savedWallpaper);
       const savedBubbleColors = localStorage.getItem(bubbleColorsKey);
       setWallpaper(fallbackWallpaper);
-      setBubbleColors(savedBubbleColors ? JSON.parse(savedBubbleColors) : { incoming: '', outgoing: '#E43136' });
+      setBubbleColors(
+        savedBubbleColors
+          ? JSON.parse(savedBubbleColors)
+          : { incoming: '', outgoing: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 55%, #3B82F6 100%)' }
+      );
     } catch {
-      setBubbleColors({ incoming: '', outgoing: '#E43136' });
+      setBubbleColors({ incoming: '', outgoing: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 55%, #3B82F6 100%)' });
     }
     return onSnapshot(wallpaperSettingsRef, (snapshot) => {
       if (!snapshot.exists()) {
@@ -328,29 +336,36 @@ export const ChatView: React.FC<ChatViewProps> = ({
     });
   }, [wallpaperSettingsRef, currentUserId, chat.id, bubbleColorsKey]);
 
-  const handleSelectTheme = async (newWallpaper: ChatWallpaperConfig, newBubbleColors: ChatBubbleColors) => {
+  const handleSelectTheme = async (
+    newWallpaper: ChatWallpaperConfig,
+    newBubbleColors: ChatBubbleColors,
+    scope: 'all' | 'me'
+  ) => {
     if (newWallpaper.value.length > 700000) {
       throw new Error('That wallpaper is too large to sync. Choose an image under 500 KB.');
     }
     const previousWallpaper = wallpaper;
     const wallpaperChanged = !hasSharedWallpaper || JSON.stringify(newWallpaper) !== JSON.stringify(wallpaper);
-    if (wallpaperChanged) {
-      setWallpaper(newWallpaper);
-      try {
-        await setDoc(wallpaperSettingsRef, {
-          wallpaper: newWallpaper,
-          updatedAt: serverTimestamp(),
-        }, { merge: true });
-        await sendRtdbChatSystemEvent(chat, currentUserId, 'wallpaper_changed').catch((error) => console.warn('Chat activity event notice:', error));
-      } catch (error) {
-        setWallpaper(previousWallpaper);
-        throw error;
-      }
-    }
+    setWallpaper(newWallpaper);
     setBubbleColors(newBubbleColors);
-    try { localStorage.setItem(bubbleColorsKey, JSON.stringify(newBubbleColors)); } catch {}
-    if (JSON.stringify(newBubbleColors) !== JSON.stringify(bubbleColors)) {
-      await sendRtdbChatSystemEvent(chat, currentUserId, 'bubble_color_changed').catch((error) => console.warn('Chat activity event notice:', error));
+    try {
+      localStorage.setItem(`redcover_wallpaper_${currentUserId}_${chat.id}`, JSON.stringify(newWallpaper));
+      localStorage.setItem(bubbleColorsKey, JSON.stringify(newBubbleColors));
+    } catch {}
+
+    if (scope === 'all') {
+      if (wallpaperChanged) {
+        try {
+          await setDoc(wallpaperSettingsRef, {
+            wallpaper: newWallpaper,
+            updatedAt: serverTimestamp(),
+          }, { merge: true });
+        } catch (error) {
+          setWallpaper(previousWallpaper);
+          throw error;
+        }
+      }
+      await onSendMessage(`🎨 ${myDisplayName} changed the chat theme & wallpaper`).catch(() => {});
     }
   };
 
@@ -583,8 +598,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
     },
   });
 
+  const wallpaperBrightness = typeof wallpaper.brightness === 'number' ? wallpaper.brightness : 100;
+  const wallpaperBrightnessOverlay =
+    wallpaperBrightness === 100
+      ? undefined
+      : wallpaperBrightness < 100
+      ? `rgba(0, 0, 0, ${Math.min(0.8, Math.max(0, (100 - wallpaperBrightness) / 100)).toFixed(2)})`
+      : `rgba(255, 255, 255, ${Math.min(0.45, Math.max(0, (wallpaperBrightness - 100) / 100)).toFixed(2)})`;
+
   return (
     <div className="rc-chat-appearance flex-1 h-full flex flex-col relative overflow-hidden bg-[#FAFAFB] dark:bg-[#0E0E12]" style={getWallpaperStyle()}>
+      {wallpaperBrightnessOverlay && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0"
+          style={{ backgroundColor: wallpaperBrightnessOverlay }}
+        />
+      )}
       <audio
         ref={voiceCall.remoteAudioRef}
         autoPlay
@@ -777,7 +807,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
               messages.map((msg, index) => {
                 const currentDay = new Date(msg.createdAt).toDateString();
                 const previousDay = index > 0 ? new Date(messages[index - 1].createdAt).toDateString() : '';
-                if (msg.messageType === 'system') {
+                if (
+                  msg.messageType === 'system' ||
+                  /^(📞|🎨|📌|📏)\s/.test(msg.text || '')
+                ) {
                   const actor = msg.senderId === currentUserId ? 'You' : otherName;
                   const eventLabel: Record<string, string> = {
                     wallpaper_changed: 'changed the shared chat wallpaper',
@@ -786,12 +819,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     message_unpinned: 'removed a message from pins',
                   };
                   const pinnedTarget = msg.systemTargetId ? messages.find((item) => item.id === msg.systemTargetId) : undefined;
+                  const isRawTimeline = /^(📞|🎨|📌|📏)\s/.test(msg.text || '');
                   return <React.Fragment key={msg.id}>
                     {currentDay !== previousDay && <div className="flex justify-center py-3"><span className="rounded-full bg-black/5 dark:bg-white/10 px-3 py-1 text-[10px] font-medium text-[#777780] dark:text-[#B8B8C1]">{formatDayLabel(msg.createdAt)}</span></div>}
-                    <div className="flex justify-center py-1">
-                      <span className="inline-flex max-w-[92%] flex-wrap items-center justify-center gap-x-1.5 rounded-full bg-black/5 dark:bg-white/5 px-3 py-1.5 text-[10px] text-[#777780] dark:text-[#B8B8C1] text-center">
-                        <span>{actor} {eventLabel[msg.systemEvent || ''] || msg.text}{pinnedTarget ? `: “${pinnedTarget.text.slice(0, 72)}”` : ''}</span>
-                        <time className="whitespace-nowrap text-[9px] opacity-75" dateTime={msg.createdAt}>{new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(msg.createdAt))}</time>
+                    <div className="flex justify-center py-1 pointer-events-none select-none">
+                      <span className="inline-flex max-w-[92%] flex-wrap items-center justify-center gap-x-1.5 rounded-full bg-black/15 dark:bg-white/10 backdrop-blur-md px-3 py-1 text-[10px] text-[#4E4E59] dark:text-white/75 text-center">
+                        <span>{isRawTimeline ? msg.text : `${actor} ${eventLabel[msg.systemEvent || ''] || msg.text}`}{pinnedTarget ? `: “${pinnedTarget.text.slice(0, 72)}”` : ''}</span>
+                        <time className="whitespace-nowrap text-[9px] opacity-70" dateTime={msg.createdAt}>{new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(msg.createdAt))}</time>
                       </span>
                     </div>
                   </React.Fragment>;
@@ -1083,6 +1117,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
         onUpdateTextScale={handleUpdateTextScale}
         onUpdateDensity={handleUpdateDensity}
         onReset={handleResetSize}
+        onApplyScope={(scope) => {
+          if (scope === 'all') {
+            void onSendMessage(`📏 ${myDisplayName} updated chat size (${chatTextScale}px · ${bubbleDensity})`).catch(() => {});
+          }
+        }}
       />
 
       <ChatWallpaperModal

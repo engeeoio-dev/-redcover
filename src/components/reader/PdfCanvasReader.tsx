@@ -735,7 +735,7 @@ export const PdfCanvasReader: React.FC<PdfCanvasReaderProps> = ({
                     Opening Original Read pages...
                   </h3>
                   <p className="text-xs text-[#777782]">
-                    Initializing reader engine ({loadProgress}%)
+                    Initializing reader engine ({loadProgress}%) · 🎧 Headphones + music for best experience
                   </p>
                 </div>
               </div>
