@@ -704,7 +704,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         <div
           onClick={() => onScrollToMessage && onScrollToMessage(message.replyTo!.id)}
           style={{ fontSize: `${Math.max(10, textScale - 2)}px` }}
-          className={`flex items-start gap-1.5 mb-1 px-2.5 py-1 rounded-xl bg-black/5 dark:bg-white/5 border-l-2 border-[#E43136] max-w-sm cursor-pointer hover:opacity-85 ${
+          className={`flex items-start gap-1.5 mb-1 px-2.5 py-1 rounded-xl bg-black/5 dark:bg-white/5 border-l-2 border-[#E43136] max-w-[72%] sm:max-w-[340px] cursor-pointer hover:opacity-85 ${
             isOwn ? 'self-end' : 'self-start'
           }`}
         >
@@ -1000,7 +1000,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 setExpanded((value) => !value);
               }
             }}
-            className={`chat-bubble-surface ${showActionDropdown ? 'chat-bubble-held' : ''} ${isOwn ? 'order-2' : 'order-1'} min-w-0 max-w-[82%] sm:max-w-md [overflow-wrap:anywhere] break-words rounded-xl sm:rounded-2xl relative shadow-2xs ${
+            className={`chat-bubble-surface ${showActionDropdown ? 'chat-bubble-held' : ''} ${isOwn ? 'order-2' : 'order-1'} min-w-0 max-w-[72%] sm:max-w-[340px] [overflow-wrap:anywhere] break-words rounded-2xl relative shadow-2xs ${
               density === 'compact'
                 ? 'px-2.5 py-1.5 sm:px-3 sm:py-2'
                 : density === 'comfortable'
