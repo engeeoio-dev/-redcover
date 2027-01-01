@@ -41,6 +41,7 @@ import {
 import { ref as rtdbRef, onValue } from 'firebase/database';
 import { auth, db, defaultDb, rtdb, googleProvider, functions } from '../services/firebase/firebaseConfig';
 import { verifyGoogleAccountAge } from '../services/firebase/ageVerificationService';
+import { unregisterCapacitorPushToken } from '../services/firebase/pushNotificationService';
 import { httpsCallable } from 'firebase/functions';
 import {
   startOrGetRtdbChat,
@@ -1852,6 +1853,7 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const logout = useCallback(async () => {
+    await unregisterCapacitorPushToken().catch(() => {});
     await firebaseSignOut(auth);
     if (Capacitor.isNativePlatform() && NativeGoogleAuth) {
       await NativeGoogleAuth.signOut().catch(() => {});

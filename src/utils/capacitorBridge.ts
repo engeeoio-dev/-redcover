@@ -5,6 +5,7 @@ import { App as CapApp } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { useRedcover } from '../contexts/RedcoverContext';
+import { initCapacitorPushNotifications } from '../services/firebase/pushNotificationService';
 
 /**
  * Syncs native Android/iOS status bar, splash screen, and hardware back button
@@ -13,12 +14,21 @@ import { useRedcover } from '../contexts/RedcoverContext';
 export function useCapacitorNativeLifecycle(): void {
   const navigate = useNavigate();
   const location = useLocation();
-  const { theme } = useRedcover();
+  const { theme, firebaseUser, addToast } = useRedcover();
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     void SplashScreen.hide().catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !firebaseUser?.uid) return;
+    void initCapacitorPushNotifications(
+      firebaseUser.uid,
+      (path) => navigate(path),
+      addToast
+    );
+  }, [firebaseUser?.uid, navigate, addToast]);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;

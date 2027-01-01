@@ -19,6 +19,7 @@
   "dependencies": {
     "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.1",
+    "@capacitor/push-notifications": "^9.0.3",
     "@capacitor/splash-screen": "^9.0.3",
     "@capacitor/status-bar": "^9.0.4",
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

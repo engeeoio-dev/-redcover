@@ -1,13 +1,15 @@
-﻿const { initializeApp } = require('firebase-admin/app');
+const { initializeApp } = require('firebase-admin/app');
 const crypto = require('crypto');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldPath, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { getDatabase } = require('firebase-admin/database');
+const { getMessaging } = require('firebase-admin/messaging');
 const { getStorage } = require('firebase-admin/storage');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const logger = require('firebase-functions/logger');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onValueCreated } = require('firebase-functions/v2/database');
 const { beforeUserCreated } = require('firebase-functions/v2/identity');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { defineSecret } = require('firebase-functions/params');
@@ -1516,5 +1518,167 @@ exports.getCoReadingTurnCredentials = onCall(
       : [];
 
     return { iceServers };
+  }
+);
+
+// ============================================================================
+// PUSH NOTIFICATIONS (FCM) FOR CAPACITOR ANDROID / IOS
+// ============================================================================
+
+async function sendFcmPushToUser(recipientUid, title, body, data = {}) {
+  const uid = safeId(recipientUid);
+  if (!uid) return;
+  const tokenRef = db.collection('fcmDeviceTokens').doc(uid);
+  const tokenSnap = await tokenRef.get();
+  if (!tokenSnap.exists) return;
+
+  const rawTokens = tokenSnap.get('tokens');
+  const tokens = Array.isArray(rawTokens)
+    ? [...new Set(rawTokens.filter((t) => typeof t === 'string' && t.length > 20))].slice(0, 500)
+    : [];
+  if (tokens.length === 0) return;
+
+  const stringData = {};
+  for (const [k, v] of Object.entries(data || {})) {
+    if (v !== undefined && v !== null) {
+      stringData[k] = String(v).slice(0, 500);
+    }
+  }
+
+  const response = await getMessaging().sendEachForMulticast({
+    tokens,
+    notification: {
+      title: String(title || 'Redcover').slice(0, 120),
+      body: String(body || '').slice(0, 240),
+    },
+    data: stringData,
+    android: {
+      priority: 'high',
+      notification: {
+        sound: 'default',
+        clickAction: 'FCM_PLUGIN_ACTIVITY',
+      },
+    },
+  });
+
+  const invalidTokens = [];
+  response.responses.forEach((res, idx) => {
+    if (!res.success) {
+      const code = res.error?.code || '';
+      if (
+        code === 'messaging/registration-token-not-registered'
+        || code === 'messaging/invalid-registration-token'
+      ) {
+        invalidTokens.push(tokens[idx]);
+      }
+    }
+  });
+
+  if (invalidTokens.length > 0) {
+    await tokenRef.update({
+      tokens: FieldValue.arrayRemove(...invalidTokens),
+      updatedAt: FieldValue.serverTimestamp(),
+    }).catch(() => {});
+  }
+}
+
+exports.registerFcmToken = onCall({ region: 'us-central1' }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in to register push notifications.');
+  const token = typeof request.data?.token === 'string' ? request.data.token.trim() : '';
+  if (!token || token.length < 20 || token.length > 1024) {
+    throw new HttpsError('invalid-argument', 'Invalid FCM token.');
+  }
+  await db.collection('fcmDeviceTokens').doc(uid).set(
+    {
+      uid,
+      tokens: FieldValue.arrayUnion(token),
+      platform: typeof request.data?.platform === 'string' ? request.data.platform.slice(0, 32) : 'android',
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return { registered: true };
+});
+
+exports.unregisterFcmToken = onCall({ region: 'us-central1' }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in required.');
+  const token = typeof request.data?.token === 'string' ? request.data.token.trim() : '';
+  if (!token) return { removed: false };
+  await db.collection('fcmDeviceTokens').doc(uid).set(
+    {
+      tokens: FieldValue.arrayRemove(token),
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return { removed: true };
+});
+
+exports.onNotificationCreatedPush = onDocumentCreated(
+  {
+    document: 'notifications/{notifId}',
+    database: DATABASE_ID,
+    region: 'us-central1',
+  },
+  async (event) => {
+    const data = event.data?.data();
+    if (!data) return;
+    const recipientId = safeId(data.recipientId);
+    const actorId = safeId(data.actorId);
+    if (!recipientId || recipientId === actorId) return;
+
+    const title = data.title || 'Redcover';
+    const body = data.body || 'You have a new notification.';
+    const link = typeof data.link === 'string' && data.link.startsWith('/') ? data.link : '/';
+
+    await sendFcmPushToUser(recipientId, title, body, {
+      link,
+      type: data.type || data.category || 'notification',
+      notificationId: event.params.notifId,
+    });
+  }
+);
+
+exports.onRtdbMessageCreatedPush = onValueCreated(
+  {
+    ref: '/messages/{chatId}/{messageId}',
+    region: 'us-central1',
+  },
+  async (event) => {
+    const msg = event.data?.val();
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.isDeleted || msg.type === 'system') return;
+
+    const chatId = String(event.params.chatId || '');
+    const senderId = safeId(msg.senderId);
+    let receiverId = safeId(msg.receiverId);
+
+    if (!receiverId && chatId) {
+      const chatSnap = await getDatabase().ref(`chats/${chatId}`).get();
+      if (chatSnap.exists()) {
+        const chatVal = chatSnap.val() || {};
+        if (chatVal.participantA === senderId) receiverId = safeId(chatVal.participantB);
+        else if (chatVal.participantB === senderId) receiverId = safeId(chatVal.participantA);
+      }
+    }
+
+    if (!receiverId || receiverId === senderId) return;
+
+    const senderName = typeof msg.senderName === 'string' && msg.senderName.trim()
+      ? msg.senderName.trim()
+      : 'New message';
+    const bodyText = typeof msg.text === 'string' && msg.text.trim()
+      ? msg.text.trim()
+      : msg.mediaUrl
+      ? 'Sent an attachment'
+      : 'Sent a message';
+
+    await sendFcmPushToUser(receiverId, senderName, bodyText, {
+      link: `/hub/chats?chatId=${encodeURIComponent(chatId)}`,
+      type: 'chat_message',
+      chatId,
+    });
   }
 );
