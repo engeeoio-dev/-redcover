@@ -1,11 +1,23 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { initCapacitorPushNotifications } from '../services/firebase/pushNotificationService';
+
+interface SystemBarsPlugin {
+  setTheme(options: {
+    isDark: boolean;
+    statusBarColor: string;
+    navigationBarColor: string;
+  }): Promise<void>;
+}
+
+const SystemBars = Capacitor.isNativePlatform()
+  ? registerPlugin<SystemBarsPlugin>('SystemBars')
+  : null;
 
 /**
  * Syncs native Android/iOS status bar, splash screen, push notifications, and
@@ -40,9 +52,21 @@ export function useCapacitorNativeLifecycle(): void {
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-    const isDark = theme === 'aurora-dark' || theme === 'dark' || theme === 'aurora';
+    const isDark =
+      theme === 'aurora-dark' ||
+      theme === 'dark' ||
+      theme === 'aurora' ||
+      document.documentElement.classList.contains('dark');
+    const barColor = isDark ? '#0A0A0D' : '#FFFFFF';
     void StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
-    void StatusBar.setBackgroundColor({ color: isDark ? '#0B0B10' : '#FFFFFF' }).catch(() => {});
+    void StatusBar.setBackgroundColor({ color: barColor }).catch(() => {});
+    if (SystemBars) {
+      void SystemBars.setTheme({
+        isDark,
+        statusBarColor: barColor,
+        navigationBarColor: barColor,
+      }).catch(() => {});
+    }
   }, [theme]);
 
   useEffect(() => {
