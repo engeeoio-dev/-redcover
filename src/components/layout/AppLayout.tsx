@@ -199,19 +199,31 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       {/* Fixed Global Top Navigation (h-14) - hidden on mobile when viewing an active chat thread */}
       <header className={`${isChatActivity ? 'hidden' : isChatOpenOnMobile ? 'hidden md:block' : 'block'} h-14 shrink-0 z-40 bg-white/75 dark:bg-[#0A0A0D]/75 border-b border-[#DDDDE3]/70 dark:border-[#22222A]/70 backdrop-blur-xl transition-colors duration-150`}>
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-full flex items-center justify-between gap-4">
-          {/* Brand Logo */}
-          <Link
-            to="/"
-            replace
-            className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight text-[#E43136] whitespace-nowrap shrink-0"
-          >
-            <img
-              src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
-              alt="Redcover"
-              className="w-7 h-7 rounded-lg object-cover shadow-2xs"
-            />
-            <span>Redcover</span>
-          </Link>
+          {/* Brand Logo + Animated 2027 New Year Badge */}
+          <div className="inline-flex items-center gap-2 shrink-0">
+            <Link
+              to="/"
+              replace
+              className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight text-[#E43136] whitespace-nowrap shrink-0"
+            >
+              <img
+                src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
+                alt="Redcover"
+                className="w-7 h-7 rounded-lg object-cover shadow-2xs"
+              />
+              <span>Redcover</span>
+            </Link>
+
+            <span
+              title="Happy New Year 2027!"
+              className="ny2027-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-full select-none"
+            >
+              <Sparkles className="ny2027-sparkle w-3 h-3 text-[#F59E0B] shrink-0" />
+              <span className="ny2027-text text-[10px] sm:text-[11px] font-extrabold tracking-wide leading-none">
+                2027
+              </span>
+            </span>
+          </div>
 
           {/* Primary navigation; Hub opens from the dedicated messages control. */}
           <nav aria-label="Primary navigation" className={`${isAuthPage ? 'hidden' : 'hidden md:flex'} items-center gap-1 rounded-full border border-white/35 bg-white/55 px-1.5 py-1 text-sm font-medium text-[#6E6E77] shadow-sm shadow-black/5 backdrop-blur-xl dark:border-white/10 dark:bg-white/5 dark:text-[#9E9EA8]`}>

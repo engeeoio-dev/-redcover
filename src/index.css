@@ -1108,3 +1108,69 @@ body {
     animation-duration: 1ms !important;
   }
 }
+
+/* Happy New Year 2027 Animated Toolbar Badge */
+@keyframes ny2027-gradient-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes ny2027-sparkle-pop {
+  0%, 100% { transform: scale(0.9) rotate(0deg); opacity: 0.75; }
+  50% { transform: scale(1.18) rotate(15deg); opacity: 1; }
+}
+
+@keyframes ny2027-shine-sweep {
+  0% { transform: translateX(-140%) skewX(-20deg); }
+  55%, 100% { transform: translateX(240%) skewX(-20deg); }
+}
+
+.ny2027-badge {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(110deg, #fff5f5 0%, #fffbeb 45%, #fdf2f8 100%);
+  border: 1px solid rgba(228, 49, 54, 0.28);
+  box-shadow: 0 1px 8px rgba(228, 49, 54, 0.14);
+}
+
+.dark .ny2027-badge {
+  background: linear-gradient(110deg, rgba(228, 49, 54, 0.22) 0%, rgba(245, 158, 11, 0.18) 50%, rgba(217, 70, 239, 0.22) 100%);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  box-shadow: 0 1px 12px rgba(228, 49, 54, 0.28);
+}
+
+.ny2027-badge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: ny2027-shine-sweep 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.dark .ny2027-badge::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+}
+
+.ny2027-text {
+  background: linear-gradient(90deg, #E43136, #F59E0B, #D946EF, #E43136);
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ny2027-gradient-flow 4s ease infinite;
+}
+
+.ny2027-sparkle {
+  animation: ny2027-sparkle-pop 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny2027-badge::after,
+  .ny2027-text,
+  .ny2027-sparkle {
+    animation: none !important;
+  }
+}
