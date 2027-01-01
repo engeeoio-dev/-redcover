@@ -1,0 +1,77 @@
+{
+  "project_info": {
+    "project_number": "361857654577",
+    "firebase_url": "https://red-cover-default-rtdb.firebaseio.com",
+    "project_id": "red-cover",
+    "storage_bucket": "red-cover.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:361857654577:android:82174f14cbbcb57ed01a10",
+        "android_client_info": {
+          "package_name": "com.engeeo.redcover"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "361857654577-9mtb82dd5j70dndb2b0ckqhr2n3i7062.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.engeeo.redcover",
+            "certificate_hash": "4d0dac058c8782652ad0652dda90023cbdc2c75c"
+          }
+        },
+        {
+          "client_id": "361857654577-tgef2qgppkog6mgluh3ilde76p39a8vq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD90NN25R2AmRJyWYhXLRnsf7nSYqRwJdg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "361857654577-tgef2qgppkog6mgluh3ilde76p39a8vq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:361857654577:android:b63c4901e1d052b4d01a10",
+        "android_client_info": {
+          "package_name": "com.redcover.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "361857654577-tgef2qgppkog6mgluh3ilde76p39a8vq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD90NN25R2AmRJyWYhXLRnsf7nSYqRwJdg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "361857654577-tgef2qgppkog6mgluh3ilde76p39a8vq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

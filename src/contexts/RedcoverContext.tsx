@@ -3,6 +3,7 @@ import {
   User as FirebaseUser,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithCredential,
   GoogleAuthProvider,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -10,6 +11,16 @@ import {
   signOut as firebaseSignOut,
   updateProfile as updateFirebaseAuthProfile,
 } from 'firebase/auth';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+interface NativeGoogleAuthPlugin {
+  signIn(): Promise<{ idToken: string; email?: string; displayName?: string }>;
+  signOut(): Promise<void>;
+}
+
+const NativeGoogleAuth = Capacitor.isNativePlatform()
+  ? registerPlugin<NativeGoogleAuthPlugin>('GoogleAuth')
+  : null;
 import {
   collection,
   doc,
@@ -1751,6 +1762,13 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const loginWithGoogle = useCallback(async () => {
     try {
+      if (Capacitor.isNativePlatform() && NativeGoogleAuth) {
+        const nativeAccount = await NativeGoogleAuth.signIn();
+        const credential = GoogleAuthProvider.credential(nativeAccount.idToken);
+        await signInWithCredential(auth, credential);
+        addToast('Connected to red-cover Firebase Auth!', 'success');
+        return;
+      }
       const result = await signInWithPopup(auth, googleProvider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       if (credential?.accessToken) {
@@ -1835,6 +1853,9 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const logout = useCallback(async () => {
     await firebaseSignOut(auth);
+    if (Capacitor.isNativePlatform() && NativeGoogleAuth) {
+      await NativeGoogleAuth.signOut().catch(() => {});
+    }
     addToast('Signed out of Redcover.', 'info');
   }, [addToast]);
 
