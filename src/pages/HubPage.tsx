@@ -244,10 +244,11 @@ export const HubPage: React.FC = () => {
   if (!currentUser) {
     return (
       <div className="flex-1 flex items-center justify-center p-6">
-        <div className="flex items-center gap-2 text-sm font-medium text-[#777782]">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" />
-          <span>Loading your hub...</span>
-        </div>
+        <img
+          src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
+          alt="Redcover"
+          className="w-14 h-14 rounded-2xl object-cover shadow-md animate-pulse"
+        />
       </div>
     );
   }

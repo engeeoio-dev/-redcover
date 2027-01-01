@@ -67,11 +67,12 @@ const CommunityGuidelinesPage = lazyWithRetry(() => import('./pages/CommunityGui
 const CopyrightPolicyPage = lazyWithRetry(() => import('./pages/CopyrightPolicyPage').then((m) => ({ default: m.CopyrightPolicyPage })));
 
 const AuthLoading: React.FC = () => (
-  <div className="min-h-[60vh] flex items-center justify-center bg-white dark:bg-[#121216]">
-    <div className="flex items-center gap-2 text-sm font-medium text-[#777782]">
-      <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#E43136] border-t-transparent" />
-      <span>Loading Redcover...</span>
-    </div>
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#FAFAFB] dark:bg-[#0B0B10]">
+    <img
+      src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
+      alt="Redcover"
+      className="w-16 h-16 rounded-2xl object-cover shadow-lg animate-pulse"
+    />
   </div>
 );
 

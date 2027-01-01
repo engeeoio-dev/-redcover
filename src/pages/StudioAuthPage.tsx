@@ -27,10 +27,11 @@ export const StudioAuthPage: React.FC = () => {
   if (!authInitialized) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-[#07070B] text-white">
-        <div className="flex flex-col items-center gap-3">
-          <span className="h-10 w-10 animate-spin rounded-full border-3 border-white/20 border-t-[#E43136]" />
-          <span className="text-xs font-semibold tracking-wider text-white/80">Verifying Studio session...</span>
-        </div>
+        <img
+          src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
+          alt="Redcover"
+          className="w-16 h-16 rounded-2xl object-cover shadow-lg animate-pulse"
+        />
       </div>
     );
   }
