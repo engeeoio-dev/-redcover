@@ -23,6 +23,7 @@ export const GraphicNovelReaderPage: React.FC = () => {
   const [ageError, setAgeError] = useState('');
   const [chromeHidden, setChromeHidden] = useState(false);
   const [partsMenuOpen, setPartsMenuOpen] = useState(false);
+  const [guestGateOpen, setGuestGateOpen] = useState(false);
 
   const bookmarkKey = `rc_comic_bm_${firebaseUser?.uid || 'guest'}_${bookId}`;
   const [bookmarkedPage, setBookmarkedPage] = useState<number | null>(() => {
@@ -218,6 +219,12 @@ export const GraphicNovelReaderPage: React.FC = () => {
           initialPage={bookmarkedPage || 1}
           bookmarkedPage={bookmarkedPage}
           onPageChange={(current, total) => {
+            if (!firebaseUser && current > 3) {
+              setPage(3);
+              setTotalPages(total);
+              setGuestGateOpen(true);
+              return;
+            }
             setPage(current);
             setTotalPages(total);
           }}
@@ -248,6 +255,49 @@ export const GraphicNovelReaderPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      {!firebaseUser && guestGateOpen && (
+        <div className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#16161C] border border-white/15 p-6 text-center space-y-4 shadow-2xl text-white">
+            <img
+              src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
+              alt="Redcover"
+              className="w-14 h-14 rounded-2xl object-cover mx-auto shadow-md"
+            />
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold">
+                Free Preview Complete (3 Pages)
+              </h3>
+              <p className="text-xs text-white/70 leading-relaxed">
+                Sign in to continue reading from Page 4, count your view for the creator, like, and comment.
+              </p>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  navigate('/auth', {
+                    state: {
+                      signInRequired: true,
+                      from: `/graphic-novel/${book.id}`,
+                    },
+                  })
+                }
+                className="w-full py-2.5 px-4 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                Sign In to Continue Reading
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuestGateOpen(false)}
+                className="w-full py-2 px-4 rounded-xl bg-white/10 text-white/80 text-xs font-semibold cursor-pointer"
+              >
+                Back to Page 3
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Series Parts Slide-Over Menu */}
       {partsMenuOpen && (

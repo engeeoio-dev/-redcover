@@ -92,11 +92,7 @@ const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <>{children}</>;
 };
 
-const InitialHomeRoute: React.FC = () => (
-  <RequireAuth>
-    <HomePage />
-  </RequireAuth>
-);
+const InitialHomeRoute: React.FC = () => <HomePage />;
 
 const RouteContent: React.FC = () => {
   const location = useLocation();

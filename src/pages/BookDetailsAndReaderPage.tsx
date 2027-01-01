@@ -1563,6 +1563,7 @@ export const ReaderPage: React.FC = () => {
   const [chapterError, setChapterError] = useState<string>('');
   const [currentChapterIndex, setCurrentChapterIndex] = useState<number>(0);
   const [paginatedSectionIdx, setPaginatedSectionIdx] = useState<number>(0);
+  const [guestGateOpen, setGuestGateOpen] = useState<boolean>(false);
 
   // Structured Progress, Bookmarks, Highlights & Notes State
   const localAnnotationsKey = `rc_reader_state_${currentUser?.uid || 'guest'}_${bookId || 'book'}`;
@@ -4259,6 +4260,12 @@ export const ReaderPage: React.FC = () => {
           readerTheme={prefs.appearance}
           bookmarkedPages={bookmarkedPdfPages}
           onPageChange={(page, total) => {
+            if (!firebaseUser && page > 3) {
+              setCurrentPdfPage(3);
+              setTotalPdfPages(total);
+              setGuestGateOpen(true);
+              return;
+            }
             setCurrentPdfPage(page);
             setTotalPdfPages(total);
             setMaxPdfPageReached((prev) => Math.max(prev, page));
@@ -5206,8 +5213,16 @@ export const ReaderPage: React.FC = () => {
           }
           onClick={() => {
             if (readingMode === 'pdf') {
+              if (!firebaseUser && currentPdfPage >= 3) {
+                setGuestGateOpen(true);
+                return;
+              }
               setCurrentPdfPage((p) => Math.min(totalPdfPages, p + 1));
             } else {
+              if (!firebaseUser && currentChapterIndex + 1 >= 3) {
+                setGuestGateOpen(true);
+                return;
+              }
               handleChapterChange(currentChapterIndex + 1);
             }
           }}
@@ -5219,6 +5234,49 @@ export const ReaderPage: React.FC = () => {
           <ChevronRight className="w-4 h-4" />
         </button>
       </footer>
+
+      {!firebaseUser && guestGateOpen && (
+        <div className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#16161C] border border-[#DDDDE3] dark:border-[#2C2C38] p-6 text-center space-y-4 shadow-2xl">
+            <img
+              src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
+              alt="Redcover"
+              className="w-14 h-14 rounded-2xl object-cover mx-auto shadow-md"
+            />
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-[#202020] dark:text-[#F4F4F6]">
+                Free Preview Complete (3 Pages)
+              </h3>
+              <p className="text-xs text-[#6E6E77] dark:text-[#9E9EA9] leading-relaxed">
+                Sign in to continue reading from Page 4, support the author with a view, like, comment, and save books.
+              </p>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  navigate('/auth', {
+                    state: {
+                      signInRequired: true,
+                      from: `${location.pathname}${location.search}`,
+                    },
+                  })
+                }
+                className="w-full py-2.5 px-4 rounded-xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                Sign In to Continue Reading
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuestGateOpen(false)}
+                className="w-full py-2 px-4 rounded-xl bg-[#F4F4F6] dark:bg-[#22222B] text-[#6E6E77] dark:text-[#9E9EA9] text-xs font-semibold cursor-pointer"
+              >
+                Back to Page 3
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
