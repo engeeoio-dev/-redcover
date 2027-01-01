@@ -53,6 +53,12 @@ function momentFromDoc(momentId: string, data: Record<string, any>): Moment {
     highlightedBy: Array.isArray(data.highlightedBy)
       ? data.highlightedBy.filter((id: unknown): id is string => typeof id === 'string')
       : [],
+    viewedBy: Array.isArray(data.viewedBy)
+      ? data.viewedBy.filter((id: unknown): id is string => typeof id === 'string')
+      : [],
+    likedBy: Array.isArray(data.likedBy)
+      ? data.likedBy.filter((id: unknown): id is string => typeof id === 'string')
+      : [],
   };
 }
 
@@ -155,6 +161,8 @@ export async function createMoment(
     savedBy: [],
     savedAt: {},
     highlightedBy: [],
+    viewedBy: [],
+    likedBy: [],
   });
 }
 
@@ -201,6 +209,8 @@ export async function createPinnedMoment(
     savedBy: [],
     savedAt: {},
     highlightedBy: [],
+    viewedBy: [],
+    likedBy: [],
   });
 
   // Separate update to satisfy Firestore create rule (savedBy/highlightedBy must start empty)
@@ -306,4 +316,22 @@ export async function fetchSavedMoments(userId: string): Promise<Moment[]> {
   return snapshot.docs
     .map((docSnap) => momentFromDoc(docSnap.id, docSnap.data()))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+export async function recordMomentView(momentId: string, uid: string): Promise<void> {
+  if (!momentId || !uid) return;
+  await updateDoc(doc(db, 'moments', momentId), {
+    viewedBy: arrayUnion(uid),
+  });
+}
+
+export async function toggleMomentLike(
+  momentId: string,
+  uid: string,
+  shouldLike: boolean
+): Promise<void> {
+  if (!momentId || !uid) return;
+  await updateDoc(doc(db, 'moments', momentId), {
+    likedBy: shouldLike ? arrayUnion(uid) : arrayRemove(uid),
+  });
 }

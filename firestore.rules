@@ -2081,7 +2081,8 @@ service cloud.firestore {
           ])
           && data.keys().hasOnly([
             'id', 'authorId', 'authorName', 'authorAvatar', 'text', 'photos',
-            'createdAt', 'expiresAt', 'audienceUids', 'savedBy', 'savedAt', 'highlightedBy'
+            'createdAt', 'expiresAt', 'audienceUids', 'savedBy', 'savedAt', 'highlightedBy',
+            'viewedBy', 'likedBy'
           ])
           && isValidId(id)
           && data.id == id
@@ -2095,6 +2096,8 @@ service cloud.firestore {
           && data.savedBy is list && data.savedBy.size() <= 1000
           && (!data.keys().hasAny(['savedAt']) || data.savedAt is map)
           && (!data.keys().hasAny(['highlightedBy']) || (data.highlightedBy is list && data.highlightedBy.size() <= 1000))
+          && (!data.keys().hasAny(['viewedBy']) || (data.viewedBy is list && data.viewedBy.size() <= 1000))
+          && (!data.keys().hasAny(['likedBy']) || (data.likedBy is list && data.likedBy.size() <= 1000))
           && data.createdAt is timestamp
           && data.expiresAt is timestamp
           && data.expiresAt > data.createdAt
@@ -2121,6 +2124,8 @@ service cloud.firestore {
         && incoming().savedBy is list && incoming().savedBy.size() == 0
         && incoming().savedAt is map
         && incoming().highlightedBy is list && incoming().highlightedBy.size() == 0
+        && (!incoming().keys().hasAny(['viewedBy']) || (incoming().viewedBy is list && incoming().viewedBy.size() == 0))
+        && (!incoming().keys().hasAny(['likedBy']) || (incoming().likedBy is list && incoming().likedBy.size() == 0))
         && incoming().createdAt == request.time;
       allow update: if isSignedIn()
         && isValidId(momentId)

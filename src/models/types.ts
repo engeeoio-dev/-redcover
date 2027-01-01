@@ -248,6 +248,8 @@ export interface Moment {
   savedBy: string[];
   savedAt?: Record<string, string>;
   highlightedBy?: string[];
+  viewedBy?: string[];
+  likedBy?: string[];
 }
 
 export interface Chat {

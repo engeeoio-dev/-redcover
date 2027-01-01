@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { X, Bookmark, BookmarkCheck, Pin, Trash2, Send, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { X, Bookmark, BookmarkCheck, Pin, Trash2, Send, ChevronLeft, ChevronRight, Heart, Eye } from 'lucide-react';
 import { useRedcover } from '../../contexts/RedcoverContext';
 import { Moment } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
-import { deleteExpiredMoment } from '../../services/firebase/momentsService';
+import {
+  deleteExpiredMoment,
+  recordMomentView,
+  toggleMomentLike,
+} from '../../services/firebase/momentsService';
 import { MOMENT_BACKGROUNDS, MOMENT_FONTS, parseMomentTextStyle } from './momentStyles';
 
 interface MomentViewerModalProps {
@@ -41,7 +46,16 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
   onMarkViewed,
   viewerMode = 'feed',
 }) => {
-  const { savedMoments, saveMomentToForYou, unsaveMoment, toggleMomentHighlight, replyToMoment, addToast } = useRedcover();
+  const {
+    users,
+    savedMoments,
+    saveMomentToForYou,
+    unsaveMoment,
+    toggleMomentHighlight,
+    replyToMoment,
+    addToast,
+  } = useRedcover();
+  const navigate = useNavigate();
   const queue = useMemo(
     () => (momentsQueue && momentsQueue.length > 0 ? momentsQueue : [initialMoment]),
     [momentsQueue, initialMoment]
@@ -54,6 +68,9 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
   const [submittingReply, setSubmittingReply] = useState(false);
   const [paused, setPaused] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [viewersSheetOpen, setViewersSheetOpen] = useState(false);
+  const [likedOverride, setLikedOverride] = useState<Record<string, boolean>>({});
+  const recordedViewsRef = useRef<Set<string>>(new Set());
   const [progress, setProgress] = useState(0);
   const elapsedRef = useRef(0);
   const lastTickRef = useRef<number | null>(null);
@@ -69,22 +86,56 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
   const [highlightOverride, setHighlightOverride] = useState<Record<string, boolean>>({});
   const isSaved = savedOverride[moment.id] ?? isSavedInContext;
   const isHighlighted = highlightOverride[moment.id] ?? isHighlightedInContext;
+  const isLiked = likedOverride[moment.id] ?? (moment.likedBy || []).includes(currentUserId);
+
+  const viewerIds = useMemo(() => {
+    const set = new Set<string>([
+      ...(moment.viewedBy || []),
+      ...(moment.likedBy || []),
+    ]);
+    set.delete(moment.authorId);
+    return Array.from(set);
+  }, [moment.viewedBy, moment.likedBy, moment.authorId]);
+
+  const likedIdsSet = useMemo(() => new Set(moment.likedBy || []), [moment.likedBy]);
 
   useEffect(() => {
     if (moment?.id && onMarkViewed) {
       onMarkViewed(moment.id);
     }
-  }, [moment?.id, onMarkViewed]);
+    if (
+      moment?.id &&
+      currentUserId &&
+      moment.authorId !== currentUserId &&
+      !recordedViewsRef.current.has(moment.id)
+    ) {
+      recordedViewsRef.current.add(moment.id);
+      void recordMomentView(moment.id, currentUserId).catch(() => {});
+    }
+  }, [moment?.id, moment?.authorId, currentUserId, onMarkViewed]);
 
   useEffect(() => {
     const onHardwareBack = (event: Event) => {
       event.preventDefault();
-      if (zoomOpen) setZoomOpen(false);
+      if (viewersSheetOpen) setViewersSheetOpen(false);
+      else if (zoomOpen) setZoomOpen(false);
       else onClose();
     };
     window.addEventListener('redcover:hardware-back', onHardwareBack);
     return () => window.removeEventListener('redcover:hardware-back', onHardwareBack);
-  }, [zoomOpen, onClose]);
+  }, [viewersSheetOpen, zoomOpen, onClose]);
+
+  const handleToggleLike = async () => {
+    if (!currentUserId || isAuthor) return;
+    const nextLiked = !isLiked;
+    setLikedOverride((prev) => ({ ...prev, [moment.id]: nextLiked }));
+    try {
+      await toggleMomentLike(moment.id, currentUserId, nextLiked);
+    } catch {
+      setLikedOverride((prev) => ({ ...prev, [moment.id]: !nextLiked }));
+      addToast('Could not update like right now.', 'error');
+    }
+  };
 
   const cards: MomentCard[] = useMemo(() => {
     const list: MomentCard[] = moment.photos.map((url, i) => ({
@@ -411,8 +462,30 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
           })()}
         </div>
 
-        {/* Footer: Quick Emoji Reactions + Reply Composer */}
-        {!isAuthor && (
+        {/* Footer: Author Views & Likes Bar OR Viewer Like + Reactions + Reply */}
+        {isAuthor ? (
+          <div
+            className="px-4 py-3 bg-black/85 backdrop-blur-md border-t border-white/10 flex items-center justify-between"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setViewersSheetOpen(true)}
+              className="inline-flex items-center gap-3 px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Eye className="w-4 h-4 text-white/90" />
+                <span>{viewerIds.length} {viewerIds.length === 1 ? 'view' : 'views'}</span>
+              </span>
+              <span className="text-white/30">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <Heart className={`w-4 h-4 ${likedIdsSet.size > 0 ? 'text-[#E43136] fill-[#E43136]' : 'text-white/80'}`} />
+                <span>{likedIdsSet.size} {likedIdsSet.size === 1 ? 'like' : 'likes'}</span>
+              </span>
+            </button>
+            <span className="text-[11px] text-white/60">Tap to see viewers</span>
+          </div>
+        ) : (
           <div
             className="p-3 bg-black/85 backdrop-blur-md border-t border-white/10 space-y-2"
             onClick={(e) => e.stopPropagation()}
@@ -448,6 +521,18 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
                 className="flex-1 px-4 py-2.5 rounded-full bg-white/10 border border-white/20 text-xs text-white placeholder-white/50 focus:outline-none focus:border-white"
               />
               <button
+                type="button"
+                onClick={() => void handleToggleLike()}
+                aria-label={isLiked ? 'Unlike moment' : 'Like moment'}
+                className={`p-2.5 rounded-full border transition-all cursor-pointer active:scale-90 ${
+                  isLiked
+                    ? 'bg-[#E43136]/20 border-[#E43136] text-[#E43136]'
+                    : 'bg-white/10 border-white/20 text-white hover:bg-white/20'
+                }`}
+              >
+                <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#E43136]' : ''}`} />
+              </button>
+              <button
                 type="submit"
                 disabled={submittingReply || !replyText.trim()}
                 aria-label="Send reply"
@@ -456,6 +541,87 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
                 <Send className="w-4 h-4" />
               </button>
             </form>
+          </div>
+        )}
+
+        {/* Author Viewers & Likes Drawer */}
+        {isAuthor && viewersSheetOpen && (
+          <div
+            className="fixed inset-0 z-[75] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={(e) => {
+              e.stopPropagation();
+              setViewersSheetOpen(false);
+            }}
+          >
+            <div
+              className="w-full sm:max-w-md max-h-[75vh] bg-[#16161A] border border-white/15 rounded-t-3xl sm:rounded-2xl overflow-hidden flex flex-col text-white shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-4 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-bold">
+                  <Eye className="w-4 h-4 text-[#E43136]" />
+                  <span>
+                    Story Activity ({viewerIds.length} {viewerIds.length === 1 ? 'view' : 'views'} · {likedIdsSet.size} {likedIdsSet.size === 1 ? 'like' : 'likes'})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewersSheetOpen(false)}
+                  aria-label="Close viewers"
+                  className="p-1.5 rounded-full hover:bg-white/10 text-white/70 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto divide-y divide-white/5 p-2">
+                {viewerIds.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-white/60">
+                    No viewers yet. Share your moment with friends!
+                  </div>
+                ) : (
+                  viewerIds.map((uid) => {
+                    const viewer = users.find((u) => u.uid === uid);
+                    const hasLiked = likedIdsSet.has(uid);
+                    return (
+                      <button
+                        key={uid}
+                        type="button"
+                        onClick={() => {
+                          setViewersSheetOpen(false);
+                          onClose();
+                          navigate(`/profile/${uid}`);
+                        }}
+                        className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 transition-colors text-left cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <UserAvatar
+                            photoURL={viewer?.photoURL || ''}
+                            name={viewer?.displayName || 'Reader'}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-white truncate">
+                              {viewer?.displayName || 'Redcover Reader'}
+                            </p>
+                            {viewer?.username && (
+                              <p className="text-[11px] text-white/60 truncate">
+                                @{viewer.username}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        {hasLiked && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E43136]/20 text-[#E43136] text-[10px] font-semibold shrink-0">
+                            <Heart className="w-3 h-3 fill-[#E43136]" />
+                            Liked
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
           </div>
         )}
 
