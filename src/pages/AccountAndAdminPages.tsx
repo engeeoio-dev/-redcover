@@ -2471,16 +2471,11 @@ export const AuthPage: React.FC = () => {
   if (!authInitialized) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center" role="status" aria-live="polite">
-        <div
-          className={`flex min-w-[280px] flex-col items-center rounded-3xl border px-8 py-8 ${
-            isLight
-              ? 'border-[#DDDDE3] bg-white text-[#1A1A1F] shadow-xl'
-              : 'border-white/15 bg-white/[0.06] text-white/90 shadow-[0_24px_90px_rgba(0,0,0,0.5)] backdrop-blur-3xl'
-          }`}
-        >
-          <span className="mb-4 h-11 w-11 animate-spin rounded-full border-[3px] border-[#E43136]/20 border-t-[#E43136]" />
-          <span className="font-semibold text-sm tracking-wide">Preparing Redcover…</span>
-        </div>
+        <img
+          src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
+          alt="Redcover"
+          className="w-16 h-16 rounded-2xl object-cover shadow-lg animate-pulse"
+        />
       </div>
     );
   }

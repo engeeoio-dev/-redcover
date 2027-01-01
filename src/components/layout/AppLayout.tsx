@@ -229,16 +229,12 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
   if (!authInitialized) {
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#09090D] px-6 text-white">
-        <div
-          role="status"
-          aria-live="polite"
-          aria-label="Verifying your account"
-          className="flex min-w-[260px] flex-col items-center rounded-[2rem] border border-white/15 bg-white/[0.08] px-8 py-7 shadow-[0_24px_90px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
-        >
-          <div className="mb-4 h-10 w-10 animate-spin rounded-full border-[3px] border-white/20 border-t-[#FF4B50]" />
-          <p className="font-semibold tracking-wide">Verifying your account...</p>
-        </div>
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#FAFAFB] dark:bg-[#09090D]">
+        <img
+          src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
+          alt="Redcover"
+          className="w-16 h-16 rounded-2xl object-cover shadow-lg animate-pulse"
+        />
       </div>
     );
   }
