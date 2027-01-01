@@ -31,7 +31,9 @@ import {
   User,
   X,
   Menu,
+  Download,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { defaultDb, db, FIREBASE_PROJECT_INFO, functions } from '../services/firebase/firebaseConfig';
 import { normalizeUserDoc, uploadFileToRedcoverStorage } from '../services/firebase/storageService';
@@ -2607,6 +2609,21 @@ export const AuthPage: React.FC = () => {
           >
             Browse as Guest (Read 3 Pages Free)
           </Link>
+
+          {!Capacitor.isNativePlatform() && (
+            <a
+              href="/downloads/Redcover.apk"
+              download="Redcover.apk"
+              className={`mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl border py-2.5 text-xs font-semibold transition-colors ${
+                isLight
+                  ? 'border-[#E43136]/30 bg-[#FFF3F4] text-[#E43136] hover:bg-[#E43136] hover:text-white'
+                  : 'border-[#E43136]/40 bg-[#E43136]/15 text-[#FF7A7E] hover:bg-[#E43136] hover:text-white'
+              }`}
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Download Android App (.apk)</span>
+            </a>
+          )}
 
           <p className={`mt-3.5 sm:mt-5 text-center text-[11px] leading-relaxed ${isLight ? 'text-[#6E6E77]/70' : 'text-white/50'}`}>
             New to Redcover? Your Google sign-in creates your account instantly and securely.
