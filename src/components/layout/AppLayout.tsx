@@ -29,6 +29,11 @@ import { subscribeTogetherServers } from '../../services/firebase/togetherServer
 import { subscribeUserPresence, UserPresenceState } from '../../services/firebase/presenceService';
 import { TOGETHER_SERVERS_ENABLED } from '../../config/featureFlags';
 import { isReadingInviteExpired } from '../notifications/notificationBundles';
+import {
+  subscribeInAppBanner,
+  consumePendingPushRoute,
+  InAppPushBanner,
+} from '../../services/firebase/pushNotificationService';
 
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
@@ -81,11 +86,46 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   }, [dropdownOpen]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [activeReadingInvite, setActiveReadingInvite] = useState<ReadingInvitation | null>(null);
+  const [inAppBanner, setInAppBanner] = useState<InAppPushBanner | null>(null);
+  const inAppBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [togetherServers, setTogetherServers] = useState<TogetherServer[]>([]);
   const [serverPresence, setServerPresence] = useState<Record<string, boolean>>({});
   const dismissedInvitesRef = useRef<Set<string>>(new Set());
   const navigate = useNavigate();
   const location = useLocation();
+  useEffect(() => {
+    const pending = consumePendingPushRoute();
+    if (pending) {
+      navigate(pending);
+    }
+  }, [navigate]);
+
+  useEffect(() => {
+    const inChatSection =
+      location.pathname.startsWith('/hub/chats') ||
+      location.pathname.startsWith('/hub/groups');
+    if (inChatSection && inAppBanner) {
+      setInAppBanner(null);
+    }
+  }, [location.pathname, inAppBanner]);
+
+  useEffect(() => {
+    return subscribeInAppBanner((banner) => {
+      const path = window.location.pathname || '';
+      const inChatSection = path.startsWith('/hub/chats') || path.startsWith('/hub/groups');
+      if (inChatSection) return;
+
+      setInAppBanner(banner);
+      if (inAppBannerTimerRef.current) clearTimeout(inAppBannerTimerRef.current);
+      inAppBannerTimerRef.current = setTimeout(() => {
+        setInAppBanner(null);
+      }, 4500);
+    });
+  }, []);
+
+  useEffect(() => () => {
+    if (inAppBannerTimerRef.current) clearTimeout(inAppBannerTimerRef.current);
+  }, []);
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     document.querySelector('main')?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
@@ -621,6 +661,41 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       )}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+      {/* Instagram-style Top Sliding In-App Notification Banner (hidden inside Chat section) */}
+      {inAppBanner && !location.pathname.startsWith('/hub/chats') && !location.pathname.startsWith('/hub/groups') && (
+        <div
+          onClick={() => {
+            const target = inAppBanner.link;
+            if (inAppBannerTimerRef.current) clearTimeout(inAppBannerTimerRef.current);
+            setInAppBanner(null);
+            if (target) navigate(target);
+          }}
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-1.5rem)] max-w-md bg-white/95 dark:bg-[#1A1A22]/95 backdrop-blur-xl border border-[#DDDDE3] dark:border-[#2C2C38] shadow-2xl rounded-2xl px-3.5 py-2.5 flex items-center gap-3 cursor-pointer animate-in slide-in-from-top-4 duration-200"
+        >
+          <UserAvatar photoURL={inAppBanner.avatar} name={inAppBanner.title} size="md" />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-bold text-[#202020] dark:text-[#F4F4F6] truncate">
+              {inAppBanner.title}
+            </p>
+            <p className="text-xs text-[#6E6E77] dark:text-[#9E9EA9] truncate">
+              {inAppBanner.body}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (inAppBannerTimerRef.current) clearTimeout(inAppBannerTimerRef.current);
+              setInAppBanner(null);
+            }}
+            aria-label="Close notification banner"
+            className="p-1 text-[#8E8E98] hover:text-[#202020] dark:hover:text-white shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

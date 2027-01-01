@@ -1545,11 +1545,16 @@ async function sendFcmPushToUser(recipientUid, title, body, data = {}) {
     }
   }
 
+  const avatarUrl = typeof data?.avatar === 'string' && data.avatar.startsWith('https://')
+    ? data.avatar
+    : undefined;
+
   const response = await getMessaging().sendEachForMulticast({
     tokens,
     notification: {
       title: String(title || 'Redcover').slice(0, 120),
       body: String(body || '').slice(0, 240),
+      ...(avatarUrl ? { imageUrl: avatarUrl } : {}),
     },
     data: stringData,
     android: {
@@ -1557,6 +1562,7 @@ async function sendFcmPushToUser(recipientUid, title, body, data = {}) {
       notification: {
         channelId: 'redcover_alerts',
         sound: 'default',
+        ...(avatarUrl ? { imageUrl: avatarUrl } : {}),
       },
     },
   });
@@ -1632,9 +1638,11 @@ exports.onNotificationCreatedPush = onDocumentCreated(
     const title = data.title || 'Redcover';
     const body = data.body || 'You have a new notification.';
     const link = typeof data.link === 'string' && data.link.startsWith('/') ? data.link : '/';
+    const avatar = typeof data.actorAvatar === 'string' ? data.actorAvatar : '';
 
     await sendFcmPushToUser(recipientId, title, body, {
       link,
+      avatar,
       type: data.type || data.category || 'notification',
       notificationId: event.params.notifId,
     });
@@ -1712,10 +1720,12 @@ exports.onFirestoreChatMessagePush = onDocumentCreated(
     let senderName = typeof msg.senderName === 'string' && msg.senderName.trim()
       ? msg.senderName.trim()
       : '';
-    if (!senderName && senderId) {
+    let senderAvatar = typeof msg.senderAvatar === 'string' ? msg.senderAvatar : '';
+    if ((!senderName || !senderAvatar) && senderId) {
       const senderSnap = await db.collection('users').doc(senderId).get();
       if (senderSnap.exists) {
-        senderName = senderSnap.get('displayName') || senderSnap.get('username') || '';
+        if (!senderName) senderName = senderSnap.get('displayName') || senderSnap.get('username') || '';
+        if (!senderAvatar) senderAvatar = senderSnap.get('photoURL') || '';
       }
     }
     if (!senderName) senderName = 'New message';
@@ -1730,6 +1740,7 @@ exports.onFirestoreChatMessagePush = onDocumentCreated(
 
     await sendFcmPushToUser(receiverId, senderName, bodyText, {
       link: `/hub/chats?chatId=${encodeURIComponent(chatId)}`,
+      avatar: senderAvatar,
       type: 'chat_message',
       chatId,
     });
@@ -1760,6 +1771,11 @@ exports.onFirestoreGroupMessagePush = onDocumentCreated(
     const senderName = typeof msg.senderName === 'string' && msg.senderName.trim()
       ? msg.senderName.trim()
       : 'Someone';
+    const senderAvatar = typeof msg.senderAvatar === 'string'
+      ? msg.senderAvatar
+      : typeof groupData.avatarURL === 'string'
+      ? groupData.avatarURL
+      : '';
     const preview = typeof msg.text === 'string' && msg.text.trim()
       ? `${senderName}: ${msg.text.trim()}`
       : `${senderName} sent an attachment`;
@@ -1771,6 +1787,7 @@ exports.onFirestoreGroupMessagePush = onDocumentCreated(
         .map((uid) =>
           sendFcmPushToUser(uid, groupName, preview, {
             link: `/hub/chats?groupId=${encodeURIComponent(groupId)}`,
+            avatar: senderAvatar,
             type: 'group_message',
             groupId,
           })
