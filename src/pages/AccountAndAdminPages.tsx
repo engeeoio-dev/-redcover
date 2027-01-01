@@ -2596,6 +2596,18 @@ export const AuthPage: React.FC = () => {
             <span className="tracking-tight">{submitting ? 'Connecting with Google…' : 'Continue with Google'}</span>
           </button>
 
+          <Link
+            to="/"
+            replace
+            className={`mt-2.5 flex w-full items-center justify-center rounded-2xl border py-2.5 text-xs font-semibold transition-colors ${
+              isLight
+                ? 'border-[#DDDDE3] bg-[#F7F7FA] text-[#202020] hover:bg-[#EFEFF4]'
+                : 'border-white/15 bg-white/5 text-white/85 hover:bg-white/10'
+            }`}
+          >
+            Browse as Guest (Read 3 Pages Free)
+          </Link>
+
           <p className={`mt-3.5 sm:mt-5 text-center text-[11px] leading-relaxed ${isLight ? 'text-[#6E6E77]/70' : 'text-white/50'}`}>
             New to Redcover? Your Google sign-in creates your account instantly and securely.
           </p>

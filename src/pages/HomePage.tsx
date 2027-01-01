@@ -442,11 +442,6 @@ export const HomePage: React.FC = () => {
       .slice(0, 5);
   }, [books, firebaseUser?.uid, readingProgress]);
 
-  // The root route redirects signed-out visitors to the dedicated auth screen.
-  if (!firebaseUser) {
-    return <Navigate to="/auth" replace state={{ signInRequired: true }} />;
-  }
-
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
       {/* ================================================================= */}
