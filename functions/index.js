@@ -1545,25 +1545,15 @@ async function sendFcmPushToUser(recipientUid, title, body, data = {}) {
     }
   }
 
-  const avatarUrl = typeof data?.avatar === 'string' && data.avatar.startsWith('https://')
-    ? data.avatar
-    : undefined;
-
   const response = await getMessaging().sendEachForMulticast({
     tokens,
-    notification: {
+    data: {
+      ...stringData,
       title: String(title || 'Redcover').slice(0, 120),
       body: String(body || '').slice(0, 240),
-      ...(avatarUrl ? { imageUrl: avatarUrl } : {}),
     },
-    data: stringData,
     android: {
       priority: 'high',
-      notification: {
-        channelId: 'redcover_alerts',
-        sound: 'default',
-        ...(avatarUrl ? { imageUrl: avatarUrl } : {}),
-      },
     },
   });
 
@@ -1706,12 +1696,17 @@ exports.onFirestoreChatMessagePush = onDocumentCreated(
     const senderId = safeId(msg.senderId);
     let receiverId = safeId(msg.receiverId);
 
-    if (!receiverId && chatId) {
+    if (chatId) {
       const chatSnap = await db.collection('chats').doc(chatId).get();
       if (chatSnap.exists) {
         const chatVal = chatSnap.data() || {};
-        if (chatVal.participantA === senderId) receiverId = safeId(chatVal.participantB);
-        else if (chatVal.participantB === senderId) receiverId = safeId(chatVal.participantA);
+        if (!receiverId) {
+          if (chatVal.participantA === senderId) receiverId = safeId(chatVal.participantB);
+          else if (chatVal.participantB === senderId) receiverId = safeId(chatVal.participantA);
+        }
+        if (receiverId && Array.isArray(chatVal.mutedBy) && chatVal.mutedBy.includes(receiverId)) {
+          return;
+        }
       }
     }
 
@@ -1768,6 +1763,7 @@ exports.onFirestoreGroupMessagePush = onDocumentCreated(
       ? groupData.name.trim()
       : 'Group Chat';
     const memberIds = Array.isArray(groupData.memberIds) ? groupData.memberIds : [];
+    const mutedBy = Array.isArray(groupData.mutedBy) ? groupData.mutedBy : [];
     const senderName = typeof msg.senderName === 'string' && msg.senderName.trim()
       ? msg.senderName.trim()
       : 'Someone';
@@ -1783,7 +1779,7 @@ exports.onFirestoreGroupMessagePush = onDocumentCreated(
     await Promise.allSettled(
       memberIds
         .map((id) => safeId(id))
-        .filter((uid) => uid && uid !== senderId)
+        .filter((uid) => uid && uid !== senderId && !mutedBy.includes(uid))
         .map((uid) =>
           sendFcmPushToUser(uid, groupName, preview, {
             link: `/hub/groups?groupId=${encodeURIComponent(groupId)}`,
