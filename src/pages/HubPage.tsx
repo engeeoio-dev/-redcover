@@ -314,6 +314,12 @@ const AuthenticatedHubPage: React.FC<{
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('groupId')
   );
+  useEffect(() => {
+    const groupParam = searchParams.get('groupId');
+    if (groupParam) {
+      setSelectedGroupId(groupParam);
+    }
+  }, [searchParams]);
   const [groupInviteBusyId, setGroupInviteBusyId] = useState<string | null>(null);
   const [showCreateGroupModal, setShowCreateGroupModal] = useState<boolean>(false);
 
@@ -1092,10 +1098,12 @@ const AuthenticatedHubPage: React.FC<{
     clearChatUnreadCount(chatId);
   };
 
-  // Initialize without auto-opening a chat
+  // Initialize without auto-opening a chat unless chatId is in URL
   useEffect(() => {
-    setSelectedChatId(null);
-    setMobileChatView('list');
+    if (!searchParams.get('chatId')) {
+      setSelectedChatId(null);
+      setMobileChatView('list');
+    }
   }, []);
 
   const handleCloseConversation = async () => {

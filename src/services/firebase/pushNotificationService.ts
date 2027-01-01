@@ -101,7 +101,13 @@ export async function initCapacitorPushNotifications(
         const title = notification.title || (typeof data.title === 'string' ? data.title : 'Redcover');
         const body = notification.body || (typeof data.body === 'string' ? data.body : '');
         const avatar = typeof data.avatar === 'string' ? data.avatar : '';
-        const link = sanitizeRoute(data.link || data.route) || '/hub/chats';
+        const chatIdParam = typeof data.chatId === 'string' && data.chatId.trim() ? data.chatId.trim() : '';
+        const groupIdParam = typeof data.groupId === 'string' && data.groupId.trim() ? data.groupId.trim() : '';
+        const link =
+          sanitizeRoute(data.link || data.route) ||
+          (chatIdParam ? `/hub/chats?chatId=${encodeURIComponent(chatIdParam)}` : '') ||
+          (groupIdParam ? `/hub/groups?groupId=${encodeURIComponent(groupIdParam)}` : '') ||
+          '/hub/chats';
         const type = typeof data.type === 'string' ? data.type : 'notification';
 
         const banner: InAppPushBanner = {
@@ -117,7 +123,12 @@ export async function initCapacitorPushNotifications(
 
       await PushNotifications.addListener('pushNotificationActionPerformed', (action: ActionPerformed) => {
         const data = (action.notification?.data || {}) as Record<string, unknown>;
-        const route = sanitizeRoute(data.link || data.route);
+        const chatIdParam = typeof data.chatId === 'string' && data.chatId.trim() ? data.chatId.trim() : '';
+        const groupIdParam = typeof data.groupId === 'string' && data.groupId.trim() ? data.groupId.trim() : '';
+        const route =
+          sanitizeRoute(data.link || data.route) ||
+          (chatIdParam ? `/hub/chats?chatId=${encodeURIComponent(chatIdParam)}` : '') ||
+          (groupIdParam ? `/hub/groups?groupId=${encodeURIComponent(groupIdParam)}` : '');
         if (!route) return;
         if (currentNavigate) {
           currentNavigate(route);

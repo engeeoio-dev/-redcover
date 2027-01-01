@@ -1786,7 +1786,7 @@ exports.onFirestoreGroupMessagePush = onDocumentCreated(
         .filter((uid) => uid && uid !== senderId)
         .map((uid) =>
           sendFcmPushToUser(uid, groupName, preview, {
-            link: `/hub/chats?groupId=${encodeURIComponent(groupId)}`,
+            link: `/hub/groups?groupId=${encodeURIComponent(groupId)}`,
             avatar: senderAvatar,
             type: 'group_message',
             groupId,
