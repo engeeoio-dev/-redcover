@@ -1106,6 +1106,24 @@ const AuthenticatedHubPage: React.FC<{
     }
   }, []);
 
+  // Close active DM chat or Group chat on Android hardware back button
+  useEffect(() => {
+    const onHardwareBack = (event: Event) => {
+      if (selectedChatId || mobileChatView === 'chat') {
+        event.preventDefault();
+        void handleCloseConversation();
+      } else if (selectedGroupId) {
+        event.preventDefault();
+        setSelectedGroupId(null);
+        if (searchParams.get('groupId')) {
+          setSearchParams({}, { replace: true });
+        }
+      }
+    };
+    window.addEventListener('redcover:hardware-back', onHardwareBack);
+    return () => window.removeEventListener('redcover:hardware-back', onHardwareBack);
+  }, [selectedChatId, mobileChatView, selectedGroupId, searchParams]);
+
   const handleCloseConversation = async () => {
     chatAnimationRef.current?.cancel();
     chatPendingOriginRef.current = null;
@@ -2311,13 +2329,17 @@ const AuthenticatedHubPage: React.FC<{
           </div>
 
           {/* RIGHT PANEL: Overlay/Modal-style group chat on desktop, full-screen on mobile */}
-          {activeGroup && (
+          {selectedGroupId && activeGroup && (
             <div
-              className={`min-h-0 bg-white dark:bg-[#16161A] md:fixed md:inset-0 md:z-[100] md:flex md:items-center md:justify-center md:bg-black/40 md:backdrop-blur-sm ${
-                selectedGroupId
-                  ? 'fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full'
-                  : 'hidden'
-              }`}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                  setSelectedGroupId(null);
+                  if (searchParams.get('groupId')) {
+                    setSearchParams({}, { replace: true });
+                  }
+                }
+              }}
+              className="fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-50 flex min-h-0 flex-col w-full bg-white dark:bg-[#16161A] md:inset-0 md:z-[100] md:items-center md:justify-center md:bg-black/40 md:backdrop-blur-sm"
             >
               <div className="flex h-full w-full flex-col md:h-[85vh] md:max-h-[800px] md:w-[90vw] md:max-w-[1000px] md:rounded-3xl md:bg-white md:shadow-2xl md:dark:bg-[#16161A] overflow-hidden">
                 <GroupChatView
@@ -2327,7 +2349,12 @@ const AuthenticatedHubPage: React.FC<{
                   allUsers={users}
                   allBooks={books}
                   allFriends={acceptedFriends}
-                  onBack={() => setSelectedGroupId(null)}
+                  onBack={() => {
+                    setSelectedGroupId(null);
+                    if (searchParams.get('groupId')) {
+                      setSearchParams({}, { replace: true });
+                    }
+                  }}
                   onSendMessage={async (text, options) => {
                     await sendGroupMessage(activeGroup.id, text, options);
                   }}

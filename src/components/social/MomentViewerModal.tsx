@@ -76,6 +76,16 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
     }
   }, [moment?.id, onMarkViewed]);
 
+  useEffect(() => {
+    const onHardwareBack = (event: Event) => {
+      event.preventDefault();
+      if (zoomOpen) setZoomOpen(false);
+      else onClose();
+    };
+    window.addEventListener('redcover:hardware-back', onHardwareBack);
+    return () => window.removeEventListener('redcover:hardware-back', onHardwareBack);
+  }, [zoomOpen, onClose]);
+
   const cards: MomentCard[] = useMemo(() => {
     const list: MomentCard[] = moment.photos.map((url, i) => ({
       key: `${moment.id}-photo-${i}`,

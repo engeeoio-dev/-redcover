@@ -88,6 +88,24 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const [activeReadingInvite, setActiveReadingInvite] = useState<ReadingInvitation | null>(null);
   const [inAppBanner, setInAppBanner] = useState<InAppPushBanner | null>(null);
   const inAppBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const onHardwareBack = (event: Event) => {
+      if (notifOpen) {
+        event.preventDefault();
+        setNotifOpen(false);
+      } else if (dropdownOpen) {
+        event.preventDefault();
+        closeDropdown();
+      } else if (activeReadingInvite) {
+        event.preventDefault();
+        dismissedInvitesRef.current.add(activeReadingInvite.id);
+        setActiveReadingInvite(null);
+      }
+    };
+    window.addEventListener('redcover:hardware-back', onHardwareBack);
+    return () => window.removeEventListener('redcover:hardware-back', onHardwareBack);
+  }, [notifOpen, dropdownOpen, activeReadingInvite]);
   const [togetherServers, setTogetherServers] = useState<TogetherServer[]>([]);
   const [serverPresence, setServerPresence] = useState<Record<string, boolean>>({});
   const dismissedInvitesRef = useRef<Set<string>>(new Set());
