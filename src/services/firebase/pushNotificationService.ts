@@ -35,6 +35,18 @@ export async function initCapacitorPushNotifications(
       return;
     }
 
+    if (Capacitor.getPlatform() === 'android') {
+      await PushNotifications.createChannel({
+        id: 'redcover_alerts',
+        name: 'Redcover Alerts',
+        description: 'Messages, likes, comments and updates',
+        importance: 5,
+        visibility: 1,
+        sound: 'default',
+        vibration: true,
+      }).catch(() => {});
+    }
+
     if (!listenersBound) {
       listenersBound = true;
 

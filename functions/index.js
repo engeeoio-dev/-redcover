@@ -1555,8 +1555,8 @@ async function sendFcmPushToUser(recipientUid, title, body, data = {}) {
     android: {
       priority: 'high',
       notification: {
+        channelId: 'redcover_alerts',
         sound: 'default',
-        clickAction: 'FCM_PLUGIN_ACTIVITY',
       },
     },
   });
@@ -1680,5 +1680,101 @@ exports.onRtdbMessageCreatedPush = onValueCreated(
       type: 'chat_message',
       chatId,
     });
+  }
+);
+
+exports.onFirestoreChatMessagePush = onDocumentCreated(
+  {
+    document: 'chats/{chatId}/messages/{messageId}',
+    database: DATABASE_ID,
+    region: 'us-central1',
+  },
+  async (event) => {
+    const msg = event.data?.data();
+    if (!msg) return;
+    if (msg.isDeleted || msg.type === 'system') return;
+
+    const chatId = String(event.params.chatId || '');
+    const senderId = safeId(msg.senderId);
+    let receiverId = safeId(msg.receiverId);
+
+    if (!receiverId && chatId) {
+      const chatSnap = await db.collection('chats').doc(chatId).get();
+      if (chatSnap.exists) {
+        const chatVal = chatSnap.data() || {};
+        if (chatVal.participantA === senderId) receiverId = safeId(chatVal.participantB);
+        else if (chatVal.participantB === senderId) receiverId = safeId(chatVal.participantA);
+      }
+    }
+
+    if (!receiverId || receiverId === senderId) return;
+
+    let senderName = typeof msg.senderName === 'string' && msg.senderName.trim()
+      ? msg.senderName.trim()
+      : '';
+    if (!senderName && senderId) {
+      const senderSnap = await db.collection('users').doc(senderId).get();
+      if (senderSnap.exists) {
+        senderName = senderSnap.get('displayName') || senderSnap.get('username') || '';
+      }
+    }
+    if (!senderName) senderName = 'New message';
+
+    const bodyText = typeof msg.text === 'string' && msg.text.trim()
+      ? msg.text.trim()
+      : msg.mediaUrl
+      ? 'Sent an attachment'
+      : msg.bookAttachment
+      ? 'Shared a book'
+      : 'Sent a message';
+
+    await sendFcmPushToUser(receiverId, senderName, bodyText, {
+      link: `/hub/chats?chatId=${encodeURIComponent(chatId)}`,
+      type: 'chat_message',
+      chatId,
+    });
+  }
+);
+
+exports.onFirestoreGroupMessagePush = onDocumentCreated(
+  {
+    document: 'groups/{groupId}/messages/{messageId}',
+    database: DATABASE_ID,
+    region: 'us-central1',
+  },
+  async (event) => {
+    const msg = event.data?.data();
+    if (!msg) return;
+    if (msg.isDeleted || msg.type === 'system') return;
+
+    const groupId = String(event.params.groupId || '');
+    const senderId = safeId(msg.senderId);
+    const groupSnap = await db.collection('groups').doc(groupId).get();
+    if (!groupSnap.exists) return;
+
+    const groupData = groupSnap.data() || {};
+    const groupName = typeof groupData.name === 'string' && groupData.name.trim()
+      ? groupData.name.trim()
+      : 'Group Chat';
+    const memberIds = Array.isArray(groupData.memberIds) ? groupData.memberIds : [];
+    const senderName = typeof msg.senderName === 'string' && msg.senderName.trim()
+      ? msg.senderName.trim()
+      : 'Someone';
+    const preview = typeof msg.text === 'string' && msg.text.trim()
+      ? `${senderName}: ${msg.text.trim()}`
+      : `${senderName} sent an attachment`;
+
+    await Promise.allSettled(
+      memberIds
+        .map((id) => safeId(id))
+        .filter((uid) => uid && uid !== senderId)
+        .map((uid) =>
+          sendFcmPushToUser(uid, groupName, preview, {
+            link: `/hub/chats?groupId=${encodeURIComponent(groupId)}`,
+            type: 'group_message',
+            groupId,
+          })
+        )
+    );
   }
 );
