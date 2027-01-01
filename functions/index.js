@@ -1525,12 +1525,40 @@ exports.getCoReadingTurnCredentials = onCall(
 // PUSH NOTIFICATIONS (FCM) FOR CAPACITOR ANDROID / IOS
 // ============================================================================
 
-async function sendFcmPushToUser(recipientUid, title, body, data = {}) {
+const DEFAULT_NOTIFICATION_PREFS = {
+  likes: true,
+  comments: true,
+  newBooks: true,
+  chats: true,
+  requests: true,
+  follows: true,
+};
+
+function resolveNotificationPrefKey(type, category) {
+  const t = String(type || '').toLowerCase();
+  const c = String(category || '').toLowerCase();
+  if (t.includes('like') || t === 'moment_reaction') return 'likes';
+  if (t.includes('comment') || t.includes('reply')) return 'comments';
+  if (t.includes('book') || t.includes('chapter') || t.includes('publish')) return 'newBooks';
+  if (t.includes('follow')) return 'follows';
+  if (t.includes('request') || t.includes('invite') || c === 'requests') return 'requests';
+  if (t.includes('chat') || t.includes('message')) return 'chats';
+  return null;
+}
+
+async function sendFcmPushToUser(recipientUid, title, body, data = {}, prefKey = null) {
   const uid = safeId(recipientUid);
   if (!uid) return;
   const tokenRef = db.collection('fcmDeviceTokens').doc(uid);
   const tokenSnap = await tokenRef.get();
   if (!tokenSnap.exists) return;
+
+  if (prefKey) {
+    const prefs = tokenSnap.get('prefs');
+    if (prefs && typeof prefs === 'object' && prefs[prefKey] === false) {
+      return;
+    }
+  }
 
   const rawTokens = tokenSnap.get('tokens');
   const tokens = Array.isArray(rawTokens)
@@ -1612,6 +1640,39 @@ exports.unregisterFcmToken = onCall({ region: 'us-central1' }, async (request) =
   return { removed: true };
 });
 
+exports.getNotificationPreferences = onCall({ region: 'us-central1' }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in required.');
+  const snap = await db.collection('fcmDeviceTokens').doc(uid).get();
+  const raw = snap.exists ? snap.get('prefs') : null;
+  return {
+    ...DEFAULT_NOTIFICATION_PREFS,
+    ...(raw && typeof raw === 'object' ? raw : {}),
+  };
+});
+
+exports.updateNotificationPreferences = onCall({ region: 'us-central1' }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in required.');
+  const incoming = request.data?.prefs;
+  if (!incoming || typeof incoming !== 'object') {
+    throw new HttpsError('invalid-argument', 'Invalid notification preferences.');
+  }
+  const cleanPrefs = {};
+  for (const key of Object.keys(DEFAULT_NOTIFICATION_PREFS)) {
+    cleanPrefs[key] = incoming[key] === undefined ? true : Boolean(incoming[key]);
+  }
+  await db.collection('fcmDeviceTokens').doc(uid).set(
+    {
+      uid,
+      prefs: cleanPrefs,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return cleanPrefs;
+});
+
 exports.onNotificationCreatedPush = onDocumentCreated(
   {
     document: 'notifications/{notifId}',
@@ -1630,12 +1691,14 @@ exports.onNotificationCreatedPush = onDocumentCreated(
     const link = typeof data.link === 'string' && data.link.startsWith('/') ? data.link : '/';
     const avatar = typeof data.actorAvatar === 'string' ? data.actorAvatar : '';
 
+    const prefKey = resolveNotificationPrefKey(data.type, data.category);
+
     await sendFcmPushToUser(recipientId, title, body, {
       link,
       avatar,
       type: data.type || data.category || 'notification',
       notificationId: event.params.notifId,
-    });
+    }, prefKey);
   }
 );
 
@@ -1677,7 +1740,7 @@ exports.onRtdbMessageCreatedPush = onValueCreated(
       link: `/hub/chats?chatId=${encodeURIComponent(chatId)}`,
       type: 'chat_message',
       chatId,
-    });
+    }, 'chats');
   }
 );
 
@@ -1738,7 +1801,7 @@ exports.onFirestoreChatMessagePush = onDocumentCreated(
       avatar: senderAvatar,
       type: 'chat_message',
       chatId,
-    });
+    }, 'chats');
   }
 );
 
@@ -1786,7 +1849,7 @@ exports.onFirestoreGroupMessagePush = onDocumentCreated(
             avatar: senderAvatar,
             type: 'group_message',
             groupId,
-          })
+          }, 'chats')
         )
     );
   }

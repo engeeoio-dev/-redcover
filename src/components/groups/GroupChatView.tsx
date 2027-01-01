@@ -17,7 +17,16 @@ import {
   Pin,
   AtSign,
   Sliders,
+  Palette,
 } from 'lucide-react';
+import {
+  collection,
+  doc,
+  onSnapshot,
+  setDoc,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { db } from '../../services/firebase/firebaseConfig';
 import {
   Group,
   GroupMessage,
@@ -25,6 +34,8 @@ import {
   Book,
   ChatMessage,
   ChatMessageReply,
+  ChatWallpaperConfig,
+  ChatBubbleColors,
 } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
 import { ChatComposer } from '../chat/ChatComposer';
@@ -32,6 +43,7 @@ import { MessageBubble } from '../chat/MessageBubble';
 import { ForwardModal } from '../chat/ForwardModal';
 import { ReportModal } from '../chat/ReportModal';
 import { ChatSizeModal } from '../chat/ChatSizeModal';
+import { ChatWallpaperModal } from '../chat/ChatWallpaperModal';
 
 interface GroupChatViewProps {
   group: Group;
@@ -121,6 +133,35 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [localDeletedIds, setLocalDeletedIds] = useState<Set<string>>(new Set());
 
+  // Wallpaper & Theme state (shared "all" or local "me")
+  const [wallpaperModalOpen, setWallpaperModalOpen] = useState(false);
+  const [sharedTheme, setSharedTheme] = useState<{
+    wallpaper: ChatWallpaperConfig;
+    bubbleColors: ChatBubbleColors;
+  }>({
+    wallpaper: { type: 'default', value: '', brightness: 100 },
+    bubbleColors: { outgoing: '#E43136', incoming: '' },
+  });
+  const [localThemeOverride, setLocalThemeOverride] = useState<{
+    wallpaper: ChatWallpaperConfig;
+    bubbleColors: ChatBubbleColors;
+  } | null>(() => {
+    try {
+      const raw = localStorage.getItem(`rc_group_theme_${group.id}`);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  // Member seen-by & typing states
+  const [memberStates, setMemberStates] = useState<
+    Record<string, { lastReadMessageId?: string; isTyping?: boolean; updatedAtMs?: number }>
+  >({});
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTypingSentRef = useRef(false);
+  const lastMarkedReadRef = useRef<string>('');
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -128,18 +169,181 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
     setEditDesc(group.description || '');
     setIsEditingInfo(false);
     setConfirmDeleteOpen(false);
+    lastMarkedReadRef.current = '';
     try {
       setPinnedMessageId(localStorage.getItem(`rc_group_pin_${group.id}`));
+      const rawTheme = localStorage.getItem(`rc_group_theme_${group.id}`);
+      setLocalThemeOverride(rawTheme ? JSON.parse(rawTheme) : null);
     } catch {
       setPinnedMessageId(null);
+      setLocalThemeOverride(null);
     }
   }, [group.id, group.name, group.description]);
+
+  // Subscribe to group memberState (seen-by, typing, and shared theme)
+  useEffect(() => {
+    if (!group.id) return;
+    const unsub = onSnapshot(
+      collection(db, 'groups', group.id, 'memberState'),
+      (snap) => {
+        const nextStates: Record<string, { lastReadMessageId?: string; isTyping?: boolean; updatedAtMs?: number }> = {};
+        snap.docs.forEach((d) => {
+          const data = d.data() || {};
+          if (d.id === 'theme') {
+            if (data.wallpaper || data.bubbleColors) {
+              setSharedTheme({
+                wallpaper: data.wallpaper || { type: 'default', value: '', brightness: 100 },
+                bubbleColors: data.bubbleColors || { outgoing: '#E43136', incoming: '' },
+              });
+            }
+            return;
+          }
+          const ts = data.updatedAt?.toMillis ? data.updatedAt.toMillis() : Date.now();
+          nextStates[d.id] = {
+            lastReadMessageId: typeof data.lastReadMessageId === 'string' ? data.lastReadMessageId : undefined,
+            isTyping: Boolean(data.isTyping),
+            updatedAtMs: ts,
+          };
+        });
+        setMemberStates(nextStates);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [group.id]);
+
+  // Active typing users (other members who typed within last 10s)
+  const typingMembers = useMemo(() => {
+    const now = Date.now();
+    return Object.entries(memberStates)
+      .filter(([uid, st]) => uid !== currentUserId && st.isTyping && (!st.updatedAtMs || now - st.updatedAtMs < 12000))
+      .map(([uid]) => allUsers.find((u) => u.uid === uid))
+      .filter((u): u is UserProfile => Boolean(u));
+  }, [memberStates, currentUserId, allUsers]);
+
+  // Map messageId -> members whose lastReadMessageId equals this messageId
+  const seenByMessageMap = useMemo(() => {
+    const map: Record<string, UserProfile[]> = {};
+    Object.entries(memberStates).forEach(([uid, st]) => {
+      if (uid === currentUserId || !st.lastReadMessageId) return;
+      const user = allUsers.find((u) => u.uid === uid);
+      if (!user) return;
+      if (!map[st.lastReadMessageId]) map[st.lastReadMessageId] = [];
+      map[st.lastReadMessageId].push(user);
+    });
+    return map;
+  }, [memberStates, currentUserId, allUsers]);
+
+  const activeWallpaper = localThemeOverride?.wallpaper || sharedTheme.wallpaper;
+  const activeBubbleColors = localThemeOverride?.bubbleColors || sharedTheme.bubbleColors;
+
+  const getGroupWallpaperStyle = (): React.CSSProperties => {
+    const wp = activeWallpaper;
+    if (wp.type === 'solid') return { backgroundColor: wp.value };
+    if (wp.type === 'preset') {
+      if (wp.value === 'pattern_library') {
+        return {
+          backgroundImage: 'radial-gradient(rgba(228,49,54,0.15) 1px, transparent 1px)',
+          backgroundSize: '20px 20px',
+        };
+      }
+      if (wp.value === 'pattern_parchment') return { background: 'linear-gradient(135deg, #FBF8F1 0%, #F5EEDB 100%)' };
+      if (wp.value === 'pattern_crimson_haze') return { background: 'linear-gradient(135deg, rgba(228,49,54,0.06) 0%, transparent 60%)' };
+      if (wp.value === 'pattern_constellations') {
+        return {
+          backgroundColor: '#09090D',
+          backgroundImage: 'radial-gradient(rgba(255,255,255,0.18) 1px, transparent 1px)',
+          backgroundSize: '24px 24px',
+        };
+      }
+      if (wp.value === 'pattern_berry_aurora') return { background: 'linear-gradient(135deg, #1E102E 0%, #131B3A 50%, #0E1F2E 100%)' };
+      if (wp.value === 'pattern_sunset_velvet') return { background: 'linear-gradient(135deg, #2A121D 0%, #1D122B 55%, #0F172A 100%)' };
+    }
+    if (wp.type === 'custom' && wp.value) {
+      return {
+        backgroundImage: `url(${wp.value})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      };
+    }
+    return {};
+  };
+
+  const wallpaperBrightness = typeof activeWallpaper.brightness === 'number' ? activeWallpaper.brightness : 100;
+  const wallpaperBrightnessOverlay =
+    wallpaperBrightness === 100
+      ? undefined
+      : wallpaperBrightness < 100
+      ? `rgba(0, 0, 0, ${Math.min(0.8, Math.max(0, (100 - wallpaperBrightness) / 100)).toFixed(2)})`
+      : `rgba(255, 255, 255, ${Math.min(0.45, Math.max(0, (wallpaperBrightness - 100) / 100)).toFixed(2)})`;
+
+  const handleGroupTypingChange = (isTyping: boolean) => {
+    if (!group.id || !currentUserId) return;
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    if (isTyping) {
+      typingTimeoutRef.current = setTimeout(() => {
+        lastTypingSentRef.current = false;
+        void setDoc(
+          doc(db, 'groups', group.id, 'memberState', currentUserId),
+          { uid: currentUserId, isTyping: false, updatedAt: serverTimestamp() },
+          { merge: true }
+        ).catch(() => {});
+      }, 4000);
+    }
+    if (lastTypingSentRef.current === isTyping) return;
+    lastTypingSentRef.current = isTyping;
+    void setDoc(
+      doc(db, 'groups', group.id, 'memberState', currentUserId),
+      { uid: currentUserId, isTyping, updatedAt: serverTimestamp() },
+      { merge: true }
+    ).catch(() => {});
+  };
+
+  const handleSelectGroupTheme = async (
+    wallpaper: ChatWallpaperConfig,
+    bubbleColors: ChatBubbleColors,
+    scope: 'all' | 'me'
+  ) => {
+    if (scope === 'me') {
+      const next = { wallpaper, bubbleColors };
+      setLocalThemeOverride(next);
+      try {
+        localStorage.setItem(`rc_group_theme_${group.id}`, JSON.stringify(next));
+      } catch {}
+    } else {
+      setLocalThemeOverride(null);
+      try {
+        localStorage.removeItem(`rc_group_theme_${group.id}`);
+      } catch {}
+      setSharedTheme({ wallpaper, bubbleColors });
+      await setDoc(
+        doc(db, 'groups', group.id, 'memberState', 'theme'),
+        { wallpaper, bubbleColors, updatedBy: currentUserId, updatedAt: serverTimestamp() },
+        { merge: true }
+      ).catch(() => {});
+      const me = allUsers.find((u) => u.uid === currentUserId);
+      const myName = me?.displayName || 'Someone';
+      await onSendMessage(`🎨 ${myName} changed the group theme & wallpaper`).catch(() => {});
+    }
+  };
 
   useEffect(() => {
     if (!searchQuery.trim()) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages.length, group.id, searchQuery]);
+  }, [messages.length, typingMembers.length, group.id, searchQuery]);
+
+  useEffect(() => {
+    if (!group.id || !currentUserId || messages.length === 0) return;
+    const latest = messages[messages.length - 1];
+    if (!latest?.id || lastMarkedReadRef.current === latest.id) return;
+    lastMarkedReadRef.current = latest.id;
+    void setDoc(
+      doc(db, 'groups', group.id, 'memberState', currentUserId),
+      { uid: currentUserId, lastReadMessageId: latest.id, updatedAt: serverTimestamp() },
+      { merge: true }
+    ).catch(() => {});
+  }, [group.id, currentUserId, messages]);
 
   const isAdmin = group.admins.includes(currentUserId) || group.creatorId === currentUserId;
   const isCreator = group.creatorId === currentUserId;
@@ -311,6 +515,16 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
 
           <button
             type="button"
+            onClick={() => setWallpaperModalOpen(true)}
+            className="p-2 rounded-xl text-[#6E6E77] hover:text-[#E43136] hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer"
+            title="Theme & Wallpaper"
+            aria-label="Theme & Wallpaper"
+          >
+            <Palette className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSizeModalOpen(true)}
             className="p-2 rounded-xl text-[#6E6E77] hover:text-[#202020] dark:hover:text-white hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer"
             title="Bubble Size"
@@ -421,9 +635,24 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
       )}
 
       {/* Main Body */}
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="flex-1 flex overflow-hidden relative bg-[#FAFAFB] dark:bg-[#0E0E12]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 transition-all duration-300"
+          style={{
+            ...getGroupWallpaperStyle(),
+            filter: wallpaperBrightness !== 100 ? `brightness(${wallpaperBrightness}%)` : undefined,
+          }}
+        />
+        {wallpaperBrightnessOverlay && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0"
+            style={{ backgroundColor: wallpaperBrightnessOverlay }}
+          />
+        )}
         {/* Messages Stream */}
-        <div className="flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain px-2.5 py-3 sm:px-4 sm:py-4 flex flex-col">
+        <div className="relative z-10 flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain px-2.5 py-3 sm:px-4 sm:py-4 flex flex-col">
           <div className="mt-auto w-full space-y-1.5">
             {visibleMessages.length === 0 ? (
               <div className="text-center py-12 px-4 space-y-3">
@@ -490,55 +719,100 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
                   bookAttachment: msg.bookAttachment,
                 };
 
+                const seenUsers = seenByMessageMap[msg.id] || [];
+
                 return (
-                  <MessageBubble
-                    key={msg.id}
-                    message={adaptedMessage}
-                    isOwn={isOwn}
-                    currentUserId={currentUserId}
-                    senderProfile={senderUser}
-                    allUsers={allUsers}
-                    allBooks={allBooks}
-                    textScale={chatTextScale}
-                    density={bubbleDensity}
-                    groupSenderName={!isOwn ? (senderUser?.displayName || msg.senderName) : undefined}
-                    groupSenderAvatar={!isOwn ? (senderUser?.photoURL || msg.senderAvatar) : undefined}
-                    groupSenderBadge={!isOwn ? senderBadge : null}
-                    isPinned={pinnedMessageId === msg.id}
-                    onReply={(m) =>
-                      setReplyingTo({
-                        id: m.id,
-                        text: m.text || 'Shared Media',
-                        senderName: senderUser?.displayName || msg.senderName,
-                        senderId: m.senderId,
-                      })
-                    }
-                    onForward={(m) => {
-                      setSelectedMessageForForward(m);
-                      setForwardModalOpen(true);
-                    }}
-                    onReact={(messageId, emoji) => {
-                      void onReactToMessage?.(group.id, messageId, emoji);
-                    }}
-                    onEdit={async (messageId, newText) => {
-                      if (onEditMessage) await onEditMessage(group.id, messageId, newText);
-                    }}
-                    onUnsend={async (messageId) => {
-                      if (onUnsendMessage) await onUnsendMessage(group.id, messageId);
-                    }}
-                    onDeleteForMe={async (messageId) => {
-                      setLocalDeletedIds((prev) => new Set(prev).add(messageId));
-                    }}
-                    onReport={(m) => {
-                      setSelectedMessageForReport(m);
-                      setReportModalOpen(true);
-                    }}
-                    onScrollToMessage={scrollToMessage}
-                    onTogglePin={handleTogglePin}
-                  />
+                  <React.Fragment key={msg.id}>
+                    <MessageBubble
+                      message={adaptedMessage}
+                      isOwn={isOwn}
+                      currentUserId={currentUserId}
+                      senderProfile={senderUser}
+                      allUsers={allUsers}
+                      allBooks={allBooks}
+                      textScale={chatTextScale}
+                      density={bubbleDensity}
+                      bubbleColors={activeBubbleColors}
+                      groupSenderName={!isOwn ? (senderUser?.displayName || msg.senderName) : undefined}
+                      groupSenderAvatar={!isOwn ? (senderUser?.photoURL || msg.senderAvatar) : undefined}
+                      groupSenderBadge={!isOwn ? senderBadge : null}
+                      isPinned={pinnedMessageId === msg.id}
+                      onReply={(m) =>
+                        setReplyingTo({
+                          id: m.id,
+                          text: m.text || 'Shared Media',
+                          senderName: senderUser?.displayName || msg.senderName,
+                          senderId: m.senderId,
+                        })
+                      }
+                      onForward={(m) => {
+                        setSelectedMessageForForward(m);
+                        setForwardModalOpen(true);
+                      }}
+                      onReact={(messageId, emoji) => {
+                        void onReactToMessage?.(group.id, messageId, emoji);
+                      }}
+                      onEdit={async (messageId, newText) => {
+                        if (onEditMessage) await onEditMessage(group.id, messageId, newText);
+                      }}
+                      onUnsend={async (messageId) => {
+                        if (onUnsendMessage) await onUnsendMessage(group.id, messageId);
+                      }}
+                      onDeleteForMe={async (messageId) => {
+                        setLocalDeletedIds((prev) => new Set(prev).add(messageId));
+                      }}
+                      onReport={(m) => {
+                        setSelectedMessageForReport(m);
+                        setReportModalOpen(true);
+                      }}
+                      onScrollToMessage={scrollToMessage}
+                      onTogglePin={handleTogglePin}
+                    />
+                    {seenUsers.length > 0 && (
+                      <div className="flex items-center justify-end gap-0.5 pr-1 pt-0.5 pb-1">
+                        {seenUsers.slice(0, 6).map((u) => (
+                          <img
+                            key={u.uid}
+                            src={u.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.displayName || 'U')}&size=32`}
+                            alt={u.displayName}
+                            title={`Seen by ${u.displayName}`}
+                            className="w-4 h-4 rounded-full object-cover ring-1 ring-white dark:ring-[#121217]"
+                          />
+                        ))}
+                        {seenUsers.length > 6 && (
+                          <span className="text-[9px] font-bold text-[#8E8E98] ml-0.5">
+                            +{seenUsers.length - 6}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </React.Fragment>
                 );
               })
             )}
+
+            {/* Instagram-style Multi-User Typing Indicator */}
+            {typingMembers.length > 0 && (
+              <div className="flex items-center gap-2 pt-1.5 pl-1">
+                <div className="flex -space-x-1.5">
+                  {typingMembers.slice(0, 3).map((u) => (
+                    <img
+                      key={u.uid}
+                      src={u.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.displayName || 'U')}&size=48`}
+                      alt={u.displayName}
+                      title={`${u.displayName} is typing`}
+                      className="w-6 h-6 rounded-full object-cover ring-2 ring-white dark:ring-[#121217]"
+                    />
+                  ))}
+                </div>
+                <div className="inline-flex items-center gap-1 px-3 py-2 rounded-2xl bg-[#EFEFF4] dark:bg-[#1E1E28]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#8E8E98] animate-bounce [animation-delay:-0.3s]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#8E8E98] animate-bounce [animation-delay:-0.15s]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#8E8E98] animate-bounce" />
+                </div>
+              </div>
+            )}
+
             <div ref={messagesEndRef} />
           </div>
         </div>
@@ -825,6 +1099,8 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
         <ChatComposer
           chatId={`group_${group.id}`}
           textScale={chatTextScale}
+          themeAccent={activeBubbleColors.outgoing}
+          onTypingChange={handleGroupTypingChange}
           onSendMessage={onSendMessage}
           replyingTo={replyingTo}
           onCancelReply={() => setReplyingTo(null)}
@@ -944,6 +1220,15 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
           }}
         />
       )}
+
+      {/* Wallpaper & Theme Modal */}
+      <ChatWallpaperModal
+        isOpen={wallpaperModalOpen}
+        onClose={() => setWallpaperModalOpen(false)}
+        currentWallpaper={activeWallpaper}
+        currentBubbleColors={activeBubbleColors}
+        onSelectTheme={handleSelectGroupTheme}
+      />
 
       {/* Bubble Size Modal */}
       <ChatSizeModal

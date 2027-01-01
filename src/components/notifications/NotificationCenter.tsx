@@ -15,7 +15,10 @@ import {
   Trash2,
   ExternalLink,
   Trash,
+  Settings,
 } from 'lucide-react';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../../services/firebase/firebaseConfig';
 import { Friendship, NotificationItem } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
 import {
@@ -62,7 +65,56 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [busyNotificationId, setBusyNotificationId] = useState('');
   const [clearingAll, setClearingAll] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState({
+    likes: true,
+    comments: true,
+    newBooks: true,
+    chats: true,
+    requests: true,
+    follows: true,
+  });
+  const [savingPrefKey, setSavingPrefKey] = useState<string | null>(null);
   const [shakeNotificationIds, setShakeNotificationIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!isOpen || !settingsOpen) return;
+    let cancelled = false;
+    const loadPrefs = async () => {
+      try {
+        const cached = localStorage.getItem('rc_push_prefs');
+        if (cached) {
+          setNotifPrefs((prev) => ({ ...prev, ...JSON.parse(cached) }));
+        }
+      } catch {}
+      try {
+        const getFn = httpsCallable(functions, 'getNotificationPreferences');
+        const res = await getFn();
+        if (!cancelled && res.data && typeof res.data === 'object') {
+          setNotifPrefs((prev) => ({ ...prev, ...(res.data as Record<string, boolean>) }));
+        }
+      } catch {}
+    };
+    void loadPrefs();
+    return () => { cancelled = true; };
+  }, [isOpen, settingsOpen]);
+
+  const handleTogglePref = async (key: keyof typeof notifPrefs) => {
+    const next = { ...notifPrefs, [key]: !notifPrefs[key] };
+    setNotifPrefs(next);
+    setSavingPrefKey(key);
+    try {
+      localStorage.setItem('rc_push_prefs', JSON.stringify(next));
+    } catch {}
+    try {
+      const updateFn = httpsCallable(functions, 'updateNotificationPreferences');
+      await updateFn({ prefs: next });
+    } catch {
+      onActionError?.('Could not sync notification preference.');
+    } finally {
+      setSavingPrefKey(null);
+    }
+  };
   const [swiping, setSwiping] = useState<{ id: string; deltaX: number; settling?: boolean } | null>(null);
   const wasOpenRef = useRef(false);
   const swipeStartRef = useRef<{ id: string; x: number; y: number; deltaX: number; horizontal: boolean } | null>(null);
@@ -299,6 +351,19 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             )}
             <button
               type="button"
+              onClick={() => setSettingsOpen((v) => !v)}
+              aria-label="Notification settings"
+              title="Push Notification Settings"
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                settingsOpen
+                  ? 'bg-[#FFF3F4] text-[#E43136] dark:bg-[#E43136]/15'
+                  : 'text-[#8E8E98] hover:text-[#202020] dark:hover:text-white'
+              }`}
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={onClose}
               aria-label="Close notifications"
               className="p-1 rounded-lg text-[#8E8E98] hover:text-[#202020] dark:hover:text-white cursor-pointer"
@@ -307,6 +372,66 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Push Notification Settings Panel */}
+        {settingsOpen && (
+          <div className="p-4 border-b border-[#E5E5EB] dark:border-[#22222A] bg-[#FAFAFB] dark:bg-[#16161C] space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-xs font-bold text-[#202020] dark:text-[#F4F4F6]">
+                  Push Notification Settings
+                </h4>
+                <p className="text-[11px] text-[#777780] dark:text-[#9E9EA9]">
+                  Choose which alerts appear outside the app
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="text-[11px] font-semibold text-[#E43136] hover:underline cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+            <div className="space-y-2">
+              {([
+                { key: 'likes', label: 'Likes', desc: 'When someone likes your book or moment' },
+                { key: 'comments', label: 'Comments & Replies', desc: 'When someone comments on your story' },
+                { key: 'newBooks', label: 'New Books (Following & Friends)', desc: 'When authors you follow publish a book' },
+                { key: 'chats', label: 'Chat & Group Messages', desc: 'Direct messages and group chats' },
+                { key: 'requests', label: 'Friend & Co-Read Requests', desc: 'Friend requests, group & reading invites' },
+                { key: 'follows', label: 'New Followers', desc: 'When someone starts following you' },
+              ] as const).map((item) => {
+                const enabled = notifPrefs[item.key];
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    disabled={savingPrefKey === item.key}
+                    onClick={() => void handleTogglePref(item.key)}
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white dark:bg-[#1E1E26] border border-[#E5E5EB] dark:border-[#2C2C36] text-left cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#202020] dark:text-[#F4F4F6]">
+                        {item.label}
+                      </p>
+                      <p className="text-[10px] text-[#777780] dark:text-[#9E9EA9] truncate">
+                        {item.desc}
+                      </p>
+                    </div>
+                    <span
+                      className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                        enabled ? 'bg-[#E43136] justify-end' : 'bg-[#D4D4D8] dark:bg-[#3A3A44] justify-start'
+                      }`}
+                    >
+                      <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Filter Tabs */}
         <div className="px-3 py-2 bg-[#FAFAFB] dark:bg-[#0E0E12] border-b border-[#E5E5EB] dark:border-[#22222A] flex items-center gap-1.5 overflow-x-auto">

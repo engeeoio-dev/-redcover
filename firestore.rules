@@ -1792,6 +1792,14 @@ service cloud.firestore {
         );
       allow delete: if isVerified() && isGroupAdmin(groupId);
 
+      match /memberState/{stateId} {
+        allow read: if isSignedIn() && (isGroupMember(groupId) || isAdmin());
+        allow create, update: if isVerified()
+          && isGroupMember(groupId)
+          && (stateId == request.auth.uid || stateId == 'theme');
+        allow delete: if isVerified() && (stateId == request.auth.uid || isGroupAdmin(groupId));
+      }
+
       match /members/{memberId} {
         allow get, list: if isGroupMember(groupId) || isGroupAdmin(groupId);
         allow create: if isVerified()

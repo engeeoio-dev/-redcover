@@ -192,7 +192,7 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
   };
 
   useEffect(() => {
-    if (paused || zoomOpen) {
+    if (paused || zoomOpen || viewersSheetOpen) {
       lastTickRef.current = null;
       return;
     }
@@ -216,7 +216,7 @@ export const MomentViewerModal: React.FC<MomentViewerModalProps> = ({
       cancelAnimationFrame(raf);
       lastTickRef.current = null;
     };
-  }, [currentIndex, queueIndex, cards.length, queue.length, paused, zoomOpen, activeCard]);
+  }, [currentIndex, queueIndex, cards.length, queue.length, paused, zoomOpen, viewersSheetOpen, activeCard]);
 
   const handleSaveToggle = async (e: React.MouseEvent) => {
     e.stopPropagation();
