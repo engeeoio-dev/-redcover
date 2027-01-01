@@ -19,7 +19,10 @@ import {
   Info,
   Mail,
   MessageCircle,
+  Smartphone,
+  Download,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { useRedcover } from '../../contexts/RedcoverContext';
 import { ReadingInvitation, TogetherServer } from '../../models/types';
 import { ToastContainer, UserAvatar } from '../common/UIPrimitives';
@@ -85,6 +88,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     return () => window.removeEventListener('keydown', onKey);
   }, [dropdownOpen]);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [downloadAppModalOpen, setDownloadAppModalOpen] = useState(false);
   const [activeReadingInvite, setActiveReadingInvite] = useState<ReadingInvitation | null>(null);
   const [inAppBanner, setInAppBanner] = useState<InAppPushBanner | null>(null);
   const inAppBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -244,6 +248,52 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-white dark:bg-black text-[#202020] dark:text-[#F5F5F7]">
         {children}
         <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+      {/* Download Redcover Android App Modal (Web visitors only) */}
+      {downloadAppModalOpen && !Capacitor.isNativePlatform() && (
+        <div
+          className="fixed inset-0 z-[130] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setDownloadAppModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#16161C] border border-[#DDDDE3] dark:border-[#2C2C38] p-6 text-center space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
+              alt="Redcover Android App"
+              className="w-16 h-16 rounded-2xl object-cover mx-auto shadow-md"
+            />
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-[#202020] dark:text-[#F4F4F6]">
+                Redcover for Android
+              </h3>
+              <p className="text-xs text-[#6E6E77] dark:text-[#9E9EA9] leading-relaxed">
+                Get instant push notifications, smoother chats, and full-screen reading right on your phone.
+              </p>
+            </div>
+            <a
+              href="/downloads/Redcover.apk"
+              download="Redcover.apk"
+              onClick={() => setDownloadAppModalOpen(false)}
+              className="w-full py-3 px-4 rounded-2xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-bold shadow-sm transition-colors inline-flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Redcover.apk</span>
+            </a>
+            <p className="text-[11px] text-[#8E8E98] leading-relaxed">
+              After downloading, tap <strong>Redcover.apk</strong> and choose <strong>Install</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={() => setDownloadAppModalOpen(false)}
+              className="text-xs font-semibold text-[#6E6E77] dark:text-[#9E9EA9] hover:text-[#202020] dark:hover:text-white cursor-pointer"
+            >
+              Maybe later
+            </button>
+          </div>
+        </div>
+      )}
       </div>
     );
   }
@@ -307,6 +357,17 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
           {/* Right Action Controls */}
           <div className={`${isAuthPage ? 'hidden' : 'flex'} items-center gap-1.5 sm:gap-2 shrink-0`}>
+            {!Capacitor.isNativePlatform() && (
+              <button
+                type="button"
+                onClick={() => setDownloadAppModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FFF3F4] dark:bg-[#E43136]/15 text-[#E43136] hover:bg-[#E43136] hover:text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                title="Download Redcover Android App"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Get App</span>
+              </button>
+            )}
             <button type="button" onClick={() => navigate('/hub/chats', { replace: true })} aria-label="Messages" title="Messages" className="relative rounded-lg p-2 text-[#6E6E77] transition-colors hover:bg-[#F1F1F4] hover:text-[#202020] dark:text-[#9E9EA8] dark:hover:bg-[#121217] dark:hover:text-white">
               <MessageCircle className="h-4 w-4" />
               {totalUnreadDirectMessages > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-[#E43136] px-1 text-center text-[9px] font-bold leading-4 text-white">{totalUnreadDirectMessages > 9 ? '9+' : totalUnreadDirectMessages}</span>}
@@ -675,6 +736,52 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       )}
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+      {/* Download Redcover Android App Modal (Web visitors only) */}
+      {downloadAppModalOpen && !Capacitor.isNativePlatform() && (
+        <div
+          className="fixed inset-0 z-[130] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setDownloadAppModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#16161C] border border-[#DDDDE3] dark:border-[#2C2C38] p-6 text-center space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src="/assets/aistudio/WhatsApp_Image_2026-10-24_at_6.29.36_PM_8a2e5d20.jpeg"
+              alt="Redcover Android App"
+              className="w-16 h-16 rounded-2xl object-cover mx-auto shadow-md"
+            />
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-[#202020] dark:text-[#F4F4F6]">
+                Redcover for Android
+              </h3>
+              <p className="text-xs text-[#6E6E77] dark:text-[#9E9EA9] leading-relaxed">
+                Get instant push notifications, smoother chats, and full-screen reading right on your phone.
+              </p>
+            </div>
+            <a
+              href="/downloads/Redcover.apk"
+              download="Redcover.apk"
+              onClick={() => setDownloadAppModalOpen(false)}
+              className="w-full py-3 px-4 rounded-2xl bg-[#E43136] hover:bg-[#B9272D] text-white text-xs font-bold shadow-sm transition-colors inline-flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Redcover.apk</span>
+            </a>
+            <p className="text-[11px] text-[#8E8E98] leading-relaxed">
+              After downloading, tap <strong>Redcover.apk</strong> and choose <strong>Install</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={() => setDownloadAppModalOpen(false)}
+              className="text-xs font-semibold text-[#6E6E77] dark:text-[#9E9EA9] hover:text-[#202020] dark:hover:text-white cursor-pointer"
+            >
+              Maybe later
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Instagram-style Top Sliding In-App Notification Banner (hidden inside Chat section) */}
       {inAppBanner && !location.pathname.startsWith('/hub/chats') && !location.pathname.startsWith('/hub/groups') && (

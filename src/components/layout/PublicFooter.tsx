@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Instagram, Mail, BookOpen, ShieldCheck, Heart, Sparkles, Feather } from 'lucide-react';
+import { Instagram, Mail, BookOpen, ShieldCheck, Heart, Sparkles, Feather, Download } from 'lucide-react';
 import { useHqBranding } from '../../hooks/useHqBranding';
 
 export const PublicFooter: React.FC = () => {
@@ -47,7 +47,16 @@ export const PublicFooter: React.FC = () => {
             </div>
 
             {/* Social & Contact Links */}
-            <div className="flex items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <a
+                href="/downloads/Redcover.apk"
+                download="Redcover.apk"
+                className="p-2 px-3 rounded-lg bg-[#E43136] hover:bg-[#B9272D] text-white transition-colors inline-flex items-center gap-1.5 text-xs font-semibold shadow-xs"
+                title="Download Redcover Android App"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Android App</span>
+              </a>
               <a
                 href="https://www.instagram.com/redcover.app/"
                 target="_blank"
