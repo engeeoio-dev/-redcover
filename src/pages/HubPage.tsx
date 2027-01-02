@@ -1830,6 +1830,22 @@ const AuthenticatedHubPage: React.FC<{
                     await updateFriendshipStatus(friendshipId, 'accepted');
                   }}
                   onReactToMessage={async (messageId, emoji) => {
+                    if (currentUser?.uid) {
+                      setMessages((prev) =>
+                        prev.map((m) => {
+                          if (m.id !== messageId) return m;
+                          const cur = m.reactions || {};
+                          const already = Array.isArray(cur[emoji]) && cur[emoji].includes(currentUser.uid);
+                          const next: Record<string, string[]> = {};
+                          Object.entries(cur).forEach(([k, ids]) => {
+                            const filtered = (Array.isArray(ids) ? ids : []).filter((u) => u !== currentUser.uid);
+                            if (filtered.length) next[k] = filtered;
+                          });
+                          if (!already) next[emoji] = [...(next[emoji] || []), currentUser.uid];
+                          return { ...m, reactions: next };
+                        })
+                      );
+                    }
                     await reactToChatMessage(activeChat.id, messageId, emoji);
                   }}
                   onEditMessage={async (messageId, newText) => {
@@ -2360,6 +2376,22 @@ const AuthenticatedHubPage: React.FC<{
                     await sendGroupMessage(activeGroup.id, text, options);
                   }}
                   onReactToMessage={async (groupId, messageId, emoji) => {
+                    if (currentUser?.uid) {
+                      setGroupMessages((prev) =>
+                        prev.map((m) => {
+                          if (m.id !== messageId) return m;
+                          const cur = m.reactions || {};
+                          const already = Array.isArray(cur[emoji]) && cur[emoji].includes(currentUser.uid);
+                          const next: Record<string, string[]> = {};
+                          Object.entries(cur).forEach(([k, ids]) => {
+                            const filtered = (Array.isArray(ids) ? ids : []).filter((u) => u !== currentUser.uid);
+                            if (filtered.length) next[k] = filtered;
+                          });
+                          if (!already) next[emoji] = [...(next[emoji] || []), currentUser.uid];
+                          return { ...m, reactions: next };
+                        })
+                      );
+                    }
                     await reactToGroupMessage(groupId, messageId, emoji);
                   }}
                   onEditMessage={async (groupId, messageId, newText) => {

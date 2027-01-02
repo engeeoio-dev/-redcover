@@ -40,7 +40,7 @@ import {
 import { UserAvatar } from '../common/UIPrimitives';
 import { ChatComposer } from '../chat/ChatComposer';
 import { MessageBubble } from '../chat/MessageBubble';
-import { buildReplyPreview } from '../chat/chatMessageAttachments';
+import { buildReplyPreview, formatReplyDisplay } from '../chat/chatMessageAttachments';
 import { ForwardModal } from '../chat/ForwardModal';
 import { ReportModal } from '../chat/ReportModal';
 import { ChatSizeModal } from '../chat/ChatSizeModal';
@@ -630,38 +630,43 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
       )}
 
       {/* Pinned Message Banner */}
-      {pinnedMessage && (
-        <div
-          onClick={() => scrollToMessage(pinnedMessage.id)}
-          className="px-3 py-1.5 bg-[#FFF6F6] dark:bg-[#E43136]/10 border-b border-[#E43136]/20 flex items-center justify-between gap-2 cursor-pointer z-10"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <Pin className="w-3.5 h-3.5 text-[#E43136] shrink-0" />
-            <div className="min-w-0">
-              <span className="text-[10px] font-bold text-[#E43136] mr-1.5">
+      {pinnedMessage && (() => {
+        const pinDisplay = formatReplyDisplay({
+          id: pinnedMessage.id,
+          text: pinnedMessage.text,
+          senderId: pinnedMessage.senderId,
+        });
+        return (
+          <div
+            onClick={() => scrollToMessage(pinnedMessage.id)}
+            className="shrink-0 px-3 py-1.5 bg-[#FFF6F6] dark:bg-[#22161B] border-b border-[#E43136]/25 flex items-center justify-between gap-2 cursor-pointer z-10"
+          >
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <Pin className="w-3.5 h-3.5 text-[#E43136] shrink-0" />
+              <span className="text-[10px] font-bold text-[#E43136] shrink-0">
                 Pinned · {pinnedMessage.senderName}
               </span>
-              <span className="text-xs text-[#4A4A55] dark:text-[#D0D0DC] truncate inline-block max-w-[200px] sm:max-w-md align-bottom">
-                {pinnedMessage.text || 'Shared media'}
+              <span className="text-xs text-[#22222A] dark:text-[#F0F0F5] truncate min-w-0 flex-1">
+                {pinDisplay.text || 'Pinned message'}
               </span>
             </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPinnedMessageId(null);
+                try {
+                  localStorage.removeItem(`rc_group_pin_${group.id}`);
+                } catch {}
+              }}
+              className="p-1 rounded text-[#8E8E98] hover:text-[#E43136] cursor-pointer shrink-0"
+              title="Unpin"
+            >
+              <X className="w-3 h-3" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setPinnedMessageId(null);
-              try {
-                localStorage.removeItem(`rc_group_pin_${group.id}`);
-              } catch {}
-            }}
-            className="p-1 rounded text-[#8E8E98] hover:text-[#E43136] cursor-pointer"
-            title="Unpin"
-          >
-            <X className="w-3 h-3" />
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Main Body */}
       <div className="flex-1 flex overflow-hidden relative bg-[#FAFAFB] dark:bg-[#0E0E12]">

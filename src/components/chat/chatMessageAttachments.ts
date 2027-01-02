@@ -210,22 +210,53 @@ export function buildReplyPreview(
   return reply;
 }
 
-export function formatReplyDisplay(replyTo: ChatMessageReply): {
+export function formatReplyDisplay(
+  replyTo: Pick<ChatMessageReply, 'id' | 'text' | 'senderId' | 'mediaType' | 'mediaUrl'> & {
+    senderName?: string;
+  }
+): {
   text: string;
   mediaType?: 'image' | 'video';
   mediaUrl?: string;
 } {
+  const raw = (replyTo.text || '').trim();
+  const cleanUrlText = (val: string) => {
+    if (/https?:\/\/firebasestorage\.googleapis\.com\/\S+/i.test(val)) {
+      const stripped = val.replace(/https?:\/\/firebasestorage\.googleapis\.com\/\S+/gi, '').trim();
+      if (stripped) return stripped;
+      return replyTo.mediaType === 'video' ? '🎬 Video' : '📷 Photo';
+    }
+    return val || 'Message';
+  };
+
   if (replyTo.mediaType && replyTo.mediaUrl) {
+    if (raw.startsWith('[attachment:')) {
+      const parsed = parseChatMessageAttachment(raw);
+      return {
+        text: summarizeParsedAttachment(parsed).text,
+        mediaType: replyTo.mediaType,
+        mediaUrl: replyTo.mediaUrl,
+      };
+    }
     return {
-      text: replyTo.text,
+      text: cleanUrlText(raw),
       mediaType: replyTo.mediaType,
       mediaUrl: replyTo.mediaUrl,
     };
   }
-  const raw = replyTo.text || '';
   if (raw.startsWith('[attachment:')) {
     const parsed = parseChatMessageAttachment(raw);
     return summarizeParsedAttachment(parsed);
   }
-  return { text: raw };
+  const urlMatch = raw.match(/(https?:\/\/firebasestorage\.googleapis\.com\/\S+)/i);
+  if (urlMatch) {
+    const url = urlMatch[1];
+    const isVideo = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url) || /%2Fvideos%2F|video/i.test(url);
+    return {
+      text: cleanUrlText(raw),
+      mediaType: isVideo ? 'video' : 'image',
+      mediaUrl: url,
+    };
+  }
+  return { text: raw || 'Message' };
 }

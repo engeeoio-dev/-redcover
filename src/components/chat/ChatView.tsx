@@ -36,7 +36,7 @@ import {
 } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
 import { MessageBubble } from './MessageBubble';
-import { buildReplyPreview } from './chatMessageAttachments';
+import { buildReplyPreview, formatReplyDisplay } from './chatMessageAttachments';
 import { ChatComposer } from './ChatComposer';
 import { ChatWallpaperModal } from './ChatWallpaperModal';
 import { ChatSizeModal } from './ChatSizeModal';
@@ -798,6 +798,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
         audioBlocked={voiceCall.audioBlocked}
         iceState={voiceCall.iceState}
         errorMsg={voiceCall.errorMsg}
+        fullScreen
+        partnerName={otherName}
+        partnerUsername={otherUser?.username}
+        partnerAvatar={otherAvatar}
         onAccept={() => void voiceCall.acceptCall()}
         onDecline={() => void voiceCall.declineCall()}
         onToggleMute={voiceCall.toggleMute}
@@ -806,20 +810,42 @@ export const ChatView: React.FC<ChatViewProps> = ({
         onEnd={() => void voiceCall.endCall()}
       />
 
-      {pinnedMessages.length > 0 && (
-        <div className="shrink-0 border-b border-[#E5E5EB] dark:border-[#2B2B35] bg-[#FFF8F0] dark:bg-[#211B19]">
-          <button type="button" onClick={() => setShowPinnedMessages((value) => !value)} className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-[11px] text-[#6C5135] dark:text-[#F2C992]">
-            <span aria-hidden="true">📌</span><span className="font-semibold">Pinned messages · {pinnedMessages.length}</span>
-            <span className="truncate text-[#7F756C] dark:text-[#B8A99A]">{pinnedMessages[pinnedMessages.length - 1].text || 'Attachment'}</span>
-          </button>
-          {showPinnedMessages && <div className="max-h-36 overflow-y-auto border-t border-[#E5D9CB] dark:border-[#3B3029]">
-            {pinnedMessages.map((message) => <div key={message.id} className="flex items-center gap-2 px-3 py-1.5 text-xs">
-              <button type="button" onClick={() => { handleScrollToMessage(message.id); setShowPinnedMessages(false); }} className="flex-1 truncate text-left text-[#38332E] dark:text-[#E8DED3]">{message.text || 'Shared attachment'}</button>
-              <button type="button" onClick={() => handleTogglePin(message)} className="text-[#E43136]">Unpin</button>
-            </div>)}
-          </div>}
-        </div>
-      )}
+      {pinnedMessages.length > 0 && (() => {
+        const latestPinned = pinnedMessages[pinnedMessages.length - 1];
+        const latestDisplay = formatReplyDisplay({
+          id: latestPinned.id,
+          text: latestPinned.text,
+          senderId: latestPinned.senderId,
+        });
+        return (
+          <div className="shrink-0 border-b border-[#E5E5EB] dark:border-[#2B2B35] bg-[#FFF8F0] dark:bg-[#211B19]">
+            <button type="button" onClick={() => setShowPinnedMessages((value) => !value)} className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-[11px] text-[#6C5135] dark:text-[#F2C992] cursor-pointer">
+              <span aria-hidden="true">📌</span>
+              <span className="font-semibold shrink-0">Pinned · {pinnedMessages.length}</span>
+              <span className="min-w-0 flex-1 truncate text-[#2B2622] dark:text-[#F5EDE4] font-medium">
+                {latestDisplay.text || 'Pinned message'}
+              </span>
+            </button>
+            {showPinnedMessages && <div className="max-h-36 overflow-y-auto border-t border-[#E5D9CB] dark:border-[#3B3029]">
+              {pinnedMessages.map((message) => {
+                const pinDisplay = formatReplyDisplay({
+                  id: message.id,
+                  text: message.text,
+                  senderId: message.senderId,
+                });
+                return (
+                  <div key={message.id} className="flex items-center gap-2 px-3 py-1.5 text-xs">
+                    <button type="button" onClick={() => { handleScrollToMessage(message.id); setShowPinnedMessages(false); }} className="min-w-0 flex-1 truncate text-left text-[#2B2622] dark:text-[#F5EDE4] cursor-pointer">
+                      {pinDisplay.text || 'Pinned message'}
+                    </button>
+                    <button type="button" onClick={() => handleTogglePin(message)} className="text-[#E43136] font-semibold shrink-0 cursor-pointer">Unpin</button>
+                  </div>
+                );
+              })}
+            </div>}
+          </div>
+        );
+      })()}
 
       {/* Main Body (Messages + Context Drawer) */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative" style={getWallpaperStyle()}>

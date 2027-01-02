@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   addDoc,
   collection,
@@ -653,6 +654,10 @@ export const VoiceCallChatBanner: React.FC<{
   audioBlocked: boolean;
   iceState: string;
   errorMsg: string;
+  fullScreen?: boolean;
+  partnerName?: string;
+  partnerUsername?: string;
+  partnerAvatar?: string;
   onAccept: () => void;
   onDecline: () => void;
   onToggleMute: () => void;
@@ -668,6 +673,10 @@ export const VoiceCallChatBanner: React.FC<{
   audioBlocked,
   iceState,
   errorMsg,
+  fullScreen = false,
+  partnerName,
+  partnerUsername,
+  partnerAvatar,
   onAccept,
   onDecline,
   onToggleMute,
@@ -675,6 +684,180 @@ export const VoiceCallChatBanner: React.FC<{
   onTapAudio,
   onEnd,
 }) => {
+  if (errorMsg && (!fullScreen || status === 'idle')) {
+    return (
+      <div className="shrink-0 bg-red-950/70 border-b border-red-700/70 px-3 py-1.5 text-[11px] text-red-200">
+        {errorMsg}
+      </div>
+    );
+  }
+
+  if (fullScreen && (status === 'ringing' || status === 'calling' || status === 'connected')) {
+    const displayName = (status === 'ringing' ? callerName : partnerName || callerName) || 'Reader';
+    const initial = Array.from(displayName)[0]?.toUpperCase() || 'R';
+    const audioConnected = iceState === 'connected' || iceState === 'completed';
+    const statusLabel =
+      status === 'ringing'
+        ? 'Incoming voice call…'
+        : status === 'calling'
+        ? 'Calling…'
+        : audioConnected
+        ? formatCallDuration(durationSec)
+        : 'Connecting…';
+
+    const overlay = (
+      <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-between bg-[#0B0A12] text-white px-6 py-10 sm:py-14 overflow-hidden select-none">
+        {partnerAvatar && (
+          <img
+            src={partnerAvatar}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25 blur-3xl scale-110"
+          />
+        )}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/60 via-[#120F1D]/75 to-black/90" />
+
+        {/* Top header */}
+        <div className="relative z-10 flex flex-col items-center gap-1 pt-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-medium text-white/85 backdrop-blur-md border border-white/10">
+            <span className={`h-2 w-2 rounded-full ${status === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-[#E43136] animate-pulse'}`} />
+            Redcover Voice Call
+          </span>
+        </div>
+
+        {/* Center caller/partner profile */}
+        <div className="relative z-10 flex flex-col items-center text-center my-auto">
+          <div className="relative flex items-center justify-center mb-6">
+            {(status === 'ringing' || status === 'calling') && (
+              <>
+                <span className="absolute h-36 w-36 rounded-full bg-[#E43136]/20 animate-ping" />
+                <span className="absolute h-32 w-32 rounded-full border border-white/20 animate-pulse" />
+              </>
+            )}
+            {partnerAvatar ? (
+              <img
+                src={partnerAvatar}
+                alt={displayName}
+                className="relative h-28 w-28 sm:h-32 sm:w-32 rounded-full object-cover border-4 border-white/20 shadow-2xl"
+              />
+            ) : (
+              <div className="relative flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full bg-gradient-to-br from-[#E43136] to-[#8B5CF6] text-4xl font-bold text-white border-4 border-white/20 shadow-2xl">
+                {initial}
+              </div>
+            )}
+          </div>
+
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            {displayName}
+          </h2>
+          {partnerUsername && (
+            <p className="mt-1 text-sm text-white/70">@{partnerUsername}</p>
+          )}
+          <p className="mt-3 text-sm sm:text-base font-medium tabular-nums text-white/85">
+            {statusLabel}
+          </p>
+
+          {errorMsg && (
+            <p className="mt-3 rounded-xl bg-red-500/20 border border-red-400/40 px-3 py-1.5 text-xs text-red-200">
+              {errorMsg}
+            </p>
+          )}
+          {status === 'connected' && audioBlocked && (
+            <button
+              type="button"
+              onClick={onTapAudio}
+              className="mt-4 rounded-full bg-amber-500/25 border border-amber-400/50 px-4 py-2 text-xs font-semibold text-amber-100 cursor-pointer hover:bg-amber-500/35"
+            >
+              Tap here to turn on speaker audio
+            </button>
+          )}
+        </div>
+
+        {/* Bottom Instagram-style action dock */}
+        <div className="relative z-10 flex items-center justify-center gap-6 sm:gap-8 pb-4">
+          {status === 'ringing' ? (
+            <>
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onDecline}
+                  className="flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-white shadow-xl hover:bg-red-700 active:scale-95 transition-all cursor-pointer"
+                  aria-label="Decline call"
+                >
+                  <PhoneOff className="h-7 w-7" />
+                </button>
+                <span className="text-xs text-white/75">Decline</span>
+              </div>
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onAccept}
+                  className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xl hover:bg-emerald-600 active:scale-95 transition-all cursor-pointer animate-pulse"
+                  aria-label="Accept call"
+                >
+                  <Phone className="h-7 w-7" />
+                </button>
+                <span className="text-xs text-white/75">Accept</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onToggleSpeaker}
+                  className={`flex h-14 w-14 items-center justify-center rounded-full backdrop-blur-md transition-all active:scale-95 cursor-pointer ${
+                    speakerMuted
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-white/15 text-white hover:bg-white/25'
+                  }`}
+                  aria-label={speakerMuted ? 'Unmute speaker' : 'Mute speaker'}
+                >
+                  {speakerMuted ? <VolumeX className="h-6 w-6" /> : <Volume2 className="h-6 w-6" />}
+                </button>
+                <span className="text-[11px] text-white/70">
+                  {speakerMuted ? 'Speaker Off' : 'Speaker'}
+                </span>
+              </div>
+
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  className={`flex h-14 w-14 items-center justify-center rounded-full backdrop-blur-md transition-all active:scale-95 cursor-pointer ${
+                    muted
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-white/15 text-white hover:bg-white/25'
+                  }`}
+                  aria-label={muted ? 'Unmute mic' : 'Mute mic'}
+                >
+                  {muted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
+                </button>
+                <span className="text-[11px] text-white/70">
+                  {muted ? 'Unmute' : 'Mute'}
+                </span>
+              </div>
+
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onEnd}
+                  className="flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-white shadow-xl hover:bg-red-700 active:scale-95 transition-all cursor-pointer"
+                  aria-label="End call"
+                >
+                  <PhoneOff className="h-7 w-7" />
+                </button>
+                <span className="text-[11px] text-white/75">End</span>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+
+    return typeof document !== 'undefined' ? createPortal(overlay, document.body) : overlay;
+  }
+
   if (errorMsg) {
     return (
       <div className="shrink-0 bg-red-950/70 border-b border-red-700/70 px-3 py-1.5 text-[11px] text-red-200">

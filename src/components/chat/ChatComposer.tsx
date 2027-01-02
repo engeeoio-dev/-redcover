@@ -138,6 +138,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [voiceDraft, setVoiceDraft] = useState<VoiceDraft | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [isInputFocused, setIsInputFocused] = useState(false);
   const isComposingRef = useRef(false);
   const lastMentionToken = useRef(0);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -1136,7 +1137,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               setShowAttachMenu(false);
               setShowBookPicker(false);
             }}
-            className={`h-8 w-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               showEmojiPicker
                 ? 'bg-[#FFF3F4] text-[#E43136] dark:bg-[#E43136]/15'
                 : 'text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#202020] dark:hover:text-white hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24]'
@@ -1144,44 +1145,48 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             title="Emoji Picker"
             aria-label="Emoji Picker"
           >
-            <Smile className="w-4 h-4" />
+            <Smile className="w-3.5 h-3.5" />
           </button>
 
-          {/* Attachment Menu Button */}
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              setShowAttachMenu(!showAttachMenu);
-              setShowEmojiPicker(false);
-              setShowBookPicker(false);
-            }}
-            className={`h-8 w-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-              showAttachMenu
-                ? 'bg-[#FFF3F4] text-[#E43136] dark:bg-[#E43136]/15'
-                : 'text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24]'
-            }`}
-            title="Attach Media or File"
-            aria-label="Attach Media or File"
-          >
-            <Paperclip className="w-4 h-4" />
-          </button>
+          {/* Attachment Menu Button (hidden while typing/focused so input bar expands wide) */}
+          {!(isInputFocused || text.trim().length > 0) && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setShowAttachMenu(!showAttachMenu);
+                setShowEmojiPicker(false);
+                setShowBookPicker(false);
+              }}
+              className={`h-7 w-7 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                showAttachMenu
+                  ? 'bg-[#FFF3F4] text-[#E43136] dark:bg-[#E43136]/15'
+                  : 'text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24]'
+              }`}
+              title="Attach Media or File"
+              aria-label="Attach Media or File"
+            >
+              <Paperclip className="w-3.5 h-3.5" />
+            </button>
+          )}
 
-          {/* Book / RedCode Quick Button */}
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              setShowBookPicker(!showBookPicker);
-              setShowEmojiPicker(false);
-              setShowAttachMenu(false);
-            }}
-            className="h-8 w-8 rounded-full text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer hidden sm:flex items-center justify-center shrink-0"
-            title="Attach Book / RedCode"
-            aria-label="Attach Book / RedCode"
-          >
-            <BookMarked className="w-4 h-4" />
-          </button>
+          {/* Book / RedCode Quick Button (hidden while typing/focused) */}
+          {!(isInputFocused || text.trim().length > 0) && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setShowBookPicker(!showBookPicker);
+                setShowEmojiPicker(false);
+                setShowAttachMenu(false);
+              }}
+              className="h-7 w-7 rounded-full text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#F1F1F4] dark:hover:bg-[#1C1C24] transition-colors cursor-pointer hidden sm:flex items-center justify-center shrink-0"
+              title="Attach Book / RedCode"
+              aria-label="Attach Book / RedCode"
+            >
+              <BookMarked className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           {/* Auto-expanding Multiline Textarea Input (kept enabled while sending so mobile keyboard stays open) */}
           <div className="relative flex-1 min-w-0 flex items-center min-h-[34px] rounded-2xl px-3 py-0.5 bg-white/80 dark:bg-black/35 backdrop-blur-md border border-black/10 dark:border-white/15 focus-within:border-[#E43136] focus-within:ring-1 focus-within:ring-[#E43136]/30 transition-all">
@@ -1193,6 +1198,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               autoCapitalize="sentences"
               autoCorrect="on"
               spellCheck={true}
+              onFocus={() => setIsInputFocused(true)}
+              onBlur={() => setIsInputFocused(false)}
               onCompositionStart={() => {
                 isComposingRef.current = true;
               }}
@@ -1248,7 +1255,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               onMouseDown={(e) => e.preventDefault()}
               onTouchStart={(e) => e.preventDefault()}
               style={{ background: accentBg }}
-              className="h-8 w-8 relative rounded-full text-white hover:opacity-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-sm cursor-pointer shrink-0 flex items-center justify-center active:scale-95"
+              className="h-7 w-7 relative rounded-full text-white hover:opacity-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-sm cursor-pointer shrink-0 flex items-center justify-center active:scale-95"
               title={isSending ? 'Sending message' : 'Send message'}
               aria-label={isSending ? 'Sending message' : 'Send message'}
             >
@@ -1263,7 +1270,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               type="button"
               disabled={isSending}
               onClick={startRecording}
-              className="h-8 w-8 rounded-full bg-[#F4F4F6] dark:bg-[#1C1C24] text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#FFF3F4] dark:hover:bg-[#E43136]/15 transition-all shadow-xs cursor-pointer shrink-0 flex items-center justify-center active:scale-95"
+              className="h-7 w-7 rounded-full bg-[#F4F4F6] dark:bg-[#1C1C24] text-[#6E6E77] dark:text-[#9E9EA8] hover:text-[#E43136] hover:bg-[#FFF3F4] dark:hover:bg-[#E43136]/15 transition-all shadow-xs cursor-pointer shrink-0 flex items-center justify-center active:scale-95"
               title="Record voice note"
               aria-label="Record voice note"
             >

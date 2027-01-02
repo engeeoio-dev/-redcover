@@ -21,10 +21,10 @@
 }
 
 @media (max-width: 767px) {
-  .chat-composer form { padding: .5rem .65rem; gap: .35rem; }
-  .chat-composer form > button { min-width: 44px; min-height: 44px; }
-  .chat-composer form > button svg { width: 21px; height: 21px; }
-  .chat-composer form > div:has(textarea) { min-height: 44px; padding-inline: .8rem; }
+  .chat-composer form { padding: .35rem .5rem; gap: .25rem; }
+  .chat-composer form > button { min-width: 32px; min-height: 32px; }
+  .chat-composer form > button svg { width: 15px; height: 15px; }
+  .chat-composer form > div:has(textarea) { min-height: 36px; padding-inline: .65rem; }
   .chat-composer textarea { font-size: 16px !important; }
 }
 .chat-bubble-surface { transform-origin: center; transition: transform 160ms ease; }

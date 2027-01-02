@@ -708,7 +708,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           <div
             onClick={() => onScrollToMessage && onScrollToMessage(message.replyTo!.id)}
             style={{ fontSize: `${Math.max(10, textScale - 2)}px` }}
-            className={`flex items-center gap-2 mb-1 px-2.5 py-1.5 rounded-xl bg-black/5 dark:bg-white/5 border-l-2 border-[#E43136] max-w-[72%] sm:max-w-[340px] cursor-pointer hover:opacity-85 ${
+            className={`flex items-center gap-2 mb-1 px-2.5 py-1.5 rounded-xl bg-white/92 dark:bg-[#181822]/92 backdrop-blur-md border border-black/10 dark:border-white/12 border-l-3 border-l-[#E43136] shadow-xs max-w-[76%] sm:max-w-[340px] cursor-pointer hover:opacity-90 ${
               isOwn ? 'self-end' : 'self-start'
             }`}
           >
@@ -731,7 +731,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               <span className="font-semibold text-[#E43136] block text-[9px] sm:text-[10px]">
                 {message.replyTo.senderName}
               </span>
-              <span className="text-[#6E6E77] dark:text-[#9E9EA8] truncate block text-[10px] sm:text-[11px]">
+              <span className="text-[#22222A] dark:text-[#ECECF2] truncate block text-[10px] sm:text-[11px]">
                 {replyDisplay.text}
               </span>
             </div>
