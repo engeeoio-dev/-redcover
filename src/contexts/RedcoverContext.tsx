@@ -3770,10 +3770,15 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const msgRef = doc(db, 'chats', chatId, 'messages', messageId);
         const snap = await getDoc(msgRef);
         if (snap.exists()) {
-          const deletedFor: string[] = snap.data().deletedFor || [];
-          if (!deletedFor.includes(firebaseUser.uid)) {
+          const data = snap.data();
+          const deletedForUsers: string[] = Array.isArray(data.deletedForUsers)
+            ? data.deletedForUsers
+            : Array.isArray(data.deletedFor)
+            ? data.deletedFor
+            : [];
+          if (!deletedForUsers.includes(firebaseUser.uid)) {
             await updateDoc(msgRef, {
-              deletedFor: [...deletedFor, firebaseUser.uid],
+              deletedForUsers: arrayUnion(firebaseUser.uid),
             });
             addToast('Message removed for you.', 'info');
           }

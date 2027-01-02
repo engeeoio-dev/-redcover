@@ -741,7 +741,7 @@ const AuthenticatedHubPage: React.FC<{
         isDeleted: Boolean(raw.isDeleted),
         isDeletedForEveryone: Boolean(raw.isDeletedForEveryone || raw.isDeleted),
         deletedAt: raw.deletedAt ? toIsoString(raw.deletedAt) : undefined,
-        deletedForUsers: raw.deletedForUsers || [],
+        deletedForUsers: raw.deletedForUsers || raw.deletedFor || [],
         createdAt: toIsoString(raw.createdAt),
       };
     });
@@ -1855,6 +1855,21 @@ const AuthenticatedHubPage: React.FC<{
                     await unsendChatMessage(activeChat.id, messageId);
                   }}
                   onDeleteForMeMessage={async (messageId) => {
+                    if (currentUser?.uid) {
+                      setMessages((prev) =>
+                        prev.map((m) =>
+                          m.id === messageId
+                            ? {
+                                ...m,
+                                deletedForUsers: [
+                                  ...(m.deletedForUsers || []),
+                                  currentUser.uid,
+                                ],
+                              }
+                            : m
+                        )
+                      );
+                    }
                     await deleteMessageForMe(activeChat.id, messageId);
                   }}
                   onForwardMessage={async (text, recipientUids) => {

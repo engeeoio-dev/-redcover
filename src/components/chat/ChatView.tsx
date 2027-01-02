@@ -165,21 +165,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
   }>({ inChat: false, lastSeenAt: 0 });
   const [eyesVisible, setEyesVisible] = useState(false);
   const [eyesExiting, setEyesExiting] = useState(false);
-
-  useEffect(() => {
-    if (partnerChatPresence.inChat) {
-      setEyesExiting(false);
-      setEyesVisible(true);
-      return;
-    }
-    if (!eyesVisible) return;
-    setEyesExiting(true);
-    const t = window.setTimeout(() => {
-      setEyesVisible(false);
-      setEyesExiting(false);
-    }, 220);
-    return () => window.clearTimeout(t);
-  }, [partnerChatPresence.inChat, eyesVisible]);
   const [contactDetailsOpen, setContactDetailsOpen] = useState(false);
   const [profilePreviewOpen, setProfilePreviewOpen] = useState(false);
   const [profileSearchOpen, setProfileSearchOpen] = useState(false);
@@ -396,6 +381,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [, setPresenceClock] = useState(0);
 
   useEffect(() => {
+    const partnerOnline = otherPresence ? otherPresence.state === 'online' : Boolean(otherUser?.isOnline);
+    if (partnerChatPresence.inChat && partnerOnline) {
+      setEyesExiting(false);
+      setEyesVisible(true);
+      return;
+    }
+    if (!eyesVisible) return;
+    setEyesExiting(true);
+    const t = window.setTimeout(() => {
+      setEyesVisible(false);
+      setEyesExiting(false);
+    }, 220);
+    return () => window.clearTimeout(t);
+  }, [partnerChatPresence.inChat, otherPresence, otherUser?.isOnline, eyesVisible]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => setPresenceClock((value) => value + 1), 60_000);
     return () => window.clearInterval(timer);
   }, []);
@@ -599,23 +600,32 @@ export const ChatView: React.FC<ChatViewProps> = ({
     void setChatPresenceState(chat.id, currentUserId, document.visibilityState !== 'hidden');
 
     const heartbeat = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') {
+      if (document.visibilityState !== 'hidden' && document.hasFocus()) {
         void setChatPresenceState(chat.id, currentUserId, true);
       }
-    }, 25_000);
+    }, 10_000);
 
     const handleVisibility = () => {
       void setChatPresenceState(chat.id, currentUserId, document.visibilityState !== 'hidden');
+    };
+    const handleFocus = () => {
+      if (document.visibilityState !== 'hidden') {
+        void setChatPresenceState(chat.id, currentUserId, true);
+      }
     };
     const handlePageHide = () => {
       void setChatPresenceState(chat.id, currentUserId, false);
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('blur', handlePageHide);
     window.addEventListener('pagehide', handlePageHide);
     return () => {
       window.clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('blur', handlePageHide);
       window.removeEventListener('pagehide', handlePageHide);
       void setChatPresenceState(chat.id, currentUserId, false);
     };
@@ -818,11 +828,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
           senderId: latestPinned.senderId,
         });
         return (
-          <div className="shrink-0 border-b border-[#E5E5EB] dark:border-[#2B2B35] bg-[#FFF8F0] dark:bg-[#211B19]">
+          <div className="rc-pinned-banner shrink-0 border-b border-[#E5E5EB] dark:border-[#2B2B35] bg-[#FFF8F0] dark:bg-[#211B19]">
             <button type="button" onClick={() => setShowPinnedMessages((value) => !value)} className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-[11px] text-[#6C5135] dark:text-[#F2C992] cursor-pointer">
               <span aria-hidden="true">📌</span>
               <span className="font-semibold shrink-0">Pinned · {pinnedMessages.length}</span>
-              <span className="min-w-0 flex-1 truncate text-[#2B2622] dark:text-[#F5EDE4] font-medium">
+              <span className="rc-pinned-text min-w-0 flex-1 truncate text-[#2B2622] dark:text-[#F5EDE4] font-medium">
                 {latestDisplay.text || 'Pinned message'}
               </span>
             </button>

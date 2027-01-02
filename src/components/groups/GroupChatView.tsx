@@ -639,14 +639,14 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
         return (
           <div
             onClick={() => scrollToMessage(pinnedMessage.id)}
-            className="shrink-0 px-3 py-1.5 bg-[#FFF6F6] dark:bg-[#22161B] border-b border-[#E43136]/25 flex items-center justify-between gap-2 cursor-pointer z-10"
+            className="rc-pinned-banner shrink-0 px-3 py-1.5 bg-[#FFF6F6] dark:bg-[#22161B] border-b border-[#E43136]/25 flex items-center justify-between gap-2 cursor-pointer z-10"
           >
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <Pin className="w-3.5 h-3.5 text-[#E43136] shrink-0" />
               <span className="text-[10px] font-bold text-[#E43136] shrink-0">
                 Pinned · {pinnedMessage.senderName}
               </span>
-              <span className="text-xs text-[#22222A] dark:text-[#F0F0F5] truncate min-w-0 flex-1">
+              <span className="rc-pinned-text text-xs text-[#22222A] dark:text-[#F0F0F5] truncate min-w-0 flex-1">
                 {pinDisplay.text || 'Pinned message'}
               </span>
             </div>

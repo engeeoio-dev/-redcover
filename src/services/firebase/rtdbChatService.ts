@@ -340,7 +340,7 @@ export function subscribePartnerChatPresence(
       const data = snapshot.data();
       const updatedAt = Number(data?.updatedAt) || 0;
       const lastSeenAt = Number(data?.lastSeenAt) || updatedAt;
-      const remainingMs = 60_000 - (Date.now() - updatedAt);
+      const remainingMs = 25_000 - (Date.now() - updatedAt);
       const activeInChat = Boolean(data?.inChat && remainingMs > 0);
       onUpdate({ inChat: activeInChat, lastSeenAt });
       if (activeInChat) {

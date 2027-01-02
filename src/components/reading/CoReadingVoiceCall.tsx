@@ -76,6 +76,8 @@ async function buildRtcConfig(
       return {
         iceServers: [...RTC_CONFIG.iceServers!, ...data.iceServers],
         iceCandidatePoolSize: 10,
+        bundlePolicy: 'max-bundle',
+        rtcpMuxPolicy: 'require',
       };
     }
   } catch (err) {
@@ -255,17 +257,30 @@ export function useCoReadingVoiceCall(params: {
         }
 
         if (state === 'disconnected' || state === 'checking') {
-          const delayMs = state === 'disconnected' ? 4000 : 12000;
+          const delayMs = state === 'disconnected' ? 3500 : 5000;
           iceRecoveryTimerRef.current = window.setTimeout(() => {
             if (!pcRef.current || statusRef.current !== 'connected') return;
             const cur = pcRef.current.iceConnectionState;
-            if (cur === 'connected' || cur === 'completed') return;
+            if (cur === 'connected' || cur === 'completed' || pcRef.current.connectionState === 'connected') return;
             if (activeRoleRef.current === 'caller' && iceRestartAttemptsRef.current < 2) {
               void triggerIceRestart();
             } else if (iceRestartAttemptsRef.current >= 2) {
               setErrorMsg('Audio route timed out. Check network or restart call.');
             }
           }, delayMs);
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        const connState = pc.connectionState;
+        if (connState === 'connected') {
+          setIceState('connected');
+          iceRestartAttemptsRef.current = 0;
+          setErrorMsg('');
+          clearRecoveryTimer();
+          void playRemoteAudio();
+        } else if (connState === 'failed' && activeRoleRef.current === 'caller' && iceRestartAttemptsRef.current < 2) {
+          void triggerIceRestart();
         }
       };
     },
@@ -703,6 +718,8 @@ export const VoiceCallChatBanner: React.FC<{
         ? 'Calling…'
         : audioConnected
         ? formatCallDuration(durationSec)
+        : durationSec > 0
+        ? `${formatCallDuration(durationSec)} · Connecting audio…`
         : 'Connecting…';
 
     const overlay = (
