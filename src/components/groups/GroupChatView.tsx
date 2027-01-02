@@ -163,6 +163,21 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
   const lastMarkedReadRef = useRef<string>('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const scrollGroupToBottom = (smooth = false) => {
+    const el = scrollContainerRef.current;
+    if (el) {
+      requestAnimationFrame(() => {
+        el.scrollTo({
+          top: el.scrollHeight,
+          behavior: smooth ? 'smooth' : 'auto',
+        });
+      });
+    } else {
+      messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
+    }
+  };
 
   useEffect(() => {
     setEditName(group.name);
@@ -327,11 +342,24 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
     }
   };
 
+  const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : '';
   useEffect(() => {
     if (!searchQuery.trim()) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      scrollGroupToBottom(true);
     }
-  }, [messages.length, typingMembers.length, group.id, searchQuery]);
+  }, [messages.length, lastMessageId, typingMembers.length, group.id, searchQuery]);
+
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!vv) return;
+    const onResize = () => {
+      if (!searchQuery.trim()) {
+        scrollGroupToBottom(false);
+      }
+    };
+    vv.addEventListener('resize', onResize);
+    return () => vv.removeEventListener('resize', onResize);
+  }, [group.id, searchQuery]);
 
   useEffect(() => {
     if (!group.id || !currentUserId || messages.length === 0) return;
@@ -652,7 +680,10 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
           />
         )}
         {/* Messages Stream */}
-        <div className="relative z-10 flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain px-2.5 py-3 sm:px-4 sm:py-4 flex flex-col">
+        <div
+          ref={scrollContainerRef}
+          className="relative z-10 flex-1 min-w-0 min-h-0 overflow-y-auto overscroll-contain px-2.5 py-3 sm:px-4 sm:py-4 flex flex-col"
+        >
           <div className="mt-auto w-full space-y-1.5">
             {visibleMessages.length === 0 ? (
               <div className="text-center py-12 px-4 space-y-3">

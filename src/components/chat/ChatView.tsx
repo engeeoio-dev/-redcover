@@ -439,8 +439,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
   // Message scroll handling
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
-    messagesEndRef.current?.scrollIntoView({ behavior });
+    requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior });
+    });
   };
+
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!vv) return;
+    const onResize = () => {
+      if (shouldFollowLatestRef.current) {
+        scrollToBottom('auto');
+      }
+    };
+    vv.addEventListener('resize', onResize);
+    return () => vv.removeEventListener('resize', onResize);
+  }, [chat.id]);
 
   useEffect(() => {
     const latestMessage = messages[messages.length - 1];

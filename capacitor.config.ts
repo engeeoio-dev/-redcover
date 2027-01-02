@@ -19,13 +19,13 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: false,
-    captureInput: true,
+    captureInput: false,
     webContentsDebuggingEnabled: false,
   },
   plugins: {
     SplashScreen: {
       launchShowDuration: 1200,
-      backgroundColor: '#0A0A0F',
+      backgroundColor: '#E43136',
       showSpinner: false,
     },
     StatusBar: {
