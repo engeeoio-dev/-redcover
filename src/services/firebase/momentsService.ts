@@ -17,6 +17,7 @@ import {
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { Moment, UserProfile } from '../../models/types';
 import { db, storage } from './firebaseConfig';
+import { compressImageFile } from '../../utils/mediaCompression';
 
 const MOMENT_LIFETIME_MS = 24 * 60 * 60 * 1000;
 export const MAX_MOMENT_PHOTOS = 3;
@@ -140,8 +141,9 @@ export async function createMoment(
     if (file.size > 8 * 1024 * 1024) {
       throw new Error('Each moment photo must be under 8MB.');
     }
+    const compressed = await compressImageFile(file);
     const fileRef = storageRef(storage, `moments/${author.uid}/${momentId}_${i}_${Date.now()}`);
-    await uploadBytes(fileRef, file);
+    await uploadBytes(fileRef, compressed);
     const url = await getDownloadURL(fileRef);
     photoUrls.push(url);
   }
@@ -190,8 +192,9 @@ export async function createPinnedMoment(
     if (file.size > 8 * 1024 * 1024) {
       throw new Error('Each moment photo must be under 8MB.');
     }
+    const compressed = await compressImageFile(file);
     const fileRef = storageRef(storage, `moments/${author.uid}/${momentId}_${i}_${Date.now()}`);
-    await uploadBytes(fileRef, file);
+    await uploadBytes(fileRef, compressed);
     photoUrls.push(await getDownloadURL(fileRef));
   }
 

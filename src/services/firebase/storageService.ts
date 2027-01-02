@@ -1,6 +1,7 @@
 import { ref, uploadBytesResumable, getDownloadURL, listAll, StorageReference } from 'firebase/storage';
 import { doc, updateDoc } from 'firebase/firestore';
 import { storage, db, defaultDb, auth, FIREBASE_PROJECT_INFO } from './firebaseConfig';
+import { compressMediaForUpload } from '../../utils/mediaCompression';
 import {
   Book,
   BookReadingMode,
@@ -1042,9 +1043,22 @@ export async function compressImageFileToDataUrl(
 export async function uploadFileToRedcoverStorage(
   folder: 'book_covers' | 'book_pdfs' | 'profile_media' | 'chat_attachments',
   entityId: string,
-  file: File,
+  rawFile: File,
   onProgress?: (pct: number) => void
 ): Promise<string> {
+  if (folder === 'chat_attachments' && !auth.currentUser?.uid) {
+    throw new Error('Sign in before uploading a chat attachment.');
+  }
+
+  // Instagram-style client-side photo/video compression before Firebase Storage upload
+  const file =
+    rawFile.type.startsWith('image/') || rawFile.type.startsWith('video/')
+      ? await compressMediaForUpload(rawFile, {
+          maxImageDimension: folder === 'profile_media' ? 1080 : 1440,
+          imageQuality: 0.82,
+        })
+      : rawFile;
+
   const maxBytes =
     folder === 'book_pdfs'
       ? 25 * 1024 * 1024
@@ -1054,10 +1068,6 @@ export async function uploadFileToRedcoverStorage(
   if (file.size > maxBytes) {
     const maxSizeLabel = folder === 'book_pdfs' ? '25MB' : folder === 'chat_attachments' ? '20MB' : '10MB';
     throw new Error(`File exceeds maximum size (${maxSizeLabel}).`);
-  }
-
-  if (folder === 'chat_attachments' && !auth.currentUser?.uid) {
-    throw new Error('Sign in before uploading a chat attachment.');
   }
 
   const uid = auth.currentUser?.uid || entityId || 'user';
