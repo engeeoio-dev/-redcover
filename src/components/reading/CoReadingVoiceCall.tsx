@@ -61,6 +61,18 @@ async function deleteCallData(
   }
 }
 
+const FALLBACK_TURN_SERVERS: RTCIceServer[] = [
+  {
+    urls: [
+      'turn:openrelay.metered.ca:80',
+      'turn:openrelay.metered.ca:443',
+      'turns:openrelay.metered.ca:443?transport=tcp',
+    ],
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+];
+
 async function buildRtcConfig(
   collectionRoot: 'readingSessions' | 'chats',
   docId: string
@@ -81,9 +93,12 @@ async function buildRtcConfig(
       };
     }
   } catch (err) {
-    console.warn('TURN credentials unavailable, falling back to STUN only:', err);
+    console.warn('TURN credentials unavailable, using fallback relay:', err);
   }
-  return RTC_CONFIG;
+  return {
+    ...RTC_CONFIG,
+    iceServers: [...RTC_CONFIG.iceServers!, ...FALLBACK_TURN_SERVERS],
+  };
 }
 
 function formatTimeStamp(ms: number = Date.now()): string {
