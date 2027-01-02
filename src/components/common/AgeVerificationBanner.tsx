@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { ShieldCheck, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import {
   getRedirectResult,
@@ -11,6 +12,7 @@ import {
   verifyGoogleAccountAge,
   VerifiedAgeBand,
 } from '../../services/firebase/ageVerificationService';
+import { openUrlInChrome } from '../../utils/capacitorBridge';
 import { useRedcover } from '../../contexts/RedcoverContext';
 
 const BAND_LABEL: Record<VerifiedAgeBand, string> = {
@@ -60,9 +62,12 @@ export const AgeVerificationBanner: React.FC = () => {
       })
       .catch(() => {});
 
-    firebaseUser
-      .getIdTokenResult()
-      .then(({ claims }) => {
+    const refreshClaim = async (forceRefresh = false) => {
+      try {
+        if (forceRefresh) {
+          await firebaseUser.getIdToken(true);
+        }
+        const { claims } = await firebaseUser.getIdTokenResult();
         if (!active) return;
         const claim = claims.redcoverAgeBand;
         if (claim === 'under12' || claim === '12plus' || claim === '16plus' || claim === '18plus') {
@@ -70,19 +75,42 @@ export const AgeVerificationBanner: React.FC = () => {
         } else {
           setAgeBand('');
         }
-        setChecked(true);
-      })
-      .catch(() => {
+      } catch {
+        // Ignore transient token refresh failures
+      } finally {
         if (active) setChecked(true);
-      });
+      }
+    };
+
+    void refreshClaim(false);
+
+    const handleResumeRefresh = () => {
+      void refreshClaim(true);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshClaim(true);
+      }
+    };
+    window.addEventListener('redcover:age-verified', handleResumeRefresh);
+    window.addEventListener('redcover:app-resumed', handleResumeRefresh);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       active = false;
+      window.removeEventListener('redcover:age-verified', handleResumeRefresh);
+      window.removeEventListener('redcover:app-resumed', handleResumeRefresh);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [firebaseUser, addToast]);
 
   const handleVerify = async () => {
     if (!firebaseUser || verifying) return;
+    if (Capacitor.isNativePlatform()) {
+      setError('');
+      await openUrlInChrome('https://redcover.app/verify-age?returnTo=app');
+      return;
+    }
     setVerifying(true);
     setError('');
     try {

@@ -1,6 +1,9 @@
 package com.redcover.app;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.view.Window;
 import android.view.WindowManager;
@@ -47,6 +50,35 @@ public class SystemBarsPlugin extends Plugin {
                 call.resolve();
             } catch (Exception e) {
                 call.reject("Failed to update system bars: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void openExternalUrl(PluginCall call) {
+        final String url = call.getString("url");
+        if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) {
+            call.reject("Invalid URL");
+            return;
+        }
+
+        getActivity().runOnUiThread(() -> {
+            try {
+                Uri uri = Uri.parse(url);
+                Intent chromeIntent = new Intent(Intent.ACTION_VIEW, uri);
+                chromeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                chromeIntent.setPackage("com.android.chrome");
+                try {
+                    getContext().startActivity(chromeIntent);
+                    call.resolve();
+                } catch (ActivityNotFoundException notFound) {
+                    Intent fallbackIntent = new Intent(Intent.ACTION_VIEW, uri);
+                    fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(fallbackIntent);
+                    call.resolve();
+                }
+            } catch (Exception e) {
+                call.reject("Failed to open browser: " + e.getMessage());
             }
         });
     }

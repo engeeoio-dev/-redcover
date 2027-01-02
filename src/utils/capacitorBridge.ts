@@ -6,6 +6,7 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { initCapacitorPushNotifications } from '../services/firebase/pushNotificationService';
+import { auth } from '../services/firebase/firebaseConfig';
 
 interface SystemBarsPlugin {
   setTheme(options: {
@@ -13,11 +14,25 @@ interface SystemBarsPlugin {
     statusBarColor: string;
     navigationBarColor: string;
   }): Promise<void>;
+  openExternalUrl(options: { url: string }): Promise<void>;
 }
 
 const SystemBars = Capacitor.isNativePlatform()
   ? registerPlugin<SystemBarsPlugin>('SystemBars')
   : null;
+
+export async function openUrlInChrome(url: string): Promise<boolean> {
+  if (Capacitor.isNativePlatform() && SystemBars) {
+    try {
+      await SystemBars.openExternalUrl({ url });
+      return true;
+    } catch {
+      // Fall through to window.open if native plugin call fails
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return false;
+}
 
 /**
  * Syncs native Android/iOS status bar, splash screen, push notifications, and
@@ -109,4 +124,50 @@ export function useCapacitorNativeLifecycle(): void {
       }
     };
   }, [location.pathname, navigate]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let urlHandle: { remove: () => Promise<void> } | null = null;
+    let stateHandle: { remove: () => Promise<void> } | null = null;
+    let disposed = false;
+
+    void CapApp.addListener('appUrlOpen', ({ url }) => {
+      if (!url || !url.startsWith('redcover://age-verified')) return;
+      try {
+        const parsed = new URL(url);
+        const status = parsed.searchParams.get('status') || '';
+        const band = parsed.searchParams.get('band') || '';
+        const refreshPromise = auth.currentUser
+          ? auth.currentUser.getIdToken(true).catch(() => {})
+          : Promise.resolve();
+        void refreshPromise.finally(() => {
+          window.dispatchEvent(
+            new CustomEvent('redcover:age-verified', { detail: { status, band } })
+          );
+          if (status === 'success' && band) {
+            addToast(`Age verified (${band.replace('plus', '+')})!`, 'success');
+          }
+        });
+      } catch {
+        window.dispatchEvent(new CustomEvent('redcover:age-verified'));
+      }
+    }).then((handle) => {
+      if (disposed) void handle.remove().catch(() => {});
+      else urlHandle = handle;
+    });
+
+    void CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (!isActive) return;
+      window.dispatchEvent(new CustomEvent('redcover:app-resumed'));
+    }).then((handle) => {
+      if (disposed) void handle.remove().catch(() => {});
+      else stateHandle = handle;
+    });
+
+    return () => {
+      disposed = true;
+      if (urlHandle) void urlHandle.remove().catch(() => {});
+      if (stateHandle) void stateHandle.remove().catch(() => {});
+    };
+  }, [addToast]);
 }

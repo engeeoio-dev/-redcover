@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Bookmark, Menu, ShieldCheck, X } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { reauthenticateWithPopup, reauthenticateWithRedirect, getRedirectResult, GoogleAuthProvider } from 'firebase/auth';
 import { useRedcover } from '../contexts/RedcoverContext';
 import { ComicFlipReader } from '../components/reader/ComicFlipReader';
 import { auth, googleProvider } from '../services/firebase/firebaseConfig';
 import { getGraphicNovelSeriesKey } from '../utils/graphicNovelSeries';
 import { verifyGoogleAccountAge, VerifiedAgeBand } from '../services/firebase/ageVerificationService';
+import { openUrlInChrome } from '../utils/capacitorBridge';
 
 const ageRank: Record<VerifiedAgeBand, number> = { under12: 0, '12plus': 12, '16plus': 16, '18plus': 18 };
 const ratingRank = { all: 0, '12+': 12, '16+': 16, '18+': 18 } as const;
@@ -94,14 +96,46 @@ export const GraphicNovelReaderPage: React.FC = () => {
         }
       })
       .catch(() => {});
-    firebaseUser.getIdTokenResult().then(({ claims }) => {
-      if (active) setAgeBand(typeof claims.redcoverAgeBand === 'string' ? claims.redcoverAgeBand as VerifiedAgeBand : '');
-    }).catch(() => { if (active) setAgeBand(''); });
-    return () => { active = false; };
+    const refreshClaim = async (forceRefresh = false) => {
+      try {
+        if (forceRefresh) {
+          await firebaseUser.getIdToken(true);
+        }
+        const { claims } = await firebaseUser.getIdTokenResult();
+        if (active) {
+          setAgeBand(typeof claims.redcoverAgeBand === 'string' ? claims.redcoverAgeBand as VerifiedAgeBand : '');
+        }
+      } catch {
+        if (active) setAgeBand('');
+      }
+    };
+    void refreshClaim(false);
+    const handleResumeRefresh = () => {
+      void refreshClaim(true);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshClaim(true);
+      }
+    };
+    window.addEventListener('redcover:age-verified', handleResumeRefresh);
+    window.addEventListener('redcover:app-resumed', handleResumeRefresh);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener('redcover:age-verified', handleResumeRefresh);
+      window.removeEventListener('redcover:app-resumed', handleResumeRefresh);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [firebaseUser]);
 
   const verifyAge = async () => {
     if (!firebaseUser) { await loginWithGoogle(); return; }
+    if (Capacitor.isNativePlatform()) {
+      setAgeError('');
+      await openUrlInChrome('https://redcover.app/verify-age?returnTo=app');
+      return;
+    }
     setCheckingAge(true); setAgeError('');
     try {
       const credentialResult = await reauthenticateWithPopup(firebaseUser, googleProvider);

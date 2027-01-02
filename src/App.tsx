@@ -65,6 +65,7 @@ const PrivacyPolicyPage = lazyWithRetry(() => import('./pages/PrivacyPolicyPage'
 const TermsPage = lazyWithRetry(() => import('./pages/TermsPage').then((m) => ({ default: m.TermsPage })));
 const CommunityGuidelinesPage = lazyWithRetry(() => import('./pages/CommunityGuidelinesPage').then((m) => ({ default: m.CommunityGuidelinesPage })));
 const CopyrightPolicyPage = lazyWithRetry(() => import('./pages/CopyrightPolicyPage').then((m) => ({ default: m.CopyrightPolicyPage })));
+const VerifyAgePage = lazyWithRetry(() => import('./pages/VerifyAgePage').then((m) => ({ default: m.VerifyAgePage })));
 
 const AuthLoading: React.FC = () => (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#FAFAFB] dark:bg-[#0B0B10]">
@@ -184,6 +185,7 @@ const RouteContent: React.FC = () => {
         }
       />
       <Route path="/auth" element={<AuthPage />} />
+      <Route path="/verify-age" element={<VerifyAgePage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
