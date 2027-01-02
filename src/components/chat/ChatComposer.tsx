@@ -137,6 +137,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [voiceDraft, setVoiceDraft] = useState<VoiceDraft | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isComposingRef = useRef(false);
   const lastMentionToken = useRef(0);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
@@ -304,6 +305,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing || isComposingRef.current || e.keyCode === 229) {
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -1172,8 +1176,26 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               ref={textareaRef}
               rows={1}
               value={text}
+              inputMode="text"
+              autoCapitalize="sentences"
+              autoCorrect="on"
+              spellCheck={true}
+              onCompositionStart={() => {
+                isComposingRef.current = true;
+              }}
+              onCompositionEnd={(e) => {
+                isComposingRef.current = false;
+                const nextText = limitWordCount(e.currentTarget.value, maxWords);
+                setText(nextText);
+                const cursor = e.currentTarget.selectionStart;
+                const beforeCursor = nextText.slice(0, cursor);
+                const trigger = beforeCursor.match(/(?:^|\s)@([\w.]*)$/);
+                setMentionQuery(trigger ? trigger[1] : null);
+                onTypingChange?.(Boolean(nextText.trim()));
+              }}
               onChange={(e) => {
-                const nextText = limitWordCount(e.target.value, maxWords);
+                const rawValue = e.target.value;
+                const nextText = isComposingRef.current ? rawValue : limitWordCount(rawValue, maxWords);
                 setText(nextText);
                 const cursor = e.target.selectionStart;
                 const beforeCursor = nextText.slice(0, cursor);
@@ -1202,7 +1224,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               setMentionUids((prev) => prev.includes(person.uid) ? prev : [...prev, person.uid]);
               setMentionQuery(null);
               requestAnimationFrame(() => { input.focus(); input.setSelectionRange(before.length + insert.length, before.length + insert.length); });
-            }}><span className="grid h-7 w-7 place-items-center rounded-full bg-[#E43136]/10 font-bold text-[#E43136]">{person.displayName.slice(0, 1).toUpperCase()}</span><span className="min-w-0"><span className="block truncate font-semibold">{person.displayName}</span><span className="block truncate text-[10px] text-[#858590]">@{person.username}</span></span></button>)}
+            }}><span className="grid h-7 w-7 place-items-center rounded-full bg-[#E43136]/10 font-bold text-[#E43136]">{Array.from(person.displayName)[0]?.toUpperCase() || '?'}</span><span className="min-w-0"><span className="block truncate font-semibold">{person.displayName}</span><span className="block truncate text-[10px] text-[#858590]">@{person.username}</span></span></button>)}
           </div>}
 
           {/* Right Action: Send OR Mic (Voice Recording) */}

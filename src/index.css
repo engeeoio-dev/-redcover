@@ -338,9 +338,9 @@
   --rc-warning: #E6A02C;
   --rc-error: #D9363E;
 
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: 'Fraunces', Georgia, 'Noto Sans Symbols 2', 'Noto Sans Math', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Symbols', 'Noto Sans Symbols 2', 'Noto Sans Math', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Noto Sans Math', 'Noto Sans Symbols 2', monospace;
 }
 
 .dark {
@@ -697,6 +697,13 @@ body {
   padding: 0;
   -webkit-font-smoothing: antialiased;
   transition: background-color 150ms ease, color 150ms ease;
+}
+
+input,
+textarea,
+select,
+button {
+  font-family: inherit;
 }
 
 /* Standard Professional Obsidian Black Theme System */
