@@ -1722,22 +1722,48 @@ exports.onRtdbMessageCreatedPush = onValueCreated(
         const chatVal = chatSnap.val() || {};
         if (chatVal.participantA === senderId) receiverId = safeId(chatVal.participantB);
         else if (chatVal.participantB === senderId) receiverId = safeId(chatVal.participantA);
+        if (receiverId && Array.isArray(chatVal.mutedBy) && chatVal.mutedBy.includes(receiverId)) {
+          return;
+        }
       }
     }
 
     if (!receiverId || receiverId === senderId) return;
 
-    const senderName = typeof msg.senderName === 'string' && msg.senderName.trim()
+    if (chatId) {
+      const fsChatSnap = await db.collection('chats').doc(chatId).get().catch(() => null);
+      if (fsChatSnap && fsChatSnap.exists) {
+        const fsChatVal = fsChatSnap.data() || {};
+        if (Array.isArray(fsChatVal.mutedBy) && fsChatVal.mutedBy.includes(receiverId)) {
+          return;
+        }
+      }
+    }
+
+    let senderName = typeof msg.senderName === 'string' && msg.senderName.trim()
       ? msg.senderName.trim()
-      : 'New message';
+      : '';
+    let senderAvatar = typeof msg.senderAvatar === 'string' ? msg.senderAvatar : '';
+    if ((!senderName || !senderAvatar) && senderId) {
+      const senderSnap = await db.collection('users').doc(senderId).get().catch(() => null);
+      if (senderSnap && senderSnap.exists) {
+        if (!senderName) senderName = senderSnap.get('displayName') || senderSnap.get('username') || '';
+        if (!senderAvatar) senderAvatar = senderSnap.get('photoURL') || '';
+      }
+    }
+    if (!senderName) senderName = 'New message';
+
     const bodyText = typeof msg.text === 'string' && msg.text.trim()
       ? msg.text.trim()
       : msg.mediaUrl
       ? 'Sent an attachment'
+      : msg.bookAttachment
+      ? 'Shared a book'
       : 'Sent a message';
 
     await sendFcmPushToUser(receiverId, senderName, bodyText, {
       link: `/hub/chats?chatId=${encodeURIComponent(chatId)}`,
+      avatar: senderAvatar,
       type: 'chat_message',
       chatId,
     }, 'chats');

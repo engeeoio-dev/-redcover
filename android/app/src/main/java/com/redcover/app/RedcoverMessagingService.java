@@ -77,7 +77,14 @@ public class RedcoverMessagingService extends MessagingService {
         for (Map.Entry<String, String> entry : data.entrySet()) {
             launchIntent.putExtra(entry.getKey(), entry.getValue());
         }
+        String resolvedRoute = resolveRoute(data);
+        if (resolvedRoute != null && !resolvedRoute.isEmpty()) {
+            launchIntent.putExtra("rc_push_route", resolvedRoute);
+        }
         String messageId = data.get("chatId");
+        if (messageId == null || messageId.isEmpty()) {
+            messageId = data.get("groupId");
+        }
         if (messageId == null || messageId.isEmpty()) {
             messageId = String.valueOf(System.currentTimeMillis());
         }
@@ -96,6 +103,7 @@ public class RedcoverMessagingService extends MessagingService {
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -106,6 +114,26 @@ public class RedcoverMessagingService extends MessagingService {
         }
 
         manager.notify(notifId, builder.build());
+    }
+
+    private String resolveRoute(Map<String, String> data) {
+        String link = data.get("link");
+        if (link != null && link.startsWith("/")) {
+            return link;
+        }
+        String route = data.get("route");
+        if (route != null && route.startsWith("/")) {
+            return route;
+        }
+        String chatId = data.get("chatId");
+        if (chatId != null && !chatId.trim().isEmpty()) {
+            return "/hub/chats?chatId=" + android.net.Uri.encode(chatId.trim());
+        }
+        String groupId = data.get("groupId");
+        if (groupId != null && !groupId.trim().isEmpty()) {
+            return "/hub/groups?groupId=" + android.net.Uri.encode(groupId.trim());
+        }
+        return null;
     }
 
     private Bitmap fetchCircularBitmap(String rawUrl) {

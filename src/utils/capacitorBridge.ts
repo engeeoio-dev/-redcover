@@ -15,6 +15,7 @@ interface SystemBarsPlugin {
     navigationBarColor: string;
   }): Promise<void>;
   openExternalUrl(options: { url: string }): Promise<void>;
+  consumePendingPushRoute(): Promise<{ route?: string }>;
 }
 
 const SystemBars = Capacitor.isNativePlatform()
@@ -63,6 +64,27 @@ export function useCapacitorNativeLifecycle(): void {
       (path) => navigate(path),
       addToast
     );
+    if (SystemBars) {
+      void SystemBars.consumePendingPushRoute()
+        .then((res) => {
+          const route = typeof res?.route === 'string' ? res.route.trim() : '';
+          if (route.startsWith('/')) {
+            navigate(route);
+          }
+        })
+        .catch(() => {});
+    }
+    const handlePushRoute = (event: Event) => {
+      const custom = event as CustomEvent<{ route?: string }>;
+      const route = typeof custom.detail?.route === 'string' ? custom.detail.route.trim() : '';
+      if (route.startsWith('/')) {
+        navigate(route);
+      }
+    };
+    window.addEventListener('redcover:push-route', handlePushRoute);
+    return () => {
+      window.removeEventListener('redcover:push-route', handlePushRoute);
+    };
   }, [firebaseUser?.uid, navigate, addToast]);
 
   useEffect(() => {

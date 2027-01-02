@@ -11,6 +11,7 @@ import android.view.WindowManager;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -18,6 +19,22 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "SystemBars")
 public class SystemBarsPlugin extends Plugin {
+    private static volatile String pendingPushRoute = null;
+
+    public static void setPendingPushRoute(String route) {
+        if (route != null && route.startsWith("/")) {
+            pendingPushRoute = route;
+        }
+    }
+
+    @PluginMethod
+    public void consumePendingPushRoute(PluginCall call) {
+        String route = pendingPushRoute;
+        pendingPushRoute = null;
+        JSObject ret = new JSObject();
+        ret.put("route", route != null ? route : "");
+        call.resolve(ret);
+    }
 
     @PluginMethod
     public void setTheme(PluginCall call) {
