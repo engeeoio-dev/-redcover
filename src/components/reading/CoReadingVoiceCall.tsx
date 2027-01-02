@@ -86,7 +86,7 @@ async function buildRtcConfig(
     const { data } = await getTurn(payload);
     if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
       return {
-        iceServers: [...RTC_CONFIG.iceServers!, ...data.iceServers],
+        iceServers: [...RTC_CONFIG.iceServers!, ...data.iceServers, ...FALLBACK_TURN_SERVERS],
         iceCandidatePoolSize: 10,
         bundlePolicy: 'max-bundle',
         rtcpMuxPolicy: 'require',
@@ -316,6 +316,7 @@ export function useCoReadingVoiceCall(params: {
       pcRef.current.ontrack = null;
       pcRef.current.onicecandidate = null;
       pcRef.current.oniceconnectionstatechange = null;
+      pcRef.current.onconnectionstatechange = null;
       pcRef.current.close();
       pcRef.current = null;
     }
@@ -348,6 +349,16 @@ export function useCoReadingVoiceCall(params: {
     const tick = () => {
       const start = connectedAtRef.current || Date.now();
       setDurationSec(Math.floor((Date.now() - start) / 1000));
+      const pc = pcRef.current;
+      if (pc) {
+        if (
+          pc.iceConnectionState === 'connected' ||
+          pc.iceConnectionState === 'completed' ||
+          pc.connectionState === 'connected'
+        ) {
+          setIceState((prev) => (prev === 'connected' || prev === 'completed' ? prev : 'connected'));
+        }
+      }
     };
     tick();
     const timer = window.setInterval(tick, 1000);
