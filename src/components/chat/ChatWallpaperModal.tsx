@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Check, Image as ImageIcon, Sparkles, Palette, Wallpaper, SunMedium } from 'lucide-react';
 import { ChatBubbleColors, ChatWallpaperConfig } from '../../models/types';
+import { compressImageFile } from '../../utils/mediaCompression';
 
 interface ChatWallpaperModalProps {
   isOpen: boolean;
@@ -233,14 +234,19 @@ export const ChatWallpaperModal: React.FC<ChatWallpaperModalProps> = ({
   const accentBg =
     selectedBubbles.outgoing || 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 55%, #3B82F6 100%)';
 
-  const handleCustomUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleCustomUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
+    setSaveError('');
+    const file = await compressImageFile(rawFile, {
+      maxImageDimension: 1200,
+      imageQuality: 0.78,
+      minImageBytesToCompress: 60 * 1024,
+    });
     if (file.size > 500 * 1024) {
-      setSaveError('Shared wallpaper image must be under 500 KB.');
+      setSaveError('Shared wallpaper image must be under 500 KB after compression.');
       return;
     }
-    setSaveError('');
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
