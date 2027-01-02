@@ -3636,6 +3636,12 @@ export const RedcoverProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               text: String(options.replyTo.text || 'Message').slice(0, 500),
               senderName: String(options.replyTo.senderName || 'Reader').slice(0, 100),
               senderId: String(options.replyTo.senderId || '').slice(0, 128),
+              ...(options.replyTo.mediaType && options.replyTo.mediaUrl
+                ? {
+                    mediaType: options.replyTo.mediaType,
+                    mediaUrl: String(options.replyTo.mediaUrl).slice(0, 2000),
+                  }
+                : {}),
             }
           : undefined;
 

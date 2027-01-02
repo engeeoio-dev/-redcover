@@ -40,6 +40,8 @@ import { RedCodeCard } from '../books/RedCodeCard';
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 import { EmojiPickerTray } from './EmojiPickerTray';
 import { MessageReactions } from './MessageReactions';
+import { formatReplyDisplay } from './chatMessageAttachments';
+import { ChatVideoPlayer } from './ChatVideoPlayer';
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -700,25 +702,42 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
       )}
 
       {/* Quoted Reply Preview */}
-      {message.replyTo && (
-        <div
-          onClick={() => onScrollToMessage && onScrollToMessage(message.replyTo!.id)}
-          style={{ fontSize: `${Math.max(10, textScale - 2)}px` }}
-          className={`flex items-start gap-1.5 mb-1 px-2.5 py-1 rounded-xl bg-black/5 dark:bg-white/5 border-l-2 border-[#E43136] max-w-[72%] sm:max-w-[340px] cursor-pointer hover:opacity-85 ${
-            isOwn ? 'self-end' : 'self-start'
-          }`}
-        >
-          <CornerDownRight className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#E43136] shrink-0 mt-0.5" />
-          <div className="truncate text-left">
-            <span className="font-semibold text-[#E43136] block text-[9px] sm:text-[10px]">
-              {message.replyTo.senderName}
-            </span>
-            <span className="text-[#6E6E77] dark:text-[#9E9EA8] truncate text-[10px] sm:text-[11px]">
-              {message.replyTo.text}
-            </span>
+      {message.replyTo && (() => {
+        const replyDisplay = formatReplyDisplay(message.replyTo);
+        return (
+          <div
+            onClick={() => onScrollToMessage && onScrollToMessage(message.replyTo!.id)}
+            style={{ fontSize: `${Math.max(10, textScale - 2)}px` }}
+            className={`flex items-center gap-2 mb-1 px-2.5 py-1.5 rounded-xl bg-black/5 dark:bg-white/5 border-l-2 border-[#E43136] max-w-[72%] sm:max-w-[340px] cursor-pointer hover:opacity-85 ${
+              isOwn ? 'self-end' : 'self-start'
+            }`}
+          >
+            <CornerDownRight className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#E43136] shrink-0" />
+            {replyDisplay.mediaUrl && (
+              <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-black/10 border border-black/10 dark:border-white/15">
+                {replyDisplay.mediaType === 'video' ? (
+                  <>
+                    <video src={replyDisplay.mediaUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                    <span className="absolute inset-0 flex items-center justify-center bg-black/35">
+                      <Play className="h-3 w-3 text-white fill-white" />
+                    </span>
+                  </>
+                ) : (
+                  <img src={replyDisplay.mediaUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                )}
+              </div>
+            )}
+            <div className="min-w-0 flex-1 truncate text-left">
+              <span className="font-semibold text-[#E43136] block text-[9px] sm:text-[10px]">
+                {message.replyTo.senderName}
+              </span>
+              <span className="text-[#6E6E77] dark:text-[#9E9EA8] truncate block text-[10px] sm:text-[11px]">
+                {replyDisplay.text}
+              </span>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {Math.abs(swipeOffset) > 10 && (
         <span
@@ -1090,33 +1109,20 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                   </div>
                 )}
 
-                {/* 1b. Video Attachment Player (with Download button) */}
+                {/* 1b. Video Attachment Player */}
                 {attachment.type === 'video' && attachment.url && (
-                  <div className="mb-2 rounded-xl overflow-hidden shadow-xs border border-black/15 bg-black">
-                    <video
+                  <div className="mb-2">
+                    <ChatVideoPlayer
                       src={attachment.url}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      style={{ filter: attachment.filterCss || 'none' }}
-                      className="max-h-72 w-full object-contain bg-black"
+                      label={attachment.label}
+                      extra={attachment.extra}
+                      filterCss={attachment.filterCss}
+                      onExpand={() => {
+                        setLightboxIndex(0);
+                        setLightboxZoom(1);
+                        setLightboxOpen(true);
+                      }}
                     />
-                    <div className="px-2.5 py-1 text-[10px] text-white/80 flex items-center justify-between gap-2 bg-black/70">
-                      <span className="truncate">{attachment.label || 'Video'}</span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {attachment.extra && <span>{attachment.extra}</span>}
-                        <a
-                          href={attachment.url}
-                          download={attachment.label || 'video.mp4'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-white hover:text-[#EC4899]"
-                          title="Download video"
-                        >
-                          <Download className="w-3 h-3" />
-                        </a>
-                      </div>
-                    </div>
                   </div>
                 )}
 
@@ -1471,7 +1477,15 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 </button>
               )}
               {active.kind === 'video' ? (
-                <video src={active.url} controls autoPlay playsInline className="max-h-[80vh] max-w-[92vw] rounded-xl" />
+                <div className="w-full max-w-[92vw]">
+                  <ChatVideoPlayer
+                    src={active.url}
+                    label={active.name}
+                    filterCss={active.filterCss}
+                    autoPlay
+                    maxHeightClass="max-h-[80vh]"
+                  />
+                </div>
               ) : (
                 <img
                   src={active.url}

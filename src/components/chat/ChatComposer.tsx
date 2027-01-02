@@ -20,6 +20,7 @@ import { ChatMessageReply, Book, ChatMessageBookAttachment } from '../../models/
 import { detectRedCodeInText, findBookByRedCode } from '../../services/firebase/redCodeService';
 import { EmojiPickerTray } from './EmojiPickerTray';
 import { ChatMediaEditorModal, EditedChatMediaResult } from './ChatMediaEditorModal';
+import { formatReplyDisplay } from './chatMessageAttachments';
 
 interface ChatComposerProps {
   compact?: boolean;
@@ -729,26 +730,38 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       />
 
       {/* Quoted Reply Banner */}
-      {replyingTo && (
-        <div className={`shrink-0 flex items-center justify-between ${compact ? 'px-3 py-1.5' : 'px-4 py-2'} bg-[#FFF4F5] dark:bg-[#1C1418] border-b border-[#E43136]/30`}>
-          <div className="text-xs truncate mr-2 flex-1 min-w-0">
-            <span className="font-semibold text-[#E43136] mr-1.5 shrink-0">
-              Replying to {replyingTo.senderName}:
-            </span>
-            <span className="text-[#6E6E77] dark:text-[#C5C5D0] truncate">
-              {replyingTo.text}
-            </span>
+      {replyingTo && (() => {
+        const replyDisplay = formatReplyDisplay(replyingTo);
+        return (
+          <div className={`shrink-0 flex items-center justify-between gap-2 ${compact ? 'px-3 py-1.5' : 'px-4 py-2'} bg-[#FFF4F5] dark:bg-[#1C1418] border-b border-[#E43136]/30`}>
+            {replyDisplay.mediaUrl && (
+              <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-black/10 border border-black/10 dark:border-white/15">
+                {replyDisplay.mediaType === 'video' ? (
+                  <video src={replyDisplay.mediaUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                ) : (
+                  <img src={replyDisplay.mediaUrl} alt="" className="h-full w-full object-cover" />
+                )}
+              </div>
+            )}
+            <div className="text-xs truncate mr-2 flex-1 min-w-0">
+              <span className="font-semibold text-[#E43136] mr-1.5 shrink-0">
+                Replying to {replyingTo.senderName}:
+              </span>
+              <span className="text-[#6E6E77] dark:text-[#C5C5D0] truncate">
+                {replyDisplay.text}
+              </span>
+            </div>
+            <button
+              onClick={onCancelReply}
+              disabled={isSending}
+              className="p-1 rounded-md text-[#8E8E98] hover:text-[#202020] dark:hover:text-white cursor-pointer shrink-0 ml-1"
+              aria-label="Cancel reply"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <button
-            onClick={onCancelReply}
-            disabled={isSending}
-            className="p-1 rounded-md text-[#8E8E98] hover:text-[#202020] dark:hover:text-white cursor-pointer shrink-0 ml-1"
-            aria-label="Cancel reply"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {sendError && (
         <div

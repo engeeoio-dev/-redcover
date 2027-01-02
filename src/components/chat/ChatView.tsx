@@ -36,6 +36,7 @@ import {
 } from '../../models/types';
 import { UserAvatar } from '../common/UIPrimitives';
 import { MessageBubble } from './MessageBubble';
+import { buildReplyPreview } from './chatMessageAttachments';
 import { ChatComposer } from './ChatComposer';
 import { ChatWallpaperModal } from './ChatWallpaperModal';
 import { ChatSizeModal } from './ChatSizeModal';
@@ -895,22 +896,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   density={bubbleDensity}
                   onInviteToRead={onInviteToRead}
                   onReply={(targetMsg) => {
-                    let preview = targetMsg.text || 'Message';
-                    if (preview.startsWith('[attachment:image:')) {
-                      preview = '📷 Photo';
-                    } else if (preview.startsWith('[attachment:file:')) {
-                      preview = '📎 File attachment';
-                    } else if (preview.startsWith('[attachment:voice:')) {
-                      preview = '🎤 Voice message';
-                    } else if (preview.startsWith('[attachment:book:') || targetMsg.bookAttachment) {
-                      preview = `📚 ${targetMsg.bookAttachment?.title || 'Book'}`;
-                    }
-                    setReplyingTo({
-                      id: targetMsg.id,
-                      text: preview.slice(0, 300),
-                      senderName: targetMsg.senderId === currentUserId ? 'You' : otherName,
-                      senderId: targetMsg.senderId,
-                    });
+                    setReplyingTo(
+                      buildReplyPreview(
+                        targetMsg,
+                        targetMsg.senderId === currentUserId ? 'You' : otherName
+                      )
+                    );
                   }}
                   onForward={(targetMsg) => {
                     setSelectedMessageForForward(targetMsg);

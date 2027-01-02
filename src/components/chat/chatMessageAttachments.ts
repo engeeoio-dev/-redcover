@@ -1,4 +1,16 @@
-export type ChatAttachmentType = 'image' | 'file' | 'voice' | 'book' | null;
+import { ChatMessageBookAttachment, ChatMessageReply } from '../../models/types';
+
+export type ChatAttachmentType =
+  | 'image'
+  | 'video'
+  | 'file'
+  | 'voice'
+  | 'book'
+  | 'moment'
+  | 'ephemeral'
+  | 'ephemeral_bundle'
+  | 'bundle'
+  | null;
 
 export interface ParsedChatAttachment {
   type: ChatAttachmentType;
@@ -6,12 +18,72 @@ export interface ParsedChatAttachment {
   label: string;
   extra?: string;
   cleanText: string;
+  ephemeralKind?: 'image' | 'video';
+  bundleItems?: { kind: 'image' | 'video'; url: string; name?: string }[];
 }
 
 export function parseChatMessageAttachment(rawText: string): ParsedChatAttachment {
   if (!rawText) return { type: null, url: '', label: '', cleanText: '' };
 
-  const match = rawText.match(/^\[attachment:(image|file|voice|book):([^\]]+)\](.*)$/s);
+  if (rawText.startsWith('[attachment:bundle:')) {
+    const endIdx = rawText.indexOf(']');
+    if (endIdx > 0) {
+      const jsonStr = rawText.slice('[attachment:bundle:'.length, endIdx);
+      const remainder = rawText.slice(endIdx + 1).trim();
+      try {
+        const parsed = JSON.parse(jsonStr);
+        if (Array.isArray(parsed)) {
+          const items = parsed.filter((x) => x && typeof x.url === 'string');
+          return {
+            type: 'bundle',
+            url: items[0]?.url || '',
+            label: `${items.length} items`,
+            cleanText: remainder,
+            bundleItems: items,
+          };
+        }
+      } catch {}
+    }
+  }
+
+  if (rawText.startsWith('[attachment:ephemeral_bundle:')) {
+    const endIdx = rawText.indexOf(']');
+    const remainder = endIdx > 0 ? rawText.slice(endIdx + 1).trim() : '';
+    return {
+      type: 'ephemeral_bundle',
+      url: '',
+      label: 'View once media',
+      cleanText: remainder,
+    };
+  }
+
+  if (rawText.startsWith('[attachment:ephemeral:')) {
+    const endIdx = rawText.indexOf(']');
+    const payload = endIdx > 0 ? rawText.slice('[attachment:ephemeral:'.length, endIdx) : '';
+    const remainder = endIdx > 0 ? rawText.slice(endIdx + 1).trim() : '';
+    const parts = payload.split('|');
+    const kind = parts[0] === 'video' ? 'video' : 'image';
+    return {
+      type: 'ephemeral',
+      ephemeralKind: kind,
+      url: '',
+      label: kind === 'video' ? 'View once video' : 'View once photo',
+      cleanText: remainder,
+    };
+  }
+
+  if (rawText.startsWith('[attachment:moment:')) {
+    const endIdx = rawText.indexOf(']');
+    const remainder = endIdx > 0 ? rawText.slice(endIdx + 1).trim() : '';
+    return {
+      type: 'moment',
+      url: '',
+      label: 'Moment',
+      cleanText: remainder,
+    };
+  }
+
+  const match = rawText.match(/^\[attachment:(image|video|file|voice|book):([^\]]+)\](.*)$/s);
   if (!match) {
     return { type: null, url: '', label: '', cleanText: rawText };
   }
@@ -22,10 +94,11 @@ export function parseChatMessageAttachment(rawText: string): ParsedChatAttachmen
   let label = '';
   let extra = '';
 
-  if (type === 'image') {
+  if (type === 'image' || type === 'video') {
     if (parts.length >= 2) {
       label = parts[0];
       url = parts[1];
+      extra = parts[2] || '';
     } else {
       url = parts[0];
     }
@@ -53,4 +126,106 @@ export function parseChatMessageAttachment(rawText: string): ParsedChatAttachmen
     extra,
     cleanText: (remainder || '').trim(),
   };
+}
+
+function summarizeParsedAttachment(
+  parsed: ParsedChatAttachment,
+  bookAttachment?: ChatMessageBookAttachment
+): { text: string; mediaType?: 'image' | 'video'; mediaUrl?: string } {
+  const caption = parsed.cleanText ? ` ${parsed.cleanText}` : '';
+
+  if (parsed.type === 'image') {
+    return {
+      text: `📷 Photo${caption}`.slice(0, 300),
+      mediaType: 'image',
+      mediaUrl: parsed.url || undefined,
+    };
+  }
+  if (parsed.type === 'video') {
+    return {
+      text: `🎬 Video${caption}`.slice(0, 300),
+      mediaType: 'video',
+      mediaUrl: parsed.url || undefined,
+    };
+  }
+  if (parsed.type === 'bundle' && parsed.bundleItems && parsed.bundleItems.length > 0) {
+    const first = parsed.bundleItems[0];
+    return {
+      text: `🖼️ ${parsed.bundleItems.length} media items${caption}`.slice(0, 300),
+      mediaType: first.kind === 'video' ? 'video' : 'image',
+      mediaUrl: first.url || undefined,
+    };
+  }
+  if (parsed.type === 'ephemeral') {
+    return {
+      text: `${parsed.ephemeralKind === 'video' ? '🎬 View once video' : '📷 View once photo'}${caption}`.slice(0, 300),
+    };
+  }
+  if (parsed.type === 'ephemeral_bundle') {
+    return {
+      text: `🔒 View once media${caption}`.slice(0, 300),
+    };
+  }
+  if (parsed.type === 'file') {
+    return {
+      text: `📎 ${parsed.label || 'File attachment'}${caption}`.slice(0, 300),
+    };
+  }
+  if (parsed.type === 'voice') {
+    return {
+      text: `🎤 Voice message${parsed.extra ? ` (${parsed.extra})` : ''}`.slice(0, 300),
+    };
+  }
+  if (parsed.type === 'book' || bookAttachment) {
+    return {
+      text: `📚 ${bookAttachment?.title || parsed.label || 'Book'}`.slice(0, 300),
+    };
+  }
+  if (parsed.type === 'moment') {
+    return {
+      text: `✨ Replied to moment${caption}`.slice(0, 300),
+    };
+  }
+  return {
+    text: (parsed.cleanText || 'Message').slice(0, 300),
+  };
+}
+
+export function buildReplyPreview(
+  targetMsg: { id: string; text?: string; senderId: string; bookAttachment?: ChatMessageBookAttachment },
+  senderName: string
+): ChatMessageReply {
+  const parsed = parseChatMessageAttachment(targetMsg.text || '');
+  const summary = summarizeParsedAttachment(parsed, targetMsg.bookAttachment);
+  const reply: ChatMessageReply = {
+    id: targetMsg.id,
+    text: summary.text,
+    senderName,
+    senderId: targetMsg.senderId,
+  };
+  if (summary.mediaType && summary.mediaUrl) {
+    reply.mediaType = summary.mediaType;
+    reply.mediaUrl = summary.mediaUrl;
+  }
+  return reply;
+}
+
+export function formatReplyDisplay(replyTo: ChatMessageReply): {
+  text: string;
+  mediaType?: 'image' | 'video';
+  mediaUrl?: string;
+} {
+  if (replyTo.mediaType && replyTo.mediaUrl) {
+    return {
+      text: replyTo.text,
+      mediaType: replyTo.mediaType,
+      mediaUrl: replyTo.mediaUrl,
+    };
+  }
+  const raw = replyTo.text || '';
+  if (raw.startsWith('[attachment:')) {
+    const parsed = parseChatMessageAttachment(raw);
+    return summarizeParsedAttachment(parsed);
+  }
+  return { text: raw };
 }

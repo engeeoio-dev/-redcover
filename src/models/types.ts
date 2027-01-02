@@ -275,6 +275,8 @@ export interface ChatMessageReply {
   text: string;
   senderName: string;
   senderId: string;
+  mediaType?: 'image' | 'video';
+  mediaUrl?: string;
 }
 
 export interface ChatMessageBookAttachment {

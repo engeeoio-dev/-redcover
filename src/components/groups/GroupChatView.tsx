@@ -40,6 +40,7 @@ import {
 import { UserAvatar } from '../common/UIPrimitives';
 import { ChatComposer } from '../chat/ChatComposer';
 import { MessageBubble } from '../chat/MessageBubble';
+import { buildReplyPreview } from '../chat/chatMessageAttachments';
 import { ForwardModal } from '../chat/ForwardModal';
 import { ReportModal } from '../chat/ReportModal';
 import { ChatSizeModal } from '../chat/ChatSizeModal';
@@ -769,12 +770,12 @@ export const GroupChatView: React.FC<GroupChatViewProps> = ({
                       groupSenderBadge={!isOwn ? senderBadge : null}
                       isPinned={pinnedMessageId === msg.id}
                       onReply={(m) =>
-                        setReplyingTo({
-                          id: m.id,
-                          text: m.text || 'Shared Media',
-                          senderName: senderUser?.displayName || msg.senderName,
-                          senderId: m.senderId,
-                        })
+                        setReplyingTo(
+                          buildReplyPreview(
+                            m,
+                            senderUser?.displayName || msg.senderName
+                          )
+                        )
                       }
                       onForward={(m) => {
                         setSelectedMessageForForward(m);
