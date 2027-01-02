@@ -365,6 +365,46 @@ export function useCoReadingVoiceCall(params: {
     return () => window.clearInterval(timer);
   }, [status]);
 
+  // Soft in-app ringtone while receiving an incoming call
+  useEffect(() => {
+    if (status !== 'ringing') return;
+    let ctx: AudioContext | null = null;
+    const playRingChime = () => {
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!ctx) ctx = new AudioCtx();
+        if (ctx.state === 'suspended') {
+          void ctx.resume().catch(() => {});
+        }
+        const now = ctx.currentTime;
+        const notes = [523.25, 659.25];
+        notes.forEach((freq, idx) => {
+          if (!ctx) return;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.16 + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.42);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.16);
+          osc.stop(now + idx * 0.16 + 0.45);
+        });
+      } catch {}
+    };
+    playRingChime();
+    const ringTimer = window.setInterval(playRingChime, 2400);
+    return () => {
+      window.clearInterval(ringTimer);
+      if (ctx) {
+        void ctx.close().catch(() => {});
+      }
+    };
+  }, [status]);
+
   // Auto-cancel outgoing call if unanswered after 45 seconds
   useEffect(() => {
     if (status !== 'calling') return;

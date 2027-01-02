@@ -1880,3 +1880,78 @@ exports.onFirestoreGroupMessagePush = onDocumentCreated(
     );
   }
 );
+
+exports.onChatCallSignalPush = onDocumentWritten(
+  {
+    document: 'chats/{chatId}/call/signal',
+    database: DATABASE_ID,
+    region: 'us-central1',
+  },
+  async (event) => {
+    const beforeData = event.data?.before?.data() || null;
+    const afterData = event.data?.after?.data() || null;
+    const chatId = String(event.params.chatId || '');
+    if (!chatId || !afterData) return;
+
+    const prevStatus = beforeData?.status || '';
+    const nextStatus = afterData.status || '';
+    const callerId = safeId(afterData.callerId);
+    if (!callerId) return;
+
+    const chatSnap = await db.collection('chats').doc(chatId).get().catch(() => null);
+    if (!chatSnap || !chatSnap.exists) return;
+    const chatVal = chatSnap.data() || {};
+    const calleeId =
+      chatVal.participantA === callerId
+        ? safeId(chatVal.participantB)
+        : chatVal.participantB === callerId
+        ? safeId(chatVal.participantA)
+        : '';
+    if (!calleeId || calleeId === callerId) return;
+    if (Array.isArray(chatVal.mutedBy) && chatVal.mutedBy.includes(calleeId)) return;
+
+    if (nextStatus === 'calling' && prevStatus !== 'calling') {
+      let callerName = typeof afterData.callerName === 'string' && afterData.callerName.trim()
+        ? afterData.callerName.trim()
+        : '';
+      let callerAvatar = '';
+      const callerSnap = await db.collection('users').doc(callerId).get().catch(() => null);
+      if (callerSnap && callerSnap.exists) {
+        if (!callerName) callerName = callerSnap.get('displayName') || callerSnap.get('username') || '';
+        callerAvatar = callerSnap.get('photoURL') || '';
+      }
+      if (!callerName) callerName = 'Incoming Call';
+
+      await sendFcmPushToUser(
+        calleeId,
+        callerName,
+        'Incoming voice call…',
+        {
+          link: `/hub/chats?chatId=${encodeURIComponent(chatId)}`,
+          avatar: callerAvatar,
+          type: 'incoming_call',
+          chatId,
+          callerId,
+        },
+        'chats'
+      );
+      return;
+    }
+
+    if (
+      prevStatus === 'calling' &&
+      (nextStatus === 'ended' || nextStatus === 'declined' || nextStatus === 'connected')
+    ) {
+      await sendFcmPushToUser(
+        calleeId,
+        'Redcover',
+        'Call ended',
+        {
+          type: 'call_cancelled',
+          chatId,
+        },
+        null
+      );
+    }
+  }
+);

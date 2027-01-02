@@ -13,6 +13,9 @@ import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 
 import androidx.annotation.NonNull;
@@ -30,17 +33,27 @@ import java.util.Map;
 public class RedcoverMessagingService extends MessagingService {
 
     private static final String CHANNEL_ID = "redcover_alerts";
+    private static final String CALL_CHANNEL_ID = "redcover_calls";
 
     @Override
     public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
         super.onMessageReceived(remoteMessage);
 
+        Map<String, String> data = remoteMessage.getData();
+        String msgType = data.get("type");
+        if ("call_cancelled".equals(msgType)) {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            String chatId = data.get("chatId");
+            if (manager != null && chatId != null && !chatId.isEmpty()) {
+                manager.cancel(("call_" + chatId).hashCode());
+            }
+            return;
+        }
+
         // When app is in foreground, Capacitor's JS listener renders the Instagram-style top banner.
         if (isAppInForeground()) {
             return;
         }
-
-        Map<String, String> data = remoteMessage.getData();
         String title = data.get("title");
         String body = data.get("body");
         if ((title == null || title.isEmpty()) && remoteMessage.getNotification() != null) {
@@ -61,15 +74,38 @@ public class RedcoverMessagingService extends MessagingService {
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
 
+        boolean isIncomingCall = "incoming_call".equals(data.get("type"));
+        String channelId = isIncomingCall ? CALL_CHANNEL_ID : CHANNEL_ID;
+        Uri ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID,
-                    "Redcover Alerts",
-                    NotificationManager.IMPORTANCE_HIGH
-            );
-            channel.setDescription("Messages, likes, comments and updates");
-            channel.enableVibration(true);
-            manager.createNotificationChannel(channel);
+            if (isIncomingCall) {
+                NotificationChannel callChannel = new NotificationChannel(
+                        CALL_CHANNEL_ID,
+                        "Incoming Voice Calls",
+                        NotificationManager.IMPORTANCE_HIGH
+                );
+                callChannel.setDescription("Incoming Redcover voice calls with ringtone");
+                callChannel.enableVibration(true);
+                callChannel.setVibrationPattern(new long[]{0, 600, 400, 600, 400});
+                if (ringtoneUri != null) {
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build();
+                    callChannel.setSound(ringtoneUri, attrs);
+                }
+                manager.createNotificationChannel(callChannel);
+            } else {
+                NotificationChannel channel = new NotificationChannel(
+                        CHANNEL_ID,
+                        "Redcover Alerts",
+                        NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.setDescription("Messages, likes, comments and updates");
+                channel.enableVibration(true);
+                manager.createNotificationChannel(channel);
+            }
         }
 
         Intent launchIntent = new Intent(this, MainActivity.class);
@@ -94,20 +130,32 @@ public class RedcoverMessagingService extends MessagingService {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;
         }
-        int notifId = messageId.hashCode();
+        int notifId = isIncomingCall ? ("call_" + messageId).hashCode() : messageId.hashCode();
         PendingIntent pendingIntent = PendingIntent.getActivity(this, notifId, launchIntent, flags);
 
         Bitmap circularAvatar = fetchCircularBitmap(data.get("avatar"));
 
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, channelId)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setContentIntent(pendingIntent);
+
+        if (isIncomingCall) {
+            builder.setCategory(NotificationCompat.CATEGORY_CALL)
+                    .setFullScreenIntent(pendingIntent, true)
+                    .setTimeoutAfter(35000)
+                    .setVibrate(new long[]{0, 600, 400, 600, 400})
+                    .addAction(android.R.drawable.ic_menu_call, "Answer", pendingIntent);
+            if (ringtoneUri != null) {
+                builder.setSound(ringtoneUri);
+            }
+        } else {
+            builder.setDefaults(NotificationCompat.DEFAULT_ALL);
+        }
 
         if (circularAvatar != null) {
             builder.setLargeIcon(circularAvatar);
